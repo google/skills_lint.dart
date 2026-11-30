@@ -44,7 +44,7 @@ void main() {
     });
 
     test('no constant in bin/ or lib/ is declared as an alias of another constant', () {
-      expectNoViolations(findConstAliases(under(shippedDirectories)), fix: _constAliasFix);
+      expectNoViolations(findConstAliases(under(runtimeDirectories)), fix: _constAliasFix);
     });
 
     test('every skip: in a test directory gives its reason as a string', () {

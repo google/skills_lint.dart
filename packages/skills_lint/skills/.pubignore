@@ -1,0 +1,9 @@
+# Files under skills/ that `dart pub publish` leaves out. Pub uses this file
+# instead of a .gitignore in this directory, so keep git rules out of here.
+
+# Skill evals are maintainer test cases. `dart run skills get` copies each
+# skill directory into the consumer's project, where agents would load them.
+/*/evals/
+
+# Suppressions for this repository's own lint run of skills/.
+/skills_lint_ignore.json

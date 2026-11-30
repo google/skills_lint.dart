@@ -6,6 +6,10 @@
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 
+### New features
+
+- The published package includes its tests, benchmarks, contributor docs, install script and `skills/README.md`. The tests in `test/` pass in the unpacked package; `test/install_script_test.dart` failed there because `scripts/install.sh` was left out.
+
 ### Bug fixes
 
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)

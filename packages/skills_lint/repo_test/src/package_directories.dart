@@ -13,10 +13,11 @@ library;
 /// them never runs in CI.
 const List<String> testDirectories = ['test', 'repo_test', 'compiled_test', '../../release/test'];
 
-/// The directories whose code ships in the published package.
+/// The directories that hold the code users run: the CLI entry point and the
+/// library.
 ///
-/// Checks about published code, such as constant aliases, read only these.
-const List<String> shippedDirectories = ['bin', 'lib'];
+/// Checks about that code, such as constant aliases, read only these.
+const List<String> runtimeDirectories = ['bin', 'lib'];
 
 /// The other Dart packages in the repository, outside this package.
 ///
@@ -31,7 +32,7 @@ const List<String> otherPackageDirectories = ['../../release'];
 /// are written to fail review on purpose.
 const List<String> dartSourceDirectories = [
   'benchmark',
-  ...shippedDirectories,
+  ...runtimeDirectories,
   'example',
   'skills',
   'test',
