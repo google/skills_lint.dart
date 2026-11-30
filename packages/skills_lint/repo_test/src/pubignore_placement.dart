@@ -6,12 +6,15 @@
 /// exclude files from a whole package.
 ///
 /// Pub reads a `.pubignore` instead of the `.gitignore` in the same
-/// directory, not on top of it. A `.gitignore` next to a `.pubignore` looks
-/// as if it keeps files out of the published package, but pub never reads
-/// it. A `.pubignore` at a package root replaces the package's own
-/// `.gitignore` too, and it invites broad exclusions. A package should ship
-/// its tests, examples and docs, so the few files that must stay out are
-/// listed in a `.pubignore` inside the directory that holds them.
+/// directory, not on top of it. A `.gitignore` in a parent directory, such
+/// as the repository root, still applies. A `.gitignore` next to a
+/// `.pubignore` looks as if it keeps files out of the published package, but
+/// pub never reads it. For example, pub would never read a `.gitignore`
+/// added to `skills/` beside `skills/.pubignore`. A `.pubignore` at a
+/// package root replaces the package's own `.gitignore` the same way, and
+/// it invites broad exclusions. A package should ship its tests, examples
+/// and docs, so the few files that must stay out are listed in a
+/// `.pubignore` inside the directory that holds them.
 ///
 /// Change this rule if pub starts to read both files in one directory, or if
 /// a package must leave out files from so many top-level directories that
