@@ -6,6 +6,10 @@
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 
+### New features
+
+- The `skills-lint-setup` skill explains how to keep files such as skill evals out of a published package: put a `.pubignore` next to them, because a `.pubignore` replaces the `.gitignore` in the same directory, so one at the package root can publish files the root `.gitignore` ignores.
+
 ### Bug fixes
 
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)
