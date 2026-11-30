@@ -8,7 +8,7 @@
 
 ### New features
 
-- The `skills-lint-setup` skill explains how to keep files such as skill evals out of a published package: put a `.pubignore` next to them, because a `.pubignore` replaces the `.gitignore` in the same directory, so one at the package root can publish files the root `.gitignore` ignores.
+- The `skills-lint-setup` skill explains how to keep skill evals out of a published package with `skills/.pubignore`.
 
 ### Bug fixes
 
