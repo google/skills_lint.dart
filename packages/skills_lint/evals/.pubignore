@@ -1,0 +1,5 @@
+# `dart pub publish` leaves out all of evals/. It holds the rubrics and
+# fixtures for evaluating this repository's skills, and only repo_test/,
+# which is not published either, reads it. Pub uses this file instead of a
+# .gitignore in this directory, so keep git rules out of here.
+*

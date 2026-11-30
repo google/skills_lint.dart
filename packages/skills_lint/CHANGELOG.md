@@ -5,10 +5,7 @@
 - `check-relative-paths` accepts links to directories that exist. It used to report them as missing files.
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
-
-### New features
-
-- The published package includes its tests, benchmarks, contributor docs, install script and `skills/README.md`. The tests in `test/` pass in the unpacked package; `test/install_script_test.dart` failed there because `scripts/install.sh` was left out.
+- The published package includes its benchmarks, compiled-CLI tests, contributor docs, install script, API example and `skills/README.md`. The tests in `test/` and `compiled_test/` pass in the unpacked package; `test/install_script_test.dart` failed there because `scripts/install.sh` was left out.
 
 ### Bug fixes
 

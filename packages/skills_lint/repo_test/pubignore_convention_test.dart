@@ -6,7 +6,8 @@
 /// `.gitignore` and no `pubspec.yaml`.
 ///
 /// See `src/pubignore_placement.dart` for why the rule exists and what would
-/// make us change it.
+/// make us change it. The scan sees only files that git lists, so it misses a
+/// `.pubignore` that a `.gitignore` hides from git.
 library;
 
 import 'dart:convert';
@@ -29,7 +30,10 @@ void main() {
       stdoutEncoding: utf8,
     );
     expect(result.exitCode, 0, reason: 'git ls-files failed:\n${result.stderr}');
-    final List<String> paths = (result.stdout as String).split('\x00');
+    final List<String> paths = [
+      for (final String path in (result.stdout as String).split('\x00'))
+        if (path.isNotEmpty) path,
+    ];
     expect(
       paths,
       contains('packages/skills_lint/pubspec.yaml'),

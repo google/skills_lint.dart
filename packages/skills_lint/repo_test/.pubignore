@@ -1,0 +1,5 @@
+# `dart pub publish` leaves out all of repo_test/. These tests check this
+# repository, not the package: they read files outside the package and run
+# git, so they fail in the published package. Pub uses this file instead of
+# a .gitignore in this directory, so keep git rules out of here.
+*

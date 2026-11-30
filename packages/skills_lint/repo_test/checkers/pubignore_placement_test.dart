@@ -55,5 +55,22 @@ void main() {
     test('ignores files whose names only end in .pubignore', () {
       expect(reported(['pkg/pubspec.yaml', 'pkg/old.pubignore']), isEmpty);
     });
+
+    test('ignores vendored packages under third_party/', () {
+      expect(
+        reported([
+          'third_party/repo/pkg/pubspec.yaml',
+          'third_party/repo/pkg/.pubignore',
+          'third_party/repo/pkg/.gitignore',
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('reports a directory whose name only starts with third_party', () {
+      expect(reported(['third_party_tools/pubspec.yaml', 'third_party_tools/.pubignore']), [
+        startsWith('third_party_tools/.pubignore:1: '),
+      ]);
+    });
   });
 }
