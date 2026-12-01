@@ -6,8 +6,8 @@
 /// listed in `_rulesWithoutRegion` with the reason.
 ///
 /// Why this matters:
-/// - Text output can name only the file, but JSON and SARIF need a line.
-///   Code scanning and editors drop or misplace a finding without one.
+/// - Without a region, the output can name only the file. Code scanning and
+///   editors drop or misplace a finding that has no line.
 /// - A new rule can forget `region:` and every rule test still passes,
 ///   because each rule test checks only its own messages.
 ///
@@ -29,8 +29,9 @@ import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/path_does_not_exist_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:skills_lint/src/validation_session.dart';
-import 'package:tar/tar.dart' show TarEntry, tarWriter;
 import 'package:test/test.dart';
+
+import '../test/test_utils.dart';
 
 /// Rules whose findings have no line to point at, with the reason.
 const Map<String, String> _rulesWithoutRegion = {
@@ -63,7 +64,7 @@ void main() {
           error.region,
           isNotNull,
           reason:
-              '${error.ruleId} reports no region, so JSON and SARIF cannot point at a line. '
+              '${error.ruleId} reports no region, so the output cannot point at a line. '
               'Pass `region:` to ValidationError.',
         );
       }
@@ -84,21 +85,22 @@ Future<List<ValidationError>> _validateFixture() async {
   await Directory(p.join(skillsDir.path, 'my-pkg-empty')).create(recursive: true);
   final String absoluteLink = p.join(skillsDir.path, 'bad', 'SKILL.md');
   // Not prefixed with the package name, for published-skill-name.
-  final badDir = Directory(p.join(skillsDir.path, 'bad'));
-  await badDir.create(recursive: true);
-  await File(p.join(badDir.path, 'SKILL.md')).writeAsString(
-    '---\n'
-    // Not the directory name, for invalid-skill-name.
-    'name: Bad\n'
-    'description: ${'x' * (DescriptionLengthRule.maxDescriptionLength + 1)}\n'
-    'compatibility: ${'x' * (ValidYamlMetadataRule.maxCompatibilityLength + 1)}\n'
-    'owner: me\n'
-    // No `metadata: internal: true`, for prevent-skills-sh-publishing.
-    '---\n'
-    '\n'
-    'This line ends in a space. \n'
-    '- [Missing](references/missing.md)\n'
-    '- [Absolute]($absoluteLink)\n',
+  await createDummySkill(
+    skillsDir,
+    name: 'bad',
+    skillContent:
+        '---\n'
+        // Not the directory name, for invalid-skill-name.
+        'name: Bad\n'
+        'description: ${'x' * (DescriptionLengthRule.maxDescriptionLength + 1)}\n'
+        'compatibility: ${'x' * (ValidYamlMetadataRule.maxCompatibilityLength + 1)}\n'
+        'owner: me\n'
+        // No `metadata: internal: true`, for prevent-skills-sh-publishing.
+        '---\n'
+        '\n'
+        'This line ends in a space. \n'
+        '- [Missing](references/missing.md)\n'
+        '- [Absolute]($absoluteLink)\n',
   );
 
   final session = ValidationSession(
@@ -119,26 +121,8 @@ Future<List<ValidationError>> _validateFixture() async {
     // prints nothing.
     format: OutputFormat.json,
     // The archive leaves out bad/SKILL.md, for pub-archive-includes-skill.
-    pubArchiveLoader: PubArchiveLoader(runProcess: _publishEmptyArchive),
+    pubArchiveLoader: PubArchiveLoader(runProcess: FakePub().run),
   );
   await session.processSkillRoot(skillsDir.path);
   return [for (final result in session.results) ...result.validationErrors];
-}
-
-/// Stands in for `dart pub publish --to-archive` and writes an archive with
-/// no files in it.
-Future<ProcessResult> _publishEmptyArchive(
-  String executable,
-  List<String> arguments, {
-  String? workingDirectory,
-}) async {
-  const toArchiveOption = '--to-archive=';
-  final String archivePath = arguments
-      .firstWhere((String argument) => argument.startsWith(toArchiveOption))
-      .substring(toArchiveOption.length);
-  await const Stream<TarEntry>.empty()
-      .transform(tarWriter)
-      .transform(gzip.encoder)
-      .pipe(File(archivePath).openWrite());
-  return ProcessResult(0, 0, '', '');
 }

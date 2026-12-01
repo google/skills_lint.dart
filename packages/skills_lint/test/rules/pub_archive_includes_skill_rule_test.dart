@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/pub_archive.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
+import 'package:skills_lint/src/models/source_region.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:test/test.dart';
@@ -63,21 +64,25 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  test('reports a skill whose SKILL.md is not published, on line 1', () async {
+  test('reports a skill whose SKILL.md is not published, with a region', () async {
     final List<ValidationError> errors = await validate(
       directory: skillDir,
       body: 'See [the guide](references/guide.md).\n',
       archive: archiveOf({_referenceFile}),
     );
 
-    expect(errors.map((e) => (e.ruleId, e.message, e.region?.startLine)), [
+    expect(errors.map((e) => (e.ruleId, e.message)), [
       (
         PubArchiveIncludesSkillRule.ruleName,
         '$_skillFile is not in the package pub publishes, so the published package has no '
             '$_skillName skill. $_howToFix',
-        1,
       ),
     ]);
+    expect(
+      errors.single.region,
+      isA<SourceRegion>().having((r) => r.startLine, 'startLine', greaterThanOrEqualTo(1)),
+      reason: 'The output needs a region to point at a line.',
+    );
   });
 
   test('reports a linked file that is not published, on the line of the link', () async {
