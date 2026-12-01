@@ -15,10 +15,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import 'src/models/convention_violation.dart';
 import 'src/pubignore_placement.dart';
 import 'src/repo_paths.dart';
-import 'src/source_conventions.dart';
 
 /// Each `.pubignore` that shares a directory with a `.gitignore` on purpose,
 /// mapped to the reason. This list may grow, and only with a reason on each
@@ -52,18 +50,19 @@ void main() {
     });
 
     test('appears only where a maintainer intended it', () {
-      expectNoViolations(
+      expect(
         [
           for (final String path in found)
-            if (!_intendedPairs.containsKey(path))
-              ConventionViolation(path, 1, 'shares a directory with a .gitignore'),
+            if (!_intendedPairs.containsKey(path)) path,
         ],
-        fix:
-            'This is a code smell, not always a mistake: pub reads only the .pubignore in '
-            'that directory, so patterns in the .gitignore beside it do not keep files out of '
-            'the package. If git and pub need different rules there, add the .pubignore to '
-            '_intendedPairs in repo_test/pubignore_convention_test.dart with the reason. '
-            'Otherwise move the patterns into one of the two files.',
+        isEmpty,
+        reason:
+            'Each .pubignore above shares a directory with a .gitignore. This is a code smell, '
+            'not always a mistake: pub reads only the .pubignore in that directory, so patterns '
+            'in the .gitignore beside it do not keep files out of the package. If git and pub '
+            'need different rules there, add the .pubignore to _intendedPairs in '
+            'repo_test/pubignore_convention_test.dart with the reason. Otherwise move the '
+            'patterns into one of the two files.',
       );
     });
 
