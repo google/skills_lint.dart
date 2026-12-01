@@ -1,8 +1,9 @@
-# Files under skills/ that `dart pub publish` leaves out. Pub uses this file
-# instead of a .gitignore in this directory, so keep git rules out of here.
+# Maintainer files under skills/ that are tracked in git but are not part of
+# the skills that package users install. Add an entry for a new
+# maintainer-only file here, and remove an entry once users need its file.
 
-# Skill evals are maintainer test cases. `dart run skills get` copies each
-# skill directory into the consumer's project, where agents would load them.
+# Skill evals are maintainer test cases. A user who installs a skill should
+# get only the skill.
 /*/evals/
 
 # Suppressions for this repository's own lint run of skills/.

@@ -4,62 +4,44 @@
 
 import 'package:test/test.dart';
 
-import '../src/models/convention_violation.dart';
 import '../src/pubignore_placement.dart';
 
-/// Runs [findMisplacedPubignores] over inline path lists, which pins what it
-/// reports independently of the files in this repository.
+/// Runs [pubignoresBesideGitignores] over inline path lists, which pins what
+/// it finds independently of the files in this repository.
 void main() {
-  List<String> reported(List<String> paths) => [
-    for (final ConventionViolation violation in findMisplacedPubignores(paths))
-      violation.describe(),
-  ];
-
-  group('findMisplacedPubignores', () {
-    test('reports a .pubignore next to a .gitignore', () {
-      expect(reported(['pkg/docs/.gitignore', 'pkg/docs/.pubignore', 'pkg/docs/a.md']), [
-        allOf(startsWith('pkg/docs/.pubignore:1: '), contains('.gitignore')),
-      ]);
-    });
-
-    test('reports a .pubignore at a package root', () {
-      expect(reported(['pkg/pubspec.yaml', 'pkg/.pubignore']), [
-        allOf(startsWith('pkg/.pubignore:1: '), contains('package root')),
-      ]);
-    });
-
-    test('reports both problems for a .pubignore in the repository root', () {
-      expect(reported(['.gitignore', '.pubignore', 'pubspec.yaml']), [
-        allOf(startsWith('.pubignore:1: '), contains('.gitignore')),
-        allOf(startsWith('.pubignore:1: '), contains('package root')),
-      ]);
-    });
-
-    test('ignores a .pubignore in a package subdirectory with no .gitignore', () {
+  group('pubignoresBesideGitignores', () {
+    test('finds a .pubignore next to a .gitignore', () {
       expect(
-        reported([
+        pubignoresBesideGitignores(['pkg/docs/.gitignore', 'pkg/docs/.pubignore', 'pkg/docs/a.md']),
+        ['pkg/docs/.pubignore'],
+      );
+    });
+
+    test('finds a pair in the repository root', () {
+      expect(pubignoresBesideGitignores(['.gitignore', '.pubignore']), ['.pubignore']);
+    });
+
+    test('ignores a .pubignore with no .gitignore in its directory', () {
+      expect(
+        pubignoresBesideGitignores([
           '.gitignore',
           'pkg/pubspec.yaml',
-          'pkg/.gitignore',
+          'pkg/.pubignore',
           'pkg/skills/.pubignore',
-          'pkg/skills/a/SKILL.md',
+          'pkg/skills/a/.gitignore',
         ]),
         isEmpty,
       );
     });
 
-    test('ignores a .gitignore or pubspec.yaml in a parent or child directory', () {
-      expect(reported(['pkg/.gitignore', 'pkg/a/.pubignore', 'pkg/a/b/pubspec.yaml']), isEmpty);
+    test('ignores files whose names only end in .pubignore or .gitignore', () {
+      expect(pubignoresBesideGitignores(['pkg/old.pubignore', 'pkg/.gitignore']), isEmpty);
+      expect(pubignoresBesideGitignores(['pkg/.pubignore', 'pkg/old.gitignore']), isEmpty);
     });
 
-    test('ignores files whose names only end in .pubignore', () {
-      expect(reported(['pkg/pubspec.yaml', 'pkg/old.pubignore']), isEmpty);
-    });
-
-    test('ignores vendored packages under third_party/', () {
+    test('ignores vendored code under third_party/', () {
       expect(
-        reported([
-          'third_party/repo/pkg/pubspec.yaml',
+        pubignoresBesideGitignores([
           'third_party/repo/pkg/.pubignore',
           'third_party/repo/pkg/.gitignore',
         ]),
@@ -67,10 +49,14 @@ void main() {
       );
     });
 
-    test('reports a directory whose name only starts with third_party', () {
-      expect(reported(['third_party_tools/pubspec.yaml', 'third_party_tools/.pubignore']), [
-        startsWith('third_party_tools/.pubignore:1: '),
-      ]);
+    test('finds a pair in a directory whose name only starts with third_party', () {
+      expect(
+        pubignoresBesideGitignores([
+          'third_party_tools/.pubignore',
+          'third_party_tools/.gitignore',
+        ]),
+        ['third_party_tools/.pubignore'],
+      );
     });
   });
 }

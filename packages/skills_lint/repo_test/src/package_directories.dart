@@ -17,7 +17,7 @@ const List<String> testDirectories = ['test', 'repo_test', 'compiled_test', '../
 /// library.
 ///
 /// Checks about that code, such as constant aliases, read only these.
-const List<String> runtimeDirectories = ['bin', 'lib'];
+const List<String> shippedDirectories = ['bin', 'lib'];
 
 /// The other Dart packages in the repository, outside this package.
 ///
@@ -32,7 +32,7 @@ const List<String> otherPackageDirectories = ['../../release'];
 /// are written to fail review on purpose.
 const List<String> dartSourceDirectories = [
   'benchmark',
-  ...runtimeDirectories,
+  ...shippedDirectories,
   'example',
   'skills',
   'test',
