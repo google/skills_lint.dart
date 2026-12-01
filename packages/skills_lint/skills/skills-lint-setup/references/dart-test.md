@@ -57,22 +57,9 @@ rules under `skills` are only for published skills:
 
 ### Keep maintainer files out of the package
 
-Pub never publishes files or directories whose names start with a dot. To
-leave out other files, such as skill evals, put a `.pubignore` in a directory
-below the package root that holds them, such as `skills/`. For example,
-`skills/.pubignore` with this line leaves out every `skills/<name>/evals/`
-directory:
-
-```gitignore
-/*/evals/
-```
-
-A `.pubignore` replaces the `.gitignore` in the same directory, and pub
-publishes the files that `.gitignore` ignores. A `.gitignore` in a directory
-above still applies. If the directory already has a `.gitignore`, copy its
-lines into the `.pubignore`. `pub-archive-includes-skill` reports a file that
-`SKILL.md` links to if a `.pubignore` pattern leaves it out. Run
-`dart pub publish --dry-run` to see the files pub publishes. See
+Use a `.pubignore` only for files that git must track but pub must not
+publish, such as skill evals: for example, `skills/.pubignore` with the line
+`/*/evals/`. Leave everything else to `.gitignore`. See
 [What files are published?](https://dart.dev/tools/pub/publishing#what-files-are-published).
 
 ## 3. Add the test

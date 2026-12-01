@@ -8,7 +8,7 @@
 
 ### New features
 
-- The `skills-lint-setup` skill explains how to keep skill evals out of a published package with `skills/.pubignore`.
+- The `skills-lint-setup` skill says when to use a `.pubignore`, such as for skill evals.
 
 ### Bug fixes
 
