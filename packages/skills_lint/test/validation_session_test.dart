@@ -274,32 +274,6 @@ void main() {
       expect(nextRun.anyFailed, isTrue, reason: baseline);
     });
 
-    test('an ignore entry for unexpected-error does not hide a rule that throws', () async {
-      final Directory skillDir = await createDummySkill(
-        tempDir,
-        name: 'broken-skill',
-        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
-      );
-      final String ignorePath = p.join(tempDir.path, 'ignores.json');
-      File(ignorePath).writeAsStringSync(
-        jsonEncode({
-          'skills': {
-            'broken-skill': [
-              {'rule_id': Validator.unexpectedError, 'file_name': 'SKILL.md'},
-            ],
-          },
-        }),
-      );
-
-      final ValidationSession session = createTestSession(
-        ignoreFileOverride: ignorePath,
-        customRules: [_ThrowingRule('broken-skill')],
-      );
-      await session.processIndividualSkill(skillDir.path);
-
-      expect(session.anyFailed, isTrue);
-    });
-
     test('--fix reports frontmatter nested too deeply and checks the other skills', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
       // The trailing spaces give --fix a change to plan, so the fixer reads

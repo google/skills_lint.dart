@@ -35,8 +35,8 @@ A rule that throws while it checks a skill doesn't stop the run. The skill
 gets an `unexpected-error` finding at `error` severity, in the report with
 its other findings. The message starts with `skills_lint internal error:`
 and names the rule. `unexpected-error` does not have a flag or
-configuration that turns it on or off. It fails the run even when an
-ignore file or `--generate-baseline` lists it.
+configuration that turns it on or off. `--generate-baseline` leaves it
+out of the ignore file, so the next run reports it again.
 
 See [`CONTRIBUTING.md`](../../CONTRIBUTING.md#rule-stability-policy-semver) for the SemVer policy that
 governs how changes to these rules ship.

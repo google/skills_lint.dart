@@ -13,7 +13,7 @@
 
 ### Bug fixes
 
-- A rule that throws no longer stops the run. The skill gets an `unexpected-error` result and the other skills, JSON and SARIF output still continue. The exit code is non-zero when an unexpected-error is thrown, even when an ignore file or `--generate-baseline` lists it.
+- A rule that throws no longer stops the run. The skill gets an `unexpected-error` result and the other skills, JSON and SARIF output still continue. The exit code is non-zero when an unexpected-error is thrown, and `--generate-baseline` leaves `unexpected-error` out of the ignore file.
 - `Validator.validate` returns an `unexpected-error` result when a rule throws, instead of throwing the rule's exception to the caller.
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)
 
