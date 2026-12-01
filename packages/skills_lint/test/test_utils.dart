@@ -273,8 +273,7 @@ final Matcher hasNoErrorsOrWarnings = isA<ValidationResult>()
     .having((ValidationResult r) => r.warnings, 'warnings', isEmpty);
 
 /// How severe a configuration problem is in CLI output.
-// TODO(reidbaker-agent): Remove `warning` with the warning severity level.
-// https://github.com/google/skills_lint.dart/issues/140
+// TODO(reidbaker-agent): Remove `warning` with the warning severity level. #140
 enum ConfigProblemLevel { error, warning }
 
 /// A located configuration problem parsed from CLI stderr output.
