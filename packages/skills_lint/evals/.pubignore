@@ -1,0 +1,4 @@
+# evals/ holds the rubrics and fixtures for evaluating this repository's
+# skills. Maintainers need them in git, and package users have no use for
+# them, so only unpublished directories should read evals/.
+*
