@@ -17,7 +17,7 @@ import 'valid_yaml_metadata_rule.dart';
 ///
 /// In an unquoted (plain) YAML value, whitespace followed by `#` starts a
 /// comment, so `description: Fix "#123" now` reads as `Fix "`. Deliberate
-/// trailing comments such as `description: Triage bugs. # TODO: reword` are
+/// trailing comments such as `description: Triage bugs. # note: reword` are
 /// valid YAML and are left alone. A comment after a plain string value is
 /// reported when either:
 /// - `#` is followed immediately by a character other than a space, tab, `#`,

@@ -180,7 +180,7 @@ governs how changes to these rules ship.
   `Use when asked "fix`. The YAML is valid, so no other rule notices.
 
   Deliberate YAML comments such as
-  `description: Triage bugs. # TODO: reword` are left alone. A comment
+  `description: Triage bugs. # note: reword` are left alone. A comment
   after an unquoted string value is reported only when `#` is followed
   immediately by a character other than a space, tab, `#`, or line break
   (`#123`, `#bugs`), or when the value YAML reads before the comment leaves

@@ -162,8 +162,8 @@ void main() {
     }
 
     final notReported = <String, List<String>>{
-      'a deliberate trailing comment': ['description: Triage bugs. # TODO: reword'],
-      'a deliberate comment with a tab after #': ['description: Triage bugs. #\tTODO'],
+      'a deliberate trailing comment': ['description: Triage bugs. # note: reword'],
+      'a deliberate comment with a tab after #': ['description: Triage bugs. #\tnote'],
       'a deliberate banner comment starting with ##': [
         'description: Triage bugs. ## internal note',
       ],
@@ -430,7 +430,7 @@ void main() {
 
     test('leaves a deliberate trailing comment untouched', () async {
       final String content = _skillMd([
-        'description: Triage bugs. # TODO reword',
+        'description: Triage bugs. # note reword',
         'compatibility: claude-code # also cursor',
       ]);
 
