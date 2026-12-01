@@ -191,9 +191,17 @@ void main() {
       expect(map[ConfigParser.severityKey], equals('error'));
     });
 
+    test('a false mayFix without parameters is written as a map, not a severity string', () {
+      const config = RuleConfig(severity: AnalysisSeverity.error, mayFix: false);
+      expect(config.toYaml(), equals({'severity': 'error', 'fix': false}));
+
+      const patch = RuleConfigPatch(mayFix: false);
+      expect(patch.toYaml(), equals({'fix': false}));
+    });
+
     test('CustomRuleParameters key named fix does not overwrite rule fix', () {
       final patch = RuleConfigPatch(
-        fix: false,
+        mayFix: false,
         parameters: CustomRuleParameters(const {'fix': 'ignored_param'}),
       );
       final Object? patchYaml = patch.toYaml();
@@ -202,7 +210,7 @@ void main() {
 
       final config = RuleConfig(
         severity: AnalysisSeverity.error,
-        fix: false,
+        mayFix: false,
         parameters: CustomRuleParameters(const {'fix': 'ignored_param'}),
       );
       final Object configYaml = config.toYaml();

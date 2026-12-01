@@ -337,17 +337,17 @@ skills_lint:
       final Configuration config = parse(yaml);
 
       expect(config.parsingErrors, isEmpty);
-      expect(config.ruleConfigs['check-absolute-paths']?.fix, isFalse);
+      expect(config.ruleConfigs['check-absolute-paths']?.mayFix, isFalse);
       expect(config.ruleConfigs['check-absolute-paths']?.parameters, isNull);
-      expect(config.directoryConfigs.single.ruleConfigs['check-absolute-paths']?.fix, isTrue);
+      expect(config.directoryConfigs.single.ruleConfigs['check-absolute-paths']?.mayFix, isTrue);
     });
 
     test('round-trips through toYamlString', () {
       final Configuration reparsed = parse(parse(yaml).toYamlString());
 
       expect(reparsed.parsingErrors, isEmpty);
-      expect(reparsed.ruleConfigs['check-absolute-paths']?.fix, isFalse);
-      expect(reparsed.directoryConfigs.single.ruleConfigs['check-absolute-paths']?.fix, isTrue);
+      expect(reparsed.ruleConfigs['check-absolute-paths']?.mayFix, isFalse);
+      expect(reparsed.directoryConfigs.single.ruleConfigs['check-absolute-paths']?.mayFix, isTrue);
     });
 
     test('rejects an integer fix value', () {

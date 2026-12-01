@@ -255,7 +255,7 @@ ArgParser createArgParser(String helpFlag) {
     if (RuleRegistry.fixableRuleNames.contains(check.name)) {
       parser.addFlag(
         check.parameterFlag(ConfigParser.fixKey),
-        defaultsTo: RuleConfig.defaultFix,
+        defaultsTo: RuleConfig.defaultMayFix,
         help: "Let --fix change files for rule '${check.name}'.",
       );
     }
@@ -658,19 +658,19 @@ Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {
     }
   }
 
-  // 3. Resolve fix overrides from CLI flags (e.g. --no-check-absolute-paths-fix)
-  final Map<String, bool> fixOverrides = _resolveFixOverrides(results);
+  // 3. Resolve mayFix overrides from CLI flags (e.g. --no-check-absolute-paths-fix)
+  final Map<String, bool> mayFixOverrides = _resolveMayFixOverrides(results);
 
   // 4. Combine into RuleConfigPatch overrides
   final Set<String> allRuleNames = {
     ...severityOverrides.keys,
     ...parameterOverrides.keys,
-    ...fixOverrides.keys,
+    ...mayFixOverrides.keys,
   };
   for (final ruleName in allRuleNames) {
     configs[ruleName] = RuleConfigPatch(
       severity: severityOverrides[ruleName],
-      fix: fixOverrides[ruleName],
+      mayFix: mayFixOverrides[ruleName],
       parameters: parameterOverrides.containsKey(ruleName)
           ? CustomRuleParameters(parameterOverrides[ruleName])
           : null,
@@ -680,9 +680,9 @@ Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {
   return configs;
 }
 
-/// The `fix` setting of each fixable rule whose `--[no-]<rule>-fix` flag was
-/// passed in [results].
-Map<String, bool> _resolveFixOverrides(ArgResults results) {
+/// The [RuleConfig.mayFix] setting of each fixable rule whose
+/// `--[no-]<rule>-fix` flag was passed in [results].
+Map<String, bool> _resolveMayFixOverrides(ArgResults results) {
   final overrides = <String, bool>{};
   for (final CheckType check in RuleRegistry.allChecks) {
     if (!RuleRegistry.fixableRuleNames.contains(check.name)) {

@@ -81,7 +81,7 @@ class Validator {
 
   /// Whether the configuration lets `--fix` run the fix of the rule named
   /// [ruleName].
-  bool fixEnabledFor(String ruleName) => _ruleConfigs[ruleName]?.fix ?? RuleConfig.defaultFix;
+  bool mayFix(String ruleName) => _ruleConfigs[ruleName]?.mayFix ?? RuleConfig.defaultMayFix;
 
   AnalysisSeverity _getSeverity(String name, AnalysisSeverity defaultSeverity) {
     return _ruleConfigs[name]?.severity ?? defaultSeverity;

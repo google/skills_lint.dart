@@ -350,7 +350,7 @@ class ConfigParser {
       return RuleConfigPatch(severity: severity);
     }
 
-    final bool? fix = _parseFix(value, ruleName, contextLabel, parsingErrors);
+    final bool? mayFix = _parseFix(value, ruleName, contextLabel, parsingErrors);
 
     final AnalysisSeverity? severity = _parseSeverity(
       value[severityKey],
@@ -380,7 +380,7 @@ class ConfigParser {
       }
     }
 
-    return RuleConfigPatch(severity: severity, parameters: customParams, fix: fix);
+    return RuleConfigPatch(severity: severity, parameters: customParams, mayFix: mayFix);
   }
 
   /// Iterates a top-level YAML target list (`directories` or `individual_skills`)

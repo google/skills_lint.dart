@@ -42,9 +42,9 @@ enum Layer {
 /// One rule's settings as supplied through one [Layer].
 ///
 /// For [Layer.cli], a non-null `severity` passes `--<rule>` when it is
-/// [AnalysisSeverity.error] and `--no-<rule>` otherwise, and a non-null `fix`
+/// [AnalysisSeverity.error] and `--no-<rule>` otherwise, and a non-null `mayFix`
 /// passes `--<rule>-fix` or `--no-<rule>-fix`.
-typedef Setting = ({AnalysisSeverity? severity, bool? fix, Map<String, Object?> parameters});
+typedef Setting = ({AnalysisSeverity? severity, bool? mayFix, Map<String, Object?> parameters});
 
 /// Two distinct values for each parameter type: the first for a lower
 /// [Layer], the second for a higher one.
@@ -100,7 +100,7 @@ void _defineSeverityTests(CheckType check) {
       final AnalysisSeverity severity = _severityFor(layer, other: check.defaultSeverity);
 
       final RuleConfig resolved = _resolve(check, {
-        layer: (severity: severity, fix: null, parameters: const {}),
+        layer: (severity: severity, mayFix: null, parameters: const {}),
       });
 
       expect(resolved.severity, severity);
@@ -116,8 +116,8 @@ void _defineSeverityTests(CheckType check) {
       final AnalysisSeverity higherSeverity = _severityFor(higher, other: lowerSeverity);
 
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: lowerSeverity, fix: null, parameters: const {}),
-        higher: (severity: higherSeverity, fix: null, parameters: const {}),
+        lower: (severity: lowerSeverity, mayFix: null, parameters: const {}),
+        higher: (severity: higherSeverity, mayFix: null, parameters: const {}),
       });
 
       expect(resolved.severity, higherSeverity);
@@ -127,36 +127,36 @@ void _defineSeverityTests(CheckType check) {
 
 void _defineFixTests(CheckType check) {
   for (final Layer layer in Layer.values) {
-    test('fix from ${layer.name} applies', () {
+    test('mayFix from ${layer.name} applies', () {
       final RuleConfig resolved = _resolve(check, {
-        layer: (severity: null, fix: false, parameters: const {}),
+        layer: (severity: null, mayFix: false, parameters: const {}),
       });
 
-      expect(resolved.fix, isFalse);
+      expect(resolved.mayFix, isFalse);
     });
   }
 
   for (final (Layer lower, Layer higher) in _precedencePairs) {
-    test('fix from ${higher.name} overrides ${lower.name}', () {
+    test('mayFix from ${higher.name} overrides ${lower.name}', () {
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: null, fix: false, parameters: const {}),
-        higher: (severity: null, fix: true, parameters: const {}),
+        lower: (severity: null, mayFix: false, parameters: const {}),
+        higher: (severity: null, mayFix: true, parameters: const {}),
       });
 
-      expect(resolved.fix, isTrue);
+      expect(resolved.mayFix, isTrue);
     });
 
-    test('fix from ${lower.name} survives a severity from ${higher.name}', () {
+    test('mayFix from ${lower.name} survives a severity from ${higher.name}', () {
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: null, fix: false, parameters: const {}),
+        lower: (severity: null, mayFix: false, parameters: const {}),
         higher: (
           severity: _severityFor(higher, other: check.defaultSeverity),
-          fix: null,
+          mayFix: null,
           parameters: const {},
         ),
       });
 
-      expect(resolved.fix, isFalse);
+      expect(resolved.mayFix, isFalse);
     });
   }
 }
@@ -167,7 +167,7 @@ void _defineParameterTests(CheckType check, String name, List<Object> values) {
   for (final Layer layer in Layer.values) {
     test('$name from ${layer.name} applies', () {
       final RuleConfig resolved = _resolve(check, {
-        layer: (severity: null, fix: null, parameters: {name: values[1]}),
+        layer: (severity: null, mayFix: null, parameters: {name: values[1]}),
       });
 
       expect(resolved.parameters[name], values[1]);
@@ -177,8 +177,8 @@ void _defineParameterTests(CheckType check, String name, List<Object> values) {
   for (final (Layer lower, Layer higher) in _precedencePairs) {
     test('$name from ${higher.name} overrides ${lower.name}', () {
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: null, fix: null, parameters: {name: values[0]}),
-        higher: (severity: null, fix: null, parameters: {name: values[1]}),
+        lower: (severity: null, mayFix: null, parameters: {name: values[0]}),
+        higher: (severity: null, mayFix: null, parameters: {name: values[1]}),
       });
 
       expect(resolved.parameters[name], values[1]);
@@ -186,10 +186,10 @@ void _defineParameterTests(CheckType check, String name, List<Object> values) {
 
     test('$name from ${lower.name} survives a severity from ${higher.name}', () {
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: null, fix: null, parameters: {name: values[0]}),
+        lower: (severity: null, mayFix: null, parameters: {name: values[0]}),
         higher: (
           severity: _severityFor(higher, other: check.defaultSeverity),
-          fix: null,
+          mayFix: null,
           parameters: const {},
         ),
       });
@@ -243,7 +243,7 @@ Map<String, RuleConfigPatch> _patches(CheckType check, Setting? setting) => {
   if (setting != null)
     check.name: RuleConfigPatch(
       severity: setting.severity,
-      fix: setting.fix,
+      mayFix: setting.mayFix,
       parameters: setting.parameters.isEmpty ? null : CustomRuleParameters(setting.parameters),
     ),
 };
@@ -283,7 +283,7 @@ List<String> _cliArgs(CheckType check, Setting? setting) {
     case _:
       args.add('--no-${check.name}');
   }
-  switch (setting?.fix) {
+  switch (setting?.mayFix) {
     case null:
       break;
     case true:
