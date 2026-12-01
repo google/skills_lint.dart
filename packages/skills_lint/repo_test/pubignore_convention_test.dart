@@ -37,8 +37,8 @@ void main() {
         placement.unexpected,
         isEmpty,
         reason:
-            'Each .pubignore above turns off the .gitignore next to it, so files git ignores '
-            'there may get published. If git and pub need different rules there, add the '
+            'When publishing, pub reads only the .pubignore in each directory above, not the '
+            '.gitignore beside it, so files git ignores there may get published. If git and pub need different rules there, add the '
             '.pubignore to _intendedPairs in repo_test/pubignore_convention_test.dart with the '
             'reason. Otherwise merge the patterns into one file, or move the .pubignore into '
             'the subdirectory that needs it.',

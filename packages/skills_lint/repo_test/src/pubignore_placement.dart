@@ -2,11 +2,10 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-/// Finds `.pubignore` files that turn off a `.gitignore` in the same
-/// directory.
+/// Finds `.pubignore` files that share a directory with a `.gitignore`.
 ///
-/// Pub reads only the `.pubignore` in a directory that has both, so files
-/// that the `.gitignore` there ignores may get published. A pair that git and
+/// When publishing, pub reads only the `.pubignore` in such a directory, not
+/// the `.gitignore` beside it, so files git ignores there may get published. A pair that git and
 /// pub both need is listed as an intended pair, with the reason.
 ///
 /// Files under `third_party/` are skipped, because they are vendored code
