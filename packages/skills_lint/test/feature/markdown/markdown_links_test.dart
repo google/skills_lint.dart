@@ -4,7 +4,10 @@
 
 // Covers finding Markdown links and rewriting their destinations.
 
+import 'dart:convert';
+
 import 'package:skills_lint/src/feature/markdown/markdown_links.dart';
+import 'package:skills_lint/src/skill_links.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -295,5 +298,26 @@ void _defineReplaceTests() {
         ['../my file.md', '../plain.md', '../my file.md', '../a(b).md', '/abs/keep.md'],
       );
     });
+
+    test('writes file names with parentheses, brackets or spaces so they read back as written', () {
+      const names = ['a)b.md', 'a(b).md', 'a<b>.md', '<a.md', 'my file.md', 'a\nb.md'];
+      for (final name in names) {
+        final String rewritten = _replaceEveryDestination(name);
+        expect(
+          [for (final MarkdownLink link in markdownLinksIn(rewritten)) linkFilePath(link.target)],
+          ['../$name', '../$name'],
+          reason: 'name: ${jsonEncode(name)}, rewritten: ${jsonEncode(rewritten)}',
+        );
+      }
+    });
+  });
+}
+
+/// A bare destination and an angle-bracketed one, both replaced with
+/// `../[name]`.
+String _replaceEveryDestination(String name) {
+  const input = '[bare](/abs/old.md) and [enclosed](</abs/old file.md>)\n';
+  return replaceLinkDestinations(input, {
+    for (final MarkdownLink link in markdownLinksIn(input)) link.destination: '../$name',
   });
 }

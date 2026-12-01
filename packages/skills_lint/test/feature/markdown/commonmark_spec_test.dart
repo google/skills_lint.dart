@@ -3,7 +3,8 @@
 // BSD-style license that can be found in the LICENSE file.
 
 // Checks markdownLinksIn against the examples of the CommonMark specification,
-// which package:markdown ships as tool/common_mark_tests.json.
+// which package:markdown ships as tool/common_mark_tests.json. pubspec.yaml
+// pins package:markdown so that the examples and their numbers stay fixed.
 
 import 'dart:convert';
 import 'dart:io';
@@ -61,17 +62,29 @@ void main() {
   test('finds as many links as the specification renders', () {
     final List<String> mismatches = [
       for (final _Example example in examples)
-        if (!_knownDifferences.contains(example.number) &&
-            markdownLinksIn(example.markdown).length != example.linkCount)
+        if (!_knownDifferences.contains(example.number) && _differs(example))
           '#${example.number} (${example.section})',
     ];
     expect(mismatches, isEmpty);
+  });
+
+  test('lists only examples that still differ as known differences', () {
+    final Map<int, _Example> byNumber = {for (final example in examples) example.number: example};
+    expect([
+      for (final int number in _knownDifferences)
+        if (!_differs(byNumber[number])) number,
+    ], isEmpty);
   });
 
   test('finds the same links inside blockquotes and list items, and none in indented code', () {
     expect([for (final _Example example in examples) ..._nestingFailures(example)], isEmpty);
   });
 }
+
+/// Whether [example] exists and this package finds a different number of
+/// links in it than the specification renders.
+bool _differs(_Example? example) =>
+    example != null && markdownLinksIn(example.markdown).length != example.linkCount;
 
 /// How [example] fails when its lines are nested in an indented code block,
 /// a blockquote and a list item. Examples whose links this package does not

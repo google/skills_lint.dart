@@ -11,11 +11,13 @@
 - `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` also validate reference-style links (`[text][ref]`, `[ref][]`, and `[ref]`), and `check-absolute-paths --fix` rewrites `[ref]:` definitions in place.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 - `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
+- Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 
 ### Bug fixes
 
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)
-- The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) skip link syntax in inline code and code blocks, follow CommonMark blockquote and list nesting, and read `<...>` destinations. [#106](https://github.com/google/skills_lint.dart/issues/106)
+- The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
+- The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 
 ## 0.5.3+1
 

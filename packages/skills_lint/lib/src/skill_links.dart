@@ -28,7 +28,7 @@ bool isUrlOrAnchor(String path) {
 /// Whether the link target [path] is an absolute path on any platform.
 bool isAbsoluteLink(String path) => p.isAbsolute(path) || p.windows.isAbsolute(path);
 
-/// File path that the link target [path] points to, with percent escapes
+/// The file path that the link target [path] points to, with percent escapes
 /// decoded.
 ///
 /// A [path] that is not a valid URI, whose escapes are not valid UTF-8, such

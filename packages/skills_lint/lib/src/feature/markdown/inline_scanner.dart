@@ -16,6 +16,15 @@ import 'link_models.dart';
 @visibleForTesting
 const int maxLinkLabelLength = 999;
 
+/// The deepest parentheses nesting read in a bare link destination.
+///
+/// CommonMark lets implementations limit nesting to avoid slow scans
+/// (https://spec.commonmark.org/0.31.2/#link-destination). Without a limit,
+/// each `](` in text such as `[a]([a]([a](` scans to the end of the text.
+/// cmark uses the same limit.
+@visibleForTesting
+const int maxParenDepth = 32;
+
 /// A link destination that has been read, and the offset after it.
 @immutable
 final class _ParsedTarget {
@@ -62,9 +71,9 @@ class _LinkOpener {
 
 /// Reads links, images and link reference definitions from Markdown text.
 ///
-/// It scans the text that `scanMarkdownBlocks` returns, in which container
-/// markers and code blocks are spaces, and makes spans in the source file
-/// that text came from.
+/// The scanner reads the text that `scanMarkdownBlocks` returns, in which
+/// container markers and code blocks are spaces, and makes spans in the
+/// source file that text came from.
 class MarkdownInlineScanner {
   MarkdownInlineScanner(this._file, this._text);
 
@@ -321,7 +330,7 @@ class MarkdownInlineScanner {
 
   /// The offset after a bare destination: before the first space, control
   /// character or unmatched `)`. Returns `null` when its parentheses do not
-  /// balance.
+  /// balance or nest deeper than [maxParenDepth].
   int? _bareTargetEnd(int start, int end) {
     var i = start;
     var parenDepth = 0;
@@ -335,7 +344,9 @@ class MarkdownInlineScanner {
         break;
       }
       if (char == openParen) {
-        parenDepth++;
+        if (++parenDepth > maxParenDepth) {
+          return null;
+        }
       } else if (char == closeParen) {
         parenDepth--;
       }
@@ -402,7 +413,7 @@ class MarkdownInlineScanner {
   /// [start], or after those backticks when no run of the same length closes
   /// them.
   int _afterCodeSpan(int start, int end) {
-    final int openEnd = _runEnd(start, end, backtick);
+    final int openEnd = runEnd(_text, start, end, backtick);
     final int length = openEnd - start;
     var i = openEnd;
     while (i < end) {
@@ -410,21 +421,13 @@ class MarkdownInlineScanner {
       if (close == -1 || close >= end) {
         break;
       }
-      final int closeEnd = _runEnd(close, end, backtick);
+      final int closeEnd = runEnd(_text, close, end, backtick);
       if (closeEnd - close == length) {
         return closeEnd;
       }
       i = closeEnd;
     }
     return openEnd;
-  }
-
-  int _runEnd(int start, int end, int char) {
-    var i = start;
-    while (i < end && _text.codeUnitAt(i) == char) {
-      i++;
-    }
-    return i;
   }
 
   int _skipSpaceAndTab(int start, int end) {

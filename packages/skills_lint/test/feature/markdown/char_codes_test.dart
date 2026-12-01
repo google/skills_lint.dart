@@ -20,4 +20,10 @@ void main() {
       [true, true, true, true, false],
     );
   });
+
+  test('runEnd stops at the first other character or at end', () {
+    expect(runEnd('```x', 0, 4, backtick), 3);
+    expect(runEnd('````', 0, 2, backtick), 2);
+    expect(runEnd('x``', 0, 3, backtick), 0);
+  });
 }

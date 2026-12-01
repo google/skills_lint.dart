@@ -43,6 +43,13 @@ void main() {
       expect(linksIn('[a](a(b).md)'), [('[a](a(b).md)', 'a(b).md')]);
     });
 
+    test('reads parentheses nested up to maxParenDepth in a destination', () {
+      String nested(int depth) => '${'(' * depth}a${')' * depth}';
+      final String fits = nested(maxParenDepth);
+      expect(linksIn('[a]($fits)'), [('[a]($fits)', fits)]);
+      expect(linksIn('[a](${nested(maxParenDepth + 1)})'), isEmpty);
+    });
+
     test('reads an image inside a link', () {
       expect(linksIn('[![b](b.png)](c.md)'), [
         ('![b](b.png)', 'b.png'),

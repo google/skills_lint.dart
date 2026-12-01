@@ -6,10 +6,9 @@
 ///
 /// The scanners follow CommonMark (https://spec.commonmark.org/0.31.2/), the
 /// Markdown specification that GitHub and most Markdown renderers implement.
-/// Following it means `skills_lint` reads a link wherever a renderer shows
-/// one, and nowhere else: not in code, and not in text that only looks like a
-/// link. Comments link to the section of the specification that each rule
-/// comes from.
+/// They read inline and reference links as CommonMark does, except that HTML
+/// blocks and comments are read as text and autolinks are skipped. Comments
+/// link to the section of the specification that each rule comes from.
 ///
 /// The scan has two passes, as CommonMark's does:
 ///
@@ -52,7 +51,8 @@ List<MarkdownLink> markdownLinksIn(String markdown, {int start = 0}) {
   final definitions = <String, LinkDestination>{};
   final inlineSpans = <FileSpan>[];
   for (final FileSpan block in blocks.blocks) {
-    // Definitions can only start a block (CommonMark §4.7).
+    // Definitions can only start a block:
+    // https://spec.commonmark.org/0.31.2/#link-reference-definitions
     int inlineStart = block.start.offset;
     for (
       LinkDefinition? definition = scanner.parseDefinition(inlineStart, block.end.offset);
@@ -60,7 +60,7 @@ List<MarkdownLink> markdownLinksIn(String markdown, {int start = 0}) {
       definition = scanner.parseDefinition(inlineStart, block.end.offset)
     ) {
       // The first definition of a label wins.
-      definitions.putIfAbsent(definition.label, () => definition!.destination);
+      definitions[definition.label] ??= definition.destination;
       inlineStart = definition.end;
     }
     if (inlineStart < block.end.offset) {
@@ -76,9 +76,11 @@ List<MarkdownLink> markdownLinksIn(String markdown, {int start = 0}) {
 /// [markdown] with each destination in [replacements] replaced by its value.
 ///
 /// Destinations are replaced from last to first in the source, so earlier
-/// offsets stay valid. A replacement that holds whitespace or parentheses is
-/// enclosed in `<` and `>`, unless the destination already is, so it stays a
-/// single destination and file names stay readable as written.
+/// offsets stay valid. `<`, `>` and line endings in a replacement are
+/// percent-encoded, because no destination can hold them as written. A
+/// replacement that holds whitespace or parentheses is enclosed in `<` and
+/// `>`, unless the destination already is, so it stays a single destination
+/// and file names stay readable as written.
 ///
 /// Several reference links that use one `[label]: destination` definition
 /// share one [LinkDestination], so the definition is rewritten once.
@@ -87,7 +89,7 @@ String replaceLinkDestinations(String markdown, Map<LinkDestination, String> rep
     ..sort((a, b) => b.span.start.offset.compareTo(a.span.start.offset));
   var result = markdown;
   for (final destination in ordered) {
-    final String replacement = replacements[destination]!;
+    final String replacement = _encodeUnwritableCharacters(replacements[destination]!);
     final bool enclose = !destination.isAngleBracketed && _needsAngleBrackets(replacement);
     result = result.replaceRange(
       destination.span.start.offset,
@@ -98,9 +100,14 @@ String replaceLinkDestinations(String markdown, Map<LinkDestination, String> rep
   return result;
 }
 
+String _encodeUnwritableCharacters(String destination) => destination
+    .replaceAll('<', '%3C')
+    .replaceAll('>', '%3E')
+    .replaceAll('\n', '%0A')
+    .replaceAll('\r', '%0D');
+
 bool _needsAngleBrackets(String destination) =>
     destination.contains(' ') ||
     destination.contains('\t') ||
-    destination.contains('\n') ||
     destination.contains('(') ||
     destination.contains(')');

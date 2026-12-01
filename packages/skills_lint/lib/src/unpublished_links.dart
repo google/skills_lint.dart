@@ -20,6 +20,11 @@ final class UnpublishedLinks {
   final missing = <String, SourceRegion>{};
 }
 
+/// The archive entry name for [path], relative to [packageRoot] and with
+/// `/` separators.
+String archivePathOf(String path, {required String packageRoot}) =>
+    p.split(p.relative(path, from: packageRoot)).join('/');
+
 /// Sorts each of [links], an absolute path and the region of the link to
 /// it, that pub does not publish by why: it is outside [packageRoot]
 /// (`outside`), it is in [files] under different casing (`wrongCase`), or it
@@ -39,7 +44,7 @@ UnpublishedLinks findUnpublishedLinks(
   };
   final unpublished = UnpublishedLinks();
   for (final link in links) {
-    final String archivePath = p.split(p.relative(link.path, from: packageRoot)).join('/');
+    final String archivePath = archivePathOf(link.path, packageRoot: packageRoot);
     if (!p.isWithin(packageRoot, link.path)) {
       unpublished.outside.putIfAbsent(archivePath, () => link.region);
       continue;

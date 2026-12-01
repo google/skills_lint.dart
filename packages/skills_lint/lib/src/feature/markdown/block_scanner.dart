@@ -359,14 +359,14 @@ class _BlockScanner {
     if (char != backtick && char != tilde) {
       return null;
     }
-    final int runEnd = _runEnd(pos, line.contentEnd, char);
-    if (runEnd - pos < 3) {
+    final int markerEnd = runEnd(_source, pos, line.contentEnd, char);
+    if (markerEnd - pos < 3) {
       return null;
     }
-    if (char == backtick && _source.substring(runEnd, line.contentEnd).contains('`')) {
+    if (char == backtick && _source.substring(markerEnd, line.contentEnd).contains('`')) {
       return null;
     }
-    return _Fence(char: char, length: runEnd - pos, depth: _containers.length);
+    return _Fence(char: char, length: markerEnd - pos, depth: _containers.length);
   }
 
   /// Whether [line] is a closing fence for [fence]: the same character, at
@@ -378,17 +378,17 @@ class _BlockScanner {
         _source.codeUnitAt(indent.pos) != fence.char) {
       return false;
     }
-    final int runEnd = _runEnd(indent.pos, line.contentEnd, fence.char);
-    return runEnd - indent.pos >= fence.length && _isBlank(runEnd, line.contentEnd);
+    final int markerEnd = runEnd(_source, indent.pos, line.contentEnd, fence.char);
+    return markerEnd - indent.pos >= fence.length && _isBlank(markerEnd, line.contentEnd);
   }
 
   /// Whether 1 to 6 `#` at [pos] start an ATX heading.
   bool _isAtxHeading(_Line line, int pos) {
-    final int runEnd = _runEnd(pos, line.contentEnd, hash);
-    final int length = runEnd - pos;
+    final int markerEnd = runEnd(_source, pos, line.contentEnd, hash);
+    final int length = markerEnd - pos;
     return length >= 1 &&
         length <= 6 &&
-        (runEnd == line.contentEnd || isSpaceOrTab(_source.codeUnitAt(runEnd)));
+        (markerEnd == line.contentEnd || isSpaceOrTab(_source.codeUnitAt(markerEnd)));
   }
 
   /// Whether the rest of [line] from [pos] is 3 or more of the same `-`, `*`
@@ -417,7 +417,7 @@ class _BlockScanner {
     if (char != equals && char != hyphen) {
       return false;
     }
-    return _isBlank(_runEnd(pos, line.contentEnd, char), line.contentEnd);
+    return _isBlank(runEnd(_source, pos, line.contentEnd, char), line.contentEnd);
   }
 
   /// The first character at or after [pos] that is not a space or a tab,
@@ -484,14 +484,6 @@ class _BlockScanner {
       }
     }
     return true;
-  }
-
-  int _runEnd(int start, int end, int char) {
-    var i = start;
-    while (i < end && _source.codeUnitAt(i) == char) {
-      i++;
-    }
-    return i;
   }
 
   int _contentEnd(int lineStart, int lineEnd) {

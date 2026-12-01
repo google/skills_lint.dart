@@ -2,7 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-/// The ASCII characters that the Markdown scanners compare code units with.
+/// The ASCII characters that the Markdown scanners compare code units with,
+/// and the tests the scanners make on them.
 library;
 
 const int tab = 0x09;
@@ -49,3 +50,13 @@ bool isAsciiPunctuation(int char) =>
     (char >= colon && char <= 0x40) ||
     (char >= openBracket && char <= backtick) ||
     (char >= 0x7B && char <= tilde);
+
+/// The offset of the first code unit in [text] from [start] that is not
+/// [char], or [end] when every code unit before [end] is [char].
+int runEnd(String text, int start, int end, int char) {
+  var i = start;
+  while (i < end && text.codeUnitAt(i) == char) {
+    i++;
+  }
+  return i;
+}

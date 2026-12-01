@@ -79,9 +79,9 @@ class PubArchiveIncludesSkillRule extends SkillRule {
       return const [];
     }
     final String skillPath = p.normalize(context.directory.absolute.path);
-    final String skillFile = _archivePath(
-      packageRoot,
+    final String skillFile = archivePathOf(
       p.join(skillPath, SkillContext.skillFileName),
+      packageRoot: packageRoot,
     );
     if (!files.contains(skillFile)) {
       // Without SKILL.md nothing is installed, so its links don't matter.
@@ -215,10 +215,6 @@ class PubArchiveIncludesSkillRule extends SkillRule {
   static bool _isPublishedSkill(SkillContext context, String packageRoot) =>
       p.dirname(p.normalize(context.directory.absolute.path)) ==
       p.join(packageRoot, skillsDirectoryName);
-
-  /// The archive entry name for [path], relative to [packageRoot].
-  static String _archivePath(String packageRoot, String path) =>
-      p.split(p.relative(path, from: packageRoot)).join('/');
 
   ValidationError _error(String message, {SourceRegion? region}) => ValidationError(
     ruleId: name,
