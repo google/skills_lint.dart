@@ -37,7 +37,7 @@ import 'write/write_boundary.dart';
 
 export 'write/ignore_file_writer.dart' show defaultIgnoreFileName;
 
-// TODO(reidbaker): Remove deprecated IgnorePathFor typedef in 0.6.0.
+// TODO(reidbaker-agent): Remove the deprecated IgnorePathFor typedef in 0.6.0. #237
 /// The ignore file path for a skill in [skillDir].
 @Deprecated('Unused; will be removed in 0.6.0.')
 typedef IgnorePathFor = String Function(Directory skillDir);
