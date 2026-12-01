@@ -44,6 +44,26 @@ void run(String text, List<String> texts) {
       );
     });
 
+    test('reports calls and tear-offs of checkedYamlDecode from package:checked_yaml', () {
+      final source = Source.snippet('''
+import 'package:checked_yaml/checked_yaml.dart';
+import 'package:checked_yaml/checked_yaml.dart' as checked;
+
+void run(String text, Object? Function(Map<dynamic, dynamic>?) create) {
+  checkedYamlDecode(text, create);
+  checked.checkedYamlDecode(text, create);
+  final Object? decode = checkedYamlDecode;
+  loadYaml(text);
+}
+''');
+      final List<ConventionViolation> violations = findRawYamlLoads(source);
+      expect(_lines(violations), [5, 6, 7]);
+      expect(
+        violations.first.problem,
+        'calls checkedYamlDecode from package:checked_yaml instead of YamlLimits.loadYaml',
+      );
+    });
+
     test('reports loaders behind an import prefix', () {
       final source = Source.snippet('''
 import 'package:yaml/yaml.dart' as yaml;

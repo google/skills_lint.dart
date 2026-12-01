@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-/// A detector for code that parses YAML with `package:yaml` or `Pubspec.parse`
-/// directly instead of through `YamlLimits` in `lib/src/feature/yaml/yaml_limits.dart`.
+/// A detector for code that parses YAML with `package:yaml`,
+/// `package:checked_yaml` or `Pubspec.parse` directly instead of through `YamlLimits` in `lib/src/feature/yaml/yaml_limits.dart`.
 ///
 /// `package:yaml` shares the node behind each alias, so a few hundred bytes
 /// can describe billions of values, and it hashes collection mapping keys in
@@ -21,22 +21,23 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'models/convention_violation.dart';
 import 'models/source.dart';
 
-/// The top-level `package:yaml` functions that parse a YAML string.
-const Set<String> _yamlLoaderNames = {
-  'loadYaml',
-  'loadYamlNode',
-  'loadYamlDocument',
-  'loadYamlDocuments',
-  'loadYamlStream',
+/// The top-level functions that parse a YAML string, keyed by the package
+/// that declares them.
+///
+/// `checkedYamlDecode` loads its YAML with `package:yaml` and no limits.
+const Map<String, Set<String>> _yamlLoaderNames = {
+  'yaml': {'loadYaml', 'loadYamlNode', 'loadYamlDocument', 'loadYamlDocuments', 'loadYamlStream'},
+  'checked_yaml': {'checkedYamlDecode'},
 };
 
-/// Reports each call or tear-off in [source] of `loadYaml`, `loadYamlNode`,
-/// `loadYamlDocument`, `loadYamlDocuments` or `loadYamlStream` that resolves
-/// to a `package:yaml` import.
+/// Reports each call or tear-off in [source] of a `package:yaml` loader
+/// (`loadYaml`, `loadYamlNode`, `loadYamlDocument`, `loadYamlDocuments` or
+/// `loadYamlStream`) or of `package:checked_yaml`'s `checkedYamlDecode`
+/// that resolves to an import of the package that declares it.
 ///
-/// A name resolves to `package:yaml` when it is written bare and a
-/// `package:yaml` import without a prefix exposes it, or when it is written
-/// as `prefix.name` and `prefix` names a `package:yaml` import that exposes
+/// A name resolves to a package when it is written bare and an import of
+/// that package without a prefix exposes it, or when it is written as
+/// `prefix.name` and `prefix` names an import of that package that exposes
 /// it. `show` and `hide` combinators are honored. Members of other types,
 /// such as `YamlLimits.loadYaml`, are ignored. The detector reads the
 /// unresolved syntax tree, so a local declaration that shadows an imported
@@ -44,7 +45,8 @@ const Set<String> _yamlLoaderNames = {
 List<ConventionViolation> findRawYamlLoads(Source source) {
   final List<_YamlImport> imports = [
     for (final ImportDirective directive in source.unit.directives.whereType<ImportDirective>())
-      if (directive.uri.stringValue?.startsWith('package:yaml/') ?? false) _YamlImport(directive),
+      if (_YamlImport.packageOf(directive) case final String package)
+        _YamlImport(directive, package),
   ];
   if (imports.isEmpty) {
     return const [];
@@ -52,23 +54,20 @@ List<ConventionViolation> findRawYamlLoads(Source source) {
   final List<ConventionViolation> violations = [];
   for (final SimpleIdentifier identifier in source.nodes.whereType<SimpleIdentifier>()) {
     final String name = identifier.name;
-    if (!_yamlLoaderNames.contains(name)) {
-      continue;
-    }
     final _Reference? reference = _reference(identifier);
     if (reference == null) {
       continue;
     }
-    final bool fromYaml = imports.any(
-      (import) => import.prefix == reference.prefix && import.exposes(name),
-    );
-    if (fromYaml) {
+    final _YamlImport? import = imports
+        .where((import) => import.prefix == reference.prefix && import.exposesLoader(name))
+        .firstOrNull;
+    if (import != null) {
       final written = reference.prefix == null ? name : '${reference.prefix}.$name';
       final usage = reference.isCall ? 'calls $written' : 'tears off $written';
       violations.add(
         source.violationAt(
           identifier.offset,
-          '$usage from package:yaml instead of YamlLimits.loadYaml',
+          '$usage from package:${import.package} instead of YamlLimits.loadYaml',
         ),
       );
     }
@@ -147,17 +146,34 @@ _Reference? _reference(SimpleIdentifier node) {
   };
 }
 
-/// A `package:yaml` import: its prefix and which names it exposes.
+/// An import of a package in [_yamlLoaderNames]: the package, its prefix
+/// and which names it exposes.
 class _YamlImport {
-  _YamlImport(ImportDirective directive)
+  _YamlImport(ImportDirective directive, this.package)
     : prefix = directive.prefix?.name,
       _combinators = directive.combinators;
 
+  /// The package in [_yamlLoaderNames] that [directive] imports, or `null`
+  /// if it imports another package.
+  static String? packageOf(ImportDirective directive) {
+    final String? uri = directive.uri.stringValue;
+    if (uri == null) {
+      return null;
+    }
+    return _yamlLoaderNames.keys
+        .where((package) => uri.startsWith('package:$package/'))
+        .firstOrNull;
+  }
+
+  final String package;
   final String? prefix;
   final List<Combinator> _combinators;
 
+  /// Whether [name] is a loader of [package] that the import lets through.
+  bool exposesLoader(String name) => _yamlLoaderNames[package]!.contains(name) && _exposes(name);
+
   /// Whether the import's `show` and `hide` combinators let [name] through.
-  bool exposes(String name) => _combinators.every(
+  bool _exposes(String name) => _combinators.every(
     (combinator) => switch (combinator) {
       ShowCombinator(:final NodeList<SimpleIdentifier> shownNames) => shownNames.any(
         (shown) => shown.name == name,

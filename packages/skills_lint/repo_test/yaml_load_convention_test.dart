@@ -19,7 +19,7 @@ import 'src/yaml_loading.dart';
 /// that the repository itself controls.
 void main() {
   test(
-    'no shipped file outside the allowlist parses YAML with package:yaml or Pubspec.parse directly',
+    'no shipped file outside the allowlist parses YAML with package:yaml, checkedYamlDecode or Pubspec.parse directly',
     () {
       final List<ConventionViolation> violations = [
         for (final Source source in parseDirectories(shippedDirectories))
@@ -33,7 +33,7 @@ void main() {
   );
 }
 
-/// Files that may call `package:yaml`'s loaders, keyed by package-relative
+/// Files that may call the YAML loaders, keyed by package-relative
 /// path, each with its reason.
 const Map<String, String> _allowed = {
   'lib/src/feature/yaml/yaml_limits.dart':
