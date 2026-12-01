@@ -94,7 +94,8 @@ Future<List<ValidationError>> _validateFixture() async {
         'name: Bad\n'
         'description: ${'x' * (DescriptionLengthRule.maxDescriptionLength + 1)}\n'
         'compatibility: ${'x' * (ValidYamlMetadataRule.maxCompatibilityLength + 1)}\n'
-        'owner: me\n'
+        // `#1` starts a comment, for frontmatter-truncated-by-comment.
+        'owner: me #1\n'
         // No `metadata: internal: true`, for prevent-skills-sh-publishing.
         '---\n'
         '\n'
