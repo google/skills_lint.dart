@@ -318,18 +318,19 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     }
     final String yamlStr = match.group(1)!;
 
-    final Object? frontmatter;
+    final Object? yamlObj;
     try {
-      frontmatter = YamlLimits.loadFrontmatter(yamlStr);
+      yamlObj = YamlLimits.loadFrontmatter(yamlStr);
     } on YamlException {
       return currentContent;
     }
 
-    if (frontmatter is! YamlMap) {
+    if (yamlObj is! YamlMap) {
       return currentContent;
     }
 
-    final YamlNode? nameNode = frontmatter.nodes['name'];
+    final YamlMap yaml = yamlObj;
+    final YamlNode? nameNode = yaml.nodes['name'];
     if (nameNode == null ||
         nameNode is! YamlScalar ||
         nameNode.value == null ||

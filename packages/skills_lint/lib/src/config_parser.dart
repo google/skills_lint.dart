@@ -87,9 +87,9 @@ class ConfigParser {
   }) {
     _checkSourceArguments(configSource, sourcePath, baseDirectory);
     try {
-      final Object? document = YamlLimits.loadYaml(content);
+      final Object? yaml = YamlLimits.loadYaml(content);
       return fromYaml(
-        document,
+        yaml,
         configSource: configSource,
         sourcePath: sourcePath,
         baseDirectory: baseDirectory,
