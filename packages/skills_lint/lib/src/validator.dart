@@ -153,7 +153,11 @@ class Validator {
           ValidationError(
             ruleId: unexpectedError,
             file: p.join(context.directory.path, SkillContext.skillFileName),
-            message: ToolErrorMessages.ruleFailedMessage(ruleName: rule.name, error: error),
+            message: ToolErrorMessages.ruleFailedMessage(
+              ruleName: rule.name,
+              error: error,
+              builtIn: RuleRegistry.ruleNames.contains(rule.name),
+            ),
             severity: AnalysisSeverity.error,
           ),
         );

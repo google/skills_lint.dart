@@ -222,6 +222,7 @@ void main() {
           contains(Validator.unexpectedError),
           contains(Reporter.toolErrorPrefix),
           contains('boom in broken-skill'),
+          contains('This is a bug in a custom rule'),
         ),
       );
     });
