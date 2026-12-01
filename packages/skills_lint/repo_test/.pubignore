@@ -1,0 +1,4 @@
+# repo_test/ checks this repository's code, docs and CI configuration, not
+# the package. Maintainers run it from a git checkout, and it can't pass in
+# the published package, where those files are missing.
+*
