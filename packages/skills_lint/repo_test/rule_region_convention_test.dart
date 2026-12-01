@@ -7,12 +7,12 @@
 ///
 /// Why this matters:
 /// - Without a region, the output can name only the file. Code scanning and
-///   editors drop or misplace a finding that has no line.
+///   editors drop or misplace a finding that has no region.
 /// - A new rule can forget `region:` and every rule test still passes,
 ///   because each rule test checks only its own messages.
 ///
 /// Revisit this if a machine output format stops reporting lines, or if
-/// many rules turn out to have findings with nothing to point at.
+/// many rules turn out to have findings with no file to point into.
 library;
 
 import 'dart:io';
@@ -33,7 +33,7 @@ import 'package:test/test.dart';
 
 import '../test/test_utils.dart';
 
-/// Rules whose findings have no line to point at, with the reason.
+/// Rules whose findings have no file to point into, with the reason.
 const Map<String, String> _rulesWithoutRegion = {
   PathDoesNotExistRule.ruleName:
       'The finding is about a missing directory or SKILL.md, so there is no file to point into.',
@@ -64,8 +64,8 @@ void main() {
           error.region,
           isNotNull,
           reason:
-              '${error.ruleId} reports no region, so the output cannot point at a line. '
-              'Pass `region:` to ValidationError.',
+              '${error.ruleId} reports no region, so the output cannot point at the finding. '
+              'Pass `region:` to ValidationError, or SourceRegion.wholeFile when no single line applies.',
         );
       }
     }

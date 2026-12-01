@@ -89,8 +89,8 @@ The package has three test roots, side by side in `packages/skills_lint/`:
 
 Test helpers live in `test/test_utils.dart`, and tests in all three roots
 import them from there instead of writing their own copy. Code in `test/`
-never imports from `repo_test/`, because `repo_test/` is not published with
-the package.
+never imports from `repo_test/`, because convention code stays separate from
+the tests of the package's correctness.
 
 This follows the `integration_test/` pattern in the
 [package layout conventions](https://dart.dev/tools/pub/package-layout): a
