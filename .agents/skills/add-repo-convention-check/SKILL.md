@@ -15,7 +15,7 @@ metadata:
 
 A convention check is a test that scans this repository and fails when code, docs or config break a rule that reviewers would otherwise enforce by hand. It tests the repository, not skills_lint's behavior.
 
-Convention checks go in `packages/skills_lint/repo_test/`. Their helpers go in `repo_test/src/` (models in `repo_test/src/models/`), and unit tests of those helpers go in `repo_test/checkers/`. See [Where tests go](../../../CONTRIBUTING.md#where-tests-go).
+Convention checks go in `packages/skills_lint/repo_test/`. Their helpers go in `repo_test/src/` (models in `repo_test/src/models/`), and unit tests of those helpers go in `repo_test/checkers/`. To build a skill or package fixture, use the helpers in [`test/test_utils.dart`](../../../packages/skills_lint/test/test_utils.dart). See [Where tests go](../../../CONTRIBUTING.md#where-tests-go).
 
 ## Structure
 
