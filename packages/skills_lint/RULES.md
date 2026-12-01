@@ -35,7 +35,8 @@ A rule that throws while it checks a skill doesn't stop the run. The skill
 gets an `unexpected-error` finding at `error` severity, in the report with
 its other findings. The message starts with `skills_lint internal error:`
 and names the rule. `unexpected-error` does not have a flag or
-configuration that turns it on or off.
+configuration that turns it on or off, and an ignore file or
+`--generate-baseline` can't suppress it.
 
 See [`CONTRIBUTING.md`](../../CONTRIBUTING.md#rule-stability-policy-semver) for the SemVer policy that
 governs how changes to these rules ship.
@@ -284,11 +285,10 @@ governs how changes to these rules ship.
 - **What it checks:**
   - `SKILL.md` contains a YAML frontmatter block delimited by `---`
     that parses without errors.
-  - The frontmatter stays within the limits in
-    [`YamlLimits`](lib/src/feature/yaml/yaml_limits.dart): `maxBytes` bytes of UTF-8,
-    checked before parsing so memory stays bounded; `maxNodes` values with
-    aliases expanded; `maxDepth` levels of nesting; and
-    `maxFlowCollectionStarts` `[` and `{` characters.
+  - The frontmatter stays within these limits: at most 64 KiB of UTF-8,
+    checked before parsing so memory stays bounded; at most 10,000 values
+    with aliases expanded; at most 64 levels of nesting; and at most 10,000
+    `[` and `{` characters.
   - Every mapping key is a plain or quoted scalar. Explicit (`? key`),
     alias (`*name: value`) and collection (`[a, b]: value`) keys fail.
   - The frontmatter has no YAML anchors (`&name`) or aliases (`*name`). A

@@ -226,6 +226,79 @@ void main() {
       );
     });
 
+    test('runs the rules after a rule that throws on the same skill', () async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'broken-skill',
+        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
+      );
+
+      final ValidationSession session = createTestSession(
+        format: OutputFormat.json,
+        customRules: [_ThrowingRule('broken-skill'), _ReportingRule()],
+      );
+      await session.processIndividualSkill(skillDir.path);
+
+      final String output = session.formatOutput();
+      final List<Map<String, Object?>> results = (jsonDecode(output) as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(
+        jsonEncode(results.single),
+        allOf(contains(Validator.unexpectedError), contains(_ReportingRule.ruleName)),
+        reason: output,
+      );
+    });
+
+    test('--generate-baseline does not record a rule that throws', () async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'broken-skill',
+        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
+      );
+      final String ignorePath = p.join(tempDir.path, 'ignores.json');
+
+      await createTestSession(
+        ignoreFileOverride: ignorePath,
+        generateBaseline: true,
+        customRules: [_ThrowingRule('broken-skill')],
+      ).processIndividualSkill(skillDir.path);
+      final ValidationSession nextRun = createTestSession(
+        ignoreFileOverride: ignorePath,
+        customRules: [_ThrowingRule('broken-skill')],
+      );
+      await nextRun.processIndividualSkill(skillDir.path);
+
+      final String baseline = File(ignorePath).readAsStringSync();
+      expect(baseline, isNot(contains(Validator.unexpectedError)));
+      expect(nextRun.anyFailed, isTrue, reason: baseline);
+    });
+
+    test('an ignore entry for unexpected-error does not hide a rule that throws', () async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'broken-skill',
+        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
+      );
+      final String ignorePath = p.join(tempDir.path, 'ignores.json');
+      File(ignorePath).writeAsStringSync(
+        jsonEncode({
+          'skills': {
+            'broken-skill': [
+              {'rule_id': Validator.unexpectedError, 'file_name': 'SKILL.md'},
+            ],
+          },
+        }),
+      );
+
+      final ValidationSession session = createTestSession(
+        ignoreFileOverride: ignorePath,
+        customRules: [_ThrowingRule('broken-skill')],
+      );
+      await session.processIndividualSkill(skillDir.path);
+
+      expect(session.anyFailed, isTrue);
+    });
+
     test('--fix reports frontmatter nested too deeply and checks the other skills', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
       // The trailing spaces give --fix a change to plan, so the fixer reads
@@ -597,4 +670,25 @@ class _ThrowingRule extends SkillRule {
     }
     return const [];
   }
+}
+
+/// A rule that reports one error on every skill.
+class _ReportingRule extends SkillRule {
+  static const String ruleName = 'reporting-rule';
+
+  @override
+  final String name = ruleName;
+
+  @override
+  final AnalysisSeverity severity = AnalysisSeverity.error;
+
+  @override
+  Future<List<ValidationError>> validate(SkillContext context) async => [
+    ValidationError(
+      ruleId: name,
+      severity: severity,
+      file: p.join(context.directory.path, SkillContext.skillFileName),
+      message: 'Reported after the throwing rule.',
+    ),
+  ];
 }

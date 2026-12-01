@@ -718,7 +718,7 @@ class ValidationSession {
     ];
 
     for (final ValidationError error in result.validationErrors) {
-      if (error.isIgnored) {
+      if (error.isIgnored || !_canBeIgnored(error)) {
         continue;
       }
       final IgnoreEntry? entry = _entryFor(error, preNormalizedIgnores, skillDir);
@@ -728,6 +728,12 @@ class ValidationSession {
       }
     }
   }
+
+  /// Whether an ignore entry or baseline may suppress [error].
+  ///
+  /// A rule that throws is a tool failure, not a finding about the skill, so
+  /// [Validator.unexpectedError] always fails the run.
+  static bool _canBeIgnored(ValidationError error) => error.ruleId != Validator.unexpectedError;
 
   /// The entry in [ignores] that suppresses [error], or `null` if none does.
   ///
@@ -1116,8 +1122,8 @@ class ValidationSession {
     ]);
   }
 
-  /// Mutates [ignores] in place to add baseline entries for any non-ignored
-  /// errors in [result] under the [skillName] key. Pure in-memory operation
+  /// Mutates [ignores] in place to add baseline entries for the non-ignored
+  /// errors in [result] that [_canBeIgnored] allows, under the [skillName] key. Pure in-memory operation
   /// — pair with [_saveBaseline] to persist changes.
   void _updateBaselineForSkill(
     SkillsIgnores ignores,
@@ -1127,7 +1133,7 @@ class ValidationSession {
   ) {
     final List<IgnoreEntry> entries = ignores.skills[skillName] ?? [];
     final Iterable<ValidationError> unsuppressed = result.validationErrors.where(
-      (error) => !error.isIgnored,
+      (error) => !error.isIgnored && _canBeIgnored(error),
     );
     for (final error in unsuppressed) {
       final newEntry = IgnoreEntry(
