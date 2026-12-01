@@ -221,7 +221,7 @@ An error message is a user interface. Someone reads it at a bad moment, often in
 - **Make similar problems look alike.** The same kind of problem has the same shape everywhere, so a reader who learns one message can read the rest.
 - **Keep layout separate from content.** Humans get layout. APIs and machine formats get self-contained, structured data that tools can parse and tests can check without depending on wording.
 
-Before you ship a new or changed message, trigger it with real bad input and read the output where users will see it. If you have to read it twice to find the problem, rewrite it.
+Before you ship a new or changed message, trigger it with real bad input and read the output where users will see it. Do this for every [output format](../../lib/src/models/output_format.dart). If you have to read it twice to find the problem, rewrite it.
 
 ---
 
@@ -236,6 +236,12 @@ Future<List<File>> findMissingHeaders(Directory root, {bool useGit = true});
 // GOOD: The caller finds the files; the function checks only the files it gets.
 Future<List<File>> findMissingHeaders(Iterable<File> files);
 ```
+
+---
+
+## Deferred Work
+
+A `TODO` links the issue that tracks it, on the same line: `// TODO(owner): #<n>`. A bare `#<n>` is an issue in this repository. For an issue in another repository, write the full URL, such as `https://github.com/dart-lang/sdk/issues/<n>`. The owner is the account that agreed to defer the work. Don't defer work the reviewer hasn't agreed to defer; ask in the pull request. [todo_convention_test.dart](../../repo_test/todo_convention_test.dart) checks the link.
 
 ---
 
