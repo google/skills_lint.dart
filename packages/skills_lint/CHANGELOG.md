@@ -7,6 +7,7 @@
 - `--fix` and `--generate-baseline` write only inside the scanned directories. A write that would land anywhere else, for example through a symlinked skill directory, fails the run with an `Error:`. To write an `ignore_file` outside the directory of `skills_lint.yaml`, pass `--allow-write <dir>`.
 - Only `--generate-baseline` creates a missing ignore file. A lint run treats a missing `ignore_file` or `--ignore-file` as empty and writes nothing.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
+- `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
 
 ### New features
 
