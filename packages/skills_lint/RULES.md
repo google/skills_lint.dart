@@ -56,8 +56,9 @@ governs how changes to these rules ship.
   fixer leaves the link untouched. The fixer skips links that an ignore
   entry with a `subject` covers. An ignore entry without a `subject`
   stops the fixer for the whole file.
-- **Ignore subject:** the link destination as written, including any
-  `#anchor`, without its title.
+- **Ignore subject:** the link destination, including any `#anchor`,
+  without its title, and with backslash escapes and numeric character
+  references decoded, so `my\_file.md` has the subject `my_file.md`.
 - **Disable:** `--no-check-absolute-paths`.
 
 ## check-relative-paths
@@ -108,8 +109,9 @@ governs how changes to these rules ship.
   the content. `check-absolute-paths --fix` rewrites an absolute
   link to a file outside the skill as a `../` link, which
   `within-skill` then reports.
-- **Ignore subject:** the link destination as written, including any
-  `#anchor`, without its title.
+- **Ignore subject:** the link destination, including any `#anchor`,
+  without its title, and with backslash escapes and numeric character
+  references decoded, so `my\_file.md` has the subject `my_file.md`.
 - **Disable:** `--no-check-relative-paths` (also the default state).
 
 ## check-trailing-whitespace

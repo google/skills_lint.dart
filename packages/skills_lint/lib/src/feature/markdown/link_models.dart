@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import 'package:source_span/source_span.dart';
 
 import '../../models/source_region.dart';
+import 'char_codes.dart';
 
 /// Where a link's destination is written in the source.
 ///
@@ -24,8 +25,49 @@ final class LinkDestination {
   /// spaces and unbalanced parentheses.
   final bool isAngleBracketed;
 
-  /// The destination as written, without enclosing `<` and `>`.
-  String get text => span.text;
+  /// The destination without enclosing `<` and `>`, read as a Markdown
+  /// renderer reads it: see [decodeLinkDestination].
+  String get text => decodeLinkDestination(span.text);
+}
+
+/// [written], a link destination as written in Markdown, with backslash
+/// escapes (https://spec.commonmark.org/0.31.2/#backslash-escapes) and
+/// numeric character references
+/// (https://spec.commonmark.org/0.31.2/#entity-and-numeric-character-references)
+/// replaced by the characters they stand for. Named entities such as `&amp;`
+/// are kept as written.
+String decodeLinkDestination(String written) {
+  if (!written.contains(r'\') && !written.contains('&#')) {
+    return written;
+  }
+  final buffer = StringBuffer();
+  var i = 0;
+  while (i < written.length) {
+    final int char = written.codeUnitAt(i);
+    if (char == backslash &&
+        i + 1 < written.length &&
+        isAsciiPunctuation(written.codeUnitAt(i + 1))) {
+      buffer.writeCharCode(written.codeUnitAt(i + 1));
+      i += 2;
+    } else if (_numericReference.matchAsPrefix(written, i) case final Match match) {
+      buffer.writeCharCode(_codePointOf(match));
+      i = match.end;
+    } else {
+      buffer.writeCharCode(char);
+      i++;
+    }
+  }
+  return buffer.toString();
+}
+
+final RegExp _numericReference = RegExp('&#(?:([0-9]{1,7})|[xX]([0-9a-fA-F]{1,6}));');
+
+/// The code point that [match] of [_numericReference] stands for, or U+FFFD
+/// for 0, a surrogate or a value past U+10FFFF, as CommonMark requires.
+int _codePointOf(Match match) {
+  final int value = match[1] != null ? int.parse(match[1]!) : int.parse(match[2]!, radix: 16);
+  final bool isValid = value != 0 && value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF);
+  return isValid ? value : 0xFFFD;
 }
 
 /// A Markdown link or image found in a document.
@@ -39,7 +81,8 @@ final class MarkdownLink {
   /// Where the link's destination is written.
   final LinkDestination destination;
 
-  /// The destination as written, without enclosing `<` and `>` or a title.
+  /// The destination without enclosing `<` and `>` or a title, with escapes
+  /// decoded: see [LinkDestination.text].
   String get target => destination.text;
 
   /// The 1-based region of [span], for diagnostics.

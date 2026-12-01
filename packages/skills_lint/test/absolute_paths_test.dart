@@ -156,6 +156,32 @@ void main() {
     });
 
     test(
+      'reads, ignores and fixes backslash-escaped destinations by their unescaped path',
+      () async {
+        await withTempDir((tempDir) async {
+          final Directory skillDir = await Directory(p.join(tempDir.path, 'test-skill')).create();
+          final String parens = (await File(p.join(tempDir.path, 'a(1).md')).create()).path;
+          final String underscored = (await File(p.join(tempDir.path, 'my_file.md')).create()).path;
+          // Escapes only the file name, so the temporary directory stays as written.
+          String escaped(String path) => p.join(
+            p.dirname(path),
+            p.basename(path).replaceAllMapped(RegExp('[()_]'), (m) => '\\${m[0]}'),
+          );
+          final String frontmatter = buildFrontmatter(name: 'test-skill');
+          final content = '$frontmatter[a](${escaped(parens)}) [b](${escaped(underscored)})\n';
+          final rule = AbsolutePathsRule();
+          final context = SkillContext(directory: skillDir, rawContent: content);
+
+          expect((await rule.validate(context)).map((e) => e.subject), [parens, underscored]);
+          final String fixed = await rule.fix(context, ignoredSubjects: {underscored});
+          expect(fixed, '$frontmatter[a](<../a(1).md>) [b](${escaped(underscored)})\n');
+          final fixedContext = SkillContext(directory: skillDir, rawContent: fixed);
+          expect((await rule.validate(fixedContext)).map((e) => e.subject), [underscored]);
+        });
+      },
+    );
+
+    test(
       'reports and fixes reference-style links sharing a definition, respecting ignoredSubjects',
       () async {
         await withTempDir((tempDir) async {

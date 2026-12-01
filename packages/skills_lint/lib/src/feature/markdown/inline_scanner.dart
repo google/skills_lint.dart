@@ -283,10 +283,6 @@ class MarkdownInlineScanner {
   );
 
   /// Reads a destination at [start]: in `<` and `>`, or bare.
-  ///
-  /// Backslash escapes are kept as written, so ignore subjects match the
-  /// text in `SKILL.md` and Windows paths such as `C:\_dir\file.md` keep their
-  /// separators.
   _ParsedTarget? _parseTarget(int start, int end) {
     if (start < end && _text.codeUnitAt(start) == lessThan) {
       final int? targetEnd = _angleTargetEnd(start + 1, end);

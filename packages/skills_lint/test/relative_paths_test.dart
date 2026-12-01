@@ -399,6 +399,11 @@ void main() {
         expect(result.errors, isEmpty);
       });
 
+      test('resolves backslash escapes as Markdown renderers do', () async {
+        expect((await validateLink(r'my\_file.md', existingFile: 'my_file.md')).errors, isEmpty);
+        expect((await validateLink(r'a\(1\).md', existingFile: 'a(1).md')).errors, isEmpty);
+      });
+
       test('resolves a link with a malformed escape as written', () async {
         final ValidationResult result = await validateLink('bad%zz.md', existingFile: 'bad%zz.md');
         expect(result.errors, isEmpty);

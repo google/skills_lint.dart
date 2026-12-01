@@ -3,6 +3,7 @@
 ### Breaking changes
 
 - Removed `SkillContext.markdownLinkRegex`.
+- The ignore subject of a `check-absolute-paths` or `check-relative-paths` finding is the link destination with backslash escapes and numeric character references decoded, such as `my_file.md` for `my\_file.md`. Update ignore entries for links that use them.
 
 ### Behavior changes
 
@@ -18,6 +19,7 @@
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
+- The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
 
 ## 0.5.3+1
 

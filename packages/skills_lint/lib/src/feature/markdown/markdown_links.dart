@@ -18,9 +18,9 @@
 ///    each block, then the links and images in each block.
 ///
 /// `package:markdown` is not used, because its syntax tree has no source
-/// offsets, drops link reference definitions, and percent-encodes and
-/// unescapes destinations, while the rules need each destination's exact text
-/// and offsets to report it and to rewrite it.
+/// offsets, drops link reference definitions, and percent-encodes
+/// destinations, while the rules need each destination's path and offsets to
+/// report it and to rewrite it.
 library;
 
 import 'package:source_span/source_span.dart';
@@ -76,9 +76,10 @@ List<MarkdownLink> markdownLinksIn(String markdown, {int start = 0}) {
 /// [markdown] with each destination in [replacements] replaced by its value.
 ///
 /// Destinations are replaced from last to first in the source, so earlier
-/// offsets stay valid. `<`, `>` and line endings in a replacement are
-/// percent-encoded, because no destination can hold them as written. A
-/// replacement that holds whitespace or parentheses is enclosed in `<` and
+/// offsets stay valid. Each replacement is escaped so that
+/// [LinkDestination.text] reads it back unchanged: `\\`, `&`, `<` and `>`
+/// get a backslash, and line endings, which no destination can hold, are
+/// percent-encoded. A replacement that holds whitespace or parentheses is enclosed in `<` and
 /// `>`, unless the destination already is, so it stays a single destination
 /// and file names stay readable as written.
 ///
@@ -89,7 +90,7 @@ String replaceLinkDestinations(String markdown, Map<LinkDestination, String> rep
     ..sort((a, b) => b.span.start.offset.compareTo(a.span.start.offset));
   var result = markdown;
   for (final destination in ordered) {
-    final String replacement = _encodeUnwritableCharacters(replacements[destination]!);
+    final String replacement = _escapeDestination(replacements[destination]!);
     final bool enclose = !destination.isAngleBracketed && _needsAngleBrackets(replacement);
     result = result.replaceRange(
       destination.span.start.offset,
@@ -100,9 +101,8 @@ String replaceLinkDestinations(String markdown, Map<LinkDestination, String> rep
   return result;
 }
 
-String _encodeUnwritableCharacters(String destination) => destination
-    .replaceAll('<', '%3C')
-    .replaceAll('>', '%3E')
+String _escapeDestination(String destination) => destination
+    .replaceAllMapped(RegExp(r'[\\&<>]'), (match) => '\\${match[0]}')
     .replaceAll('\n', '%0A')
     .replaceAll('\r', '%0D');
 

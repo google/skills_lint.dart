@@ -7,7 +7,6 @@
 import 'dart:convert';
 
 import 'package:skills_lint/src/feature/markdown/markdown_links.dart';
-import 'package:skills_lint/src/skill_links.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -34,7 +33,7 @@ void _defineMarkdownLinksTests() {
             'a.md',
             'b.md',
             'c.md',
-            r'd\).md',
+            'd).md',
             'f.png',
             'g.md',
             r'C:\Users\dev\guide.md',
@@ -43,6 +42,17 @@ void _defineMarkdownLinksTests() {
         );
       },
     );
+
+    test('decodes backslash escapes and numeric character references in destinations', () {
+      expect(
+        targetsIn(
+          r'[a](my\_file.md) [b](<a\<1\>.md>) [c](a&#40;1&#x29;.md) [d](a\b.md)'
+          '\n'
+          '[e](&amp;.md) [f](&#0;.md) [g](a\\\\b.md)\n',
+        ),
+        ['my_file.md', 'a<1>.md', 'a(1).md', r'a\b.md', '&amp;.md', '\uFFFD.md', r'a\b.md'],
+      );
+    });
 
     test('rejects text that is not a valid inline or reference link', () {
       expect(
@@ -299,17 +309,34 @@ void _defineReplaceTests() {
       );
     });
 
-    test('writes file names with parentheses, brackets or spaces so they read back as written', () {
-      const names = ['a)b.md', 'a(b).md', 'a<b>.md', '<a.md', 'my file.md', 'a\nb.md'];
-      for (final name in names) {
-        final String rewritten = _replaceEveryDestination(name);
-        expect(
-          [for (final MarkdownLink link in markdownLinksIn(rewritten)) linkFilePath(link.target)],
-          ['../$name', '../$name'],
-          reason: 'name: ${jsonEncode(name)}, rewritten: ${jsonEncode(rewritten)}',
-        );
-      }
-    });
+    test(
+      'writes file names with parentheses, brackets, spaces or backslashes so they read back as written',
+      () {
+        const names = [
+          'a)b.md',
+          'a(b).md',
+          'a<b>.md',
+          '<a.md',
+          'my file.md',
+          'a\nb.md',
+          r'a\b.md',
+          r'a\_b.md',
+          'a&b.md',
+        ];
+        for (final name in names) {
+          final String rewritten = _replaceEveryDestination(name);
+          expect(
+            [
+              // Line endings are percent-encoded.
+              for (final MarkdownLink link in markdownLinksIn(rewritten))
+                Uri.decodeComponent(link.target),
+            ],
+            ['../$name', '../$name'],
+            reason: 'name: ${jsonEncode(name)}, rewritten: ${jsonEncode(rewritten)}',
+          );
+        }
+      },
+    );
   });
 }
 
