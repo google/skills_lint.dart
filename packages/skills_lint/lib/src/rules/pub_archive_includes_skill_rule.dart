@@ -138,6 +138,7 @@ class PubArchiveIncludesSkillRule extends SkillRule {
   ValidationError _skillFileMissingError(String skillFile, {required String skillName}) => _error(
     '$skillFile is not in the package pub publishes, so the published package has no '
     '$skillName skill. $_howToFix',
+    region: SourceRegion.wholeFile,
   );
 
   ValidationError _outsideError(
