@@ -32,15 +32,57 @@ void _defineRewriteAndHelperTests() {
 
       const withBody = '$frontmatterOnly[real](/abs/in_body.md)\n';
       final context = SkillContext(directory: Directory('test-skill'), rawContent: withBody);
-      final List<MarkdownLink> links = bodyLinksOf(context);
+      final List<SkillLink> links = bodyLinksOf(context);
       expect(
-        [for (final MarkdownLink l in links) (l.target, l.region.startLine)],
+        [for (final SkillLink l in links) (l.written, l.region.startLine)],
         [('/abs/in_body.md', 5)],
       );
       expect(
-        replaceLinkDestinations(withBody, {links.single.destination: 'relative.md'}),
+        replaceLinkDestinations(withBody, {links.single.link.destination: 'relative.md'}),
         '$frontmatterOnly[real](relative.md)\n',
       );
+    });
+  });
+
+  group('SkillLink.of', () {
+    SkillLink classify(String destination) =>
+        SkillLink.of(markdownLinksIn('[a]($destination)\n').single);
+
+    test('classifies Windows paths as absolute even when an escape hides the drive', () {
+      for (final destination in [
+        r'C:\_dir\file.md',
+        r'C:\Users\x.md',
+        r'C:\Users\_dir\file.md',
+        '/abs/p.md',
+      ]) {
+        final SkillLink link = classify(destination);
+        expect(link, isA<AbsoluteSkillLink>(), reason: destination);
+        expect(link.written, destination);
+      }
+    });
+
+    test('tries the decoded path, then the path as written, for an absolute link', () {
+      expect((classify(r'C:\Users\_dir\file.md') as AbsoluteSkillLink).candidatePaths, [
+        r'C:\Users_dir\file.md',
+        r'C:\Users\_dir\file.md',
+      ]);
+      expect((classify('/abs/p.md') as AbsoluteSkillLink).candidatePaths, ['/abs/p.md']);
+    });
+
+    test('decodes escapes and normalizes separators in relative paths', () {
+      expect(
+        {
+          for (final destination in [r'my\_file.md', r'..\up.md', 'a/./b%20c.md'])
+            destination: (classify(destination) as RelativeSkillLink).filePath,
+        },
+        {r'my\_file.md': 'my_file.md', r'..\up.md': '../up.md', 'a/./b%20c.md': 'a/b c.md'},
+      );
+    });
+
+    test('classifies URLs, anchors and empty links as external', () {
+      for (final destination in ['https://dart.dev', '#steps', '']) {
+        expect(classify(destination), isA<ExternalSkillLink>(), reason: destination);
+      }
     });
   });
 

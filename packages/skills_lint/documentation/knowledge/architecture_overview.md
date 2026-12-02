@@ -33,6 +33,7 @@ The extensible framework for authoring and running skill checks.
 - **Auto-Fix Interface:** Rules that support automated remediation define pure transformation operations. Each takes a `SkillContext` and returns the modified `SKILL.md` content without touching the filesystem.
 - **Fix Planning and Writing:** [`SkillFixer`](../../lib/src/skill_fixer.dart) plans the fixes for one skill in memory, keeping a fix only if it lowers the errors, then warnings. [`SkillWriter`](../../lib/src/skill_writer.dart) does all `--fix` file I/O: it renames the skill directory, then writes `SKILL.md`, and returns every failure as an `ApplyResult`.
 - **Markdown Links:** [`feature/markdown/`](../../lib/src/feature/markdown/) finds the links in Markdown with their source spans and rewrites link destinations. Rules that read links use it rather than parsing Markdown themselves.
+- **Link Classification:** The Markdown layer keeps each destination both as written and as decoded. [`skill_links.dart`](../../lib/src/skill_links.dart) classifies each link once as absolute, relative or external, and rules switch on that type without reading escapes or Windows path forms.
 
 ### 5. [Baseline & Suppression Subsystem](../../lib/src/skills_ignores_storage.dart)
 The persistent suppression mechanism enabling incremental adoption and baseline suppression management.

@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart';
 
-import '../feature/markdown/markdown_links.dart';
 import '../models/analysis_severity.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
@@ -52,19 +51,9 @@ class RelativePathsRule extends SkillRule {
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
 
-    for (final MarkdownLink link in bodyLinksOf(context)) {
-      final String path = link.target;
-
-      // Skip absolute paths (handled by AbsolutePathsRule)
-      if (isAbsoluteLink(path)) {
-        continue;
-      }
-
-      if (isUrlOrAnchor(path)) {
-        continue; // Ignore web URLs, email links, anchors, etc.
-      }
-
-      final String effectivePath = linkFilePath(path);
+    for (final RelativeSkillLink link in bodyLinksOf(context).whereType<RelativeSkillLink>()) {
+      final String path = link.written;
+      final String effectivePath = link.filePath;
 
       final String skillPath = absolute(normalize(context.directory.path));
       final String resolvedPath = absolute(normalize(join(skillPath, effectivePath)));

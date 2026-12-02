@@ -5,7 +5,6 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:skills_lint/src/feature/markdown/markdown_links.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
@@ -82,9 +81,9 @@ Future<String> _validateAndResolveSingleLink(Directory skillDir, String fixedCon
   final ValidationResult result = await validator.validateProposedContent(context, fixedContent);
   expect(result, hasNoErrorsOrWarnings, reason: reason);
 
-  final List<MarkdownLink> links = bodyLinksOf(context);
+  final List<SkillLink> links = bodyLinksOf(context);
   expect(links, hasLength(1), reason: reason);
-  return p.normalize(p.join(skillDir.path, links.single.target));
+  return p.normalize(p.join(skillDir.path, links.single.link.target));
 }
 
 /// Validates [fixedContent] in [skillDir] and asserts that its single link
@@ -156,7 +155,7 @@ void main() {
     });
 
     test(
-      'reads, ignores and fixes backslash-escaped destinations by their unescaped path',
+      'reports escaped destinations by the text as written and fixes them to the file',
       () async {
         await withTempDir((tempDir) async {
           final Directory skillDir = await Directory(p.join(tempDir.path, 'test-skill')).create();
@@ -172,14 +171,49 @@ void main() {
           final rule = AbsolutePathsRule();
           final context = SkillContext(directory: skillDir, rawContent: content);
 
-          expect((await rule.validate(context)).map((e) => e.subject), [parens, underscored]);
-          final String fixed = await rule.fix(context, ignoredSubjects: {underscored});
+          expect((await rule.validate(context)).map((e) => e.subject), [
+            escaped(parens),
+            escaped(underscored),
+          ]);
+          final String fixed = await rule.fix(context, ignoredSubjects: {escaped(underscored)});
           expect(fixed, '$frontmatter[a](<../a(1).md>) [b](${escaped(underscored)})\n');
           final fixedContext = SkillContext(directory: skillDir, rawContent: fixed);
-          expect((await rule.validate(fixedContext)).map((e) => e.subject), [underscored]);
+          expect((await rule.validate(fixedContext)).map((e) => e.subject), [escaped(underscored)]);
         });
       },
     );
+
+    test('reports Windows paths whose backslashes read as escapes, and no relative link', () async {
+      await withTempDir((tempDir) async {
+        final Directory skillDir = await Directory(p.join(tempDir.path, 'test-skill')).create();
+        final String frontmatter = buildFrontmatter(name: 'test-skill');
+        final content = '$frontmatter[a](C:\\_dir\\file.md) [b](C:\\Users\\x.md)\n';
+        final context = SkillContext(directory: skillDir, rawContent: content);
+
+        expect((await AbsolutePathsRule().validate(context)).map((e) => e.subject), [
+          r'C:\_dir\file.md',
+          r'C:\Users\x.md',
+        ]);
+        expect(await RelativePathsRule().validate(context), isEmpty);
+      });
+    });
+
+    test('fixes a native path to a directory whose name starts with an underscore', () async {
+      await withTempDir((tempDir) async {
+        final Directory skillDir = await Directory(p.join(tempDir.path, 'test-skill')).create();
+        final File target = await File(
+          p.join(tempDir.path, '_dir', 'file.md'),
+        ).create(recursive: true);
+        final String frontmatter = buildFrontmatter(name: 'test-skill');
+        // On Windows the path holds `\_dir`, which Markdown reads as an escape.
+        final content = '$frontmatter[a](${target.path})\n';
+
+        final String fixed = await AbsolutePathsRule().fix(
+          SkillContext(directory: skillDir, rawContent: content),
+        );
+        expect(fixed, '$frontmatter[a](../_dir/file.md)\n');
+      });
+    });
 
     test(
       'reports and fixes reference-style links sharing a definition, respecting ignoredSubjects',

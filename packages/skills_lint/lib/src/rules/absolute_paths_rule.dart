@@ -33,12 +33,8 @@ class AbsolutePathsRule extends SkillRule implements FixableRule {
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
 
-    for (final MarkdownLink link in bodyLinksOf(context)) {
-      final String path = link.target;
-
-      if (isAbsoluteLink(path)) {
-        errors.add(_buildAbsolutePathError(path: path, region: link.region));
-      }
+    for (final AbsoluteSkillLink link in bodyLinksOf(context).whereType<AbsoluteSkillLink>()) {
+      errors.add(_buildAbsolutePathError(path: link.written, region: link.region));
     }
 
     return errors;
@@ -70,33 +66,31 @@ class AbsolutePathsRule extends SkillRule implements FixableRule {
       physical: _physicalPath(context.directory),
     );
     final replacements = <LinkDestination, String>{};
-    for (final MarkdownLink link in bodyLinksOf(context)) {
-      final String? relative = _relativeReplacement(link.target, skillLocation, ignoredSubjects);
+    for (final AbsoluteSkillLink link in bodyLinksOf(context).whereType<AbsoluteSkillLink>()) {
+      if (ignoredSubjects.contains(link.written)) {
+        continue;
+      }
+      final String? relative = _relativeReplacement(link, skillLocation);
       if (relative != null) {
-        replacements[link.destination] = relative;
+        replacements[link.link.destination] = relative;
       }
     }
     return replaceLinkDestinations(context.rawContent, replacements);
   }
 
-  /// The relative link to write in place of [target], or `null` when
-  /// [target] is ignored, is not absolute, or names no file.
-  String? _relativeReplacement(
-    String target,
-    SkillPathPair skillLocation,
-    Set<String> ignoredSubjects,
-  ) {
-    if (ignoredSubjects.contains(target) || !isAbsoluteLink(target)) {
-      return null;
+  /// The relative link to write in place of [link], or `null` when none of
+  /// its candidate paths names a file.
+  String? _relativeReplacement(AbsoluteSkillLink link, SkillPathPair skillLocation) {
+    for (final String target in link.candidatePaths) {
+      final file = File(target);
+      if (file.existsSync()) {
+        return relativeSkillLink(
+          skillDirectory: skillLocation,
+          targetFile: (logical: target, physical: _physicalPath(file)),
+        );
+      }
     }
-    final file = File(target);
-    if (!file.existsSync()) {
-      return null;
-    }
-    return relativeSkillLink(
-      skillDirectory: skillLocation,
-      targetFile: (logical: target, physical: _physicalPath(file)),
-    );
+    return null;
   }
 
   /// Forward-slash relative link text to write into `SKILL.md` for [targetFile].

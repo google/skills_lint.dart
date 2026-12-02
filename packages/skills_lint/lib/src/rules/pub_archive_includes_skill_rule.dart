@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import '../feature/markdown/markdown_links.dart';
 import '../models/analysis_severity.dart';
 import '../models/pub_archive.dart';
 import '../models/skill_context.dart';
@@ -123,12 +122,8 @@ class PubArchiveIncludesSkillRule extends SkillRule {
     SkillContext context,
     String skillPath,
   ) sync* {
-    for (final MarkdownLink link in bodyLinksOf(context)) {
-      final String target = link.target;
-      if (isAbsoluteLink(target) || isUrlOrAnchor(target)) {
-        continue;
-      }
-      final String path = p.normalize(p.join(skillPath, linkFilePath(target)));
+    for (final RelativeSkillLink link in bodyLinksOf(context).whereType<RelativeSkillLink>()) {
+      final String path = p.normalize(p.join(skillPath, link.filePath));
       if (File(path).existsSync()) {
         yield (path: path, region: link.region);
       }

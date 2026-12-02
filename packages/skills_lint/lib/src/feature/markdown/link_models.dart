@@ -18,12 +18,15 @@ import 'char_codes.dart';
 final class LinkDestination {
   const LinkDestination(this.span, {required this.isAngleBracketed});
 
-  /// The destination as written, without enclosing `<` and `>`.
+  /// Where the destination is written, without enclosing `<` and `>`.
   final FileSpan span;
 
   /// Whether the destination is enclosed in `<` and `>`, which lets it hold
   /// spaces and unbalanced parentheses.
   final bool isAngleBracketed;
+
+  /// The destination as written, without enclosing `<` and `>`.
+  String get written => span.text;
 
   /// The destination without enclosing `<` and `>`, read as a Markdown
   /// renderer reads it: see [decodeLinkDestination].

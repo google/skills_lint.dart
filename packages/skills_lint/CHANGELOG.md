@@ -3,7 +3,6 @@
 ### Breaking changes
 
 - Removed `SkillContext.markdownLinkRegex`.
-- The ignore subject of a `check-absolute-paths` or `check-relative-paths` finding is the link destination with backslash escapes and numeric character references decoded, such as `my_file.md` for `my\_file.md`. Update ignore entries for links that use them.
 
 ### Behavior changes
 
@@ -12,6 +11,9 @@
 - `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` also validate reference-style links (`[text][ref]`, `[ref][]`, and `[ref]`), and `check-absolute-paths --fix` rewrites `[ref]:` definitions in place.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 - `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
+
+### New features
+
 - Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 
 ### Bug fixes
