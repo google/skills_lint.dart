@@ -806,6 +806,32 @@ skills_lint:
       await process.shouldExit(1);
     });
 
+    test("--fix --no-<rule>-fix skips only that rule's fix and still reports it", () async {
+      final String other = (await File(p.join(tempDir.path, 'other.md')).create()).path;
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'test-skill',
+        skillContent: '${buildFrontmatter(name: 'test-skill')}See [other]($other). \n',
+      );
+
+      final TestProcess process = await startCli([
+        '-s',
+        skillDir.path,
+        '--check-trailing-whitespace',
+        '--no-check-trailing-whitespace-fix',
+        '--fix',
+      ]);
+
+      final String stderr = (await process.stderr.rest.toList()).join('\n');
+      expect(stderr, contains('trailing space'));
+      await process.shouldExit(1);
+      // The check-absolute-paths fix still runs; the trailing space stays.
+      expect(
+        await File(p.join(skillDir.path, 'SKILL.md')).readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md). \n',
+      );
+    });
+
     test('--fix skips a fix that would add an error', () async {
       // Making the absolute link relative would make it leave the skill, which
       // within-skill reports as an error. The link is a warning as it is.
