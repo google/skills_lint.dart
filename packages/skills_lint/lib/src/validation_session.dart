@@ -1116,8 +1116,9 @@ class ValidationSession {
     ]);
   }
 
-  /// Mutates [ignores] in place to add baseline entries for any non-ignored
-  /// errors in [result] under the [skillName] key. Pure in-memory operation
+  /// Mutates [ignores] in place to add baseline entries for the non-ignored
+  /// errors in [result] that [_belongsInBaseline] allows, under the
+  /// [skillName] key. Pure in-memory operation
   /// — pair with [_saveBaseline] to persist changes.
   void _updateBaselineForSkill(
     SkillsIgnores ignores,
@@ -1127,7 +1128,7 @@ class ValidationSession {
   ) {
     final List<IgnoreEntry> entries = ignores.skills[skillName] ?? [];
     final Iterable<ValidationError> unsuppressed = result.validationErrors.where(
-      (error) => !error.isIgnored,
+      (error) => !error.isIgnored && _belongsInBaseline(error),
     );
     for (final error in unsuppressed) {
       final newEntry = IgnoreEntry(
@@ -1147,6 +1148,14 @@ class ValidationSession {
       ignores.skills.remove(skillName);
     }
   }
+
+  /// Whether a baseline may record [error].
+  ///
+  /// A rule that throws is a tool failure, not a finding about the skill, so
+  /// the baseline leaves [Validator.unexpectedError] out and the next run
+  /// reports it again.
+  static bool _belongsInBaseline(ValidationError error) =>
+      error.ruleId != Validator.unexpectedError;
 
   /// Whether [a] and [b] suppress the same findings.
   static bool _coverSameFindings(IgnoreEntry a, IgnoreEntry b) =>
