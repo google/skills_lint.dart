@@ -167,8 +167,10 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 
   Diagnostics go to standard output in every format, so redirect them to a
   file to capture a report: `skills_lint --format=sarif > skills-lint.sarif`.
-  A rule that crashes on one skill is reported as an `unexpected-error`
-  finding for that skill, in the report like any other finding. Failures of
+  A rule that crashes on one skill adds an `unexpected-error` finding to
+  that skill's results in the report. `--generate-baseline` leaves
+  `unexpected-error` out of the ignore file, so the crash fails every run
+  until it is fixed. Failures of
   the whole run, such as a configuration file that can't be loaded or an
   unknown command-line option, go to standard error and never corrupt the
   report.

@@ -285,10 +285,11 @@ governs how changes to these rules ship.
 - **What it checks:**
   - `SKILL.md` contains a YAML frontmatter block delimited by `---`
     that parses without errors.
-  - The frontmatter stays within these limits: at most 64 KiB of UTF-8,
-    checked before parsing so memory stays bounded; at most 10,000 values
-    with aliases expanded; at most 64 levels of nesting; and at most 10,000
-    `[` and `{` characters.
+  - The frontmatter stays within the limits in
+    [`YamlLimits`](lib/src/feature/yaml/yaml_limits.dart): `maxBytes` bytes of UTF-8,
+    checked before parsing so memory stays bounded; `maxNodes` values with
+    aliases expanded; `maxDepth` levels of nesting; and
+    `maxFlowCollectionStarts` `[` and `{` characters.
   - Every mapping key is a plain or quoted scalar. Explicit (`? key`),
     alias (`*name: value`) and collection (`[a, b]: value`) keys fail.
   - The frontmatter has no YAML anchors (`&name`) or aliases (`*name`). A
