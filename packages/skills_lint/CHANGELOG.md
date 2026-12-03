@@ -11,6 +11,10 @@
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 - `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
 
+### New features
+
+- `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
+
 ### Bug fixes
 
 - A rule that throws no longer stops the run. The skill gets an `unexpected-error` result and the other skills, JSON and SARIF output still continue. The exit code is non-zero when an unexpected-error is thrown, and `--generate-baseline` leaves `unexpected-error` out of the ignore file.
