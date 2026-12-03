@@ -840,13 +840,15 @@ skills_lint:
         skillContent: '${buildFrontmatter(name: 'test-skill')}See [other]($other). \n',
       );
       final skillFile = File(p.join(skillDir.path, 'SKILL.md'));
-      await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString('''
-skills_lint:
-  rules:
-    check-trailing-whitespace:
-      severity: error
-      fix: false
-''');
+      const config = Configuration(
+        ruleConfigs: {
+          TrailingWhitespaceRule.ruleName: RuleConfigPatch(
+            severity: AnalysisSeverity.error,
+            mayFix: false,
+          ),
+        },
+      );
+      await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(config.toYamlString());
 
       // The CLI reads skills_lint.yaml from its working directory.
       final TestProcess yamlOnly = await startCli([
