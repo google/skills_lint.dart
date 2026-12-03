@@ -27,9 +27,12 @@ const String skillsDirectoryName = 'skills';
 /// Directory of the sample skills, relative to `packages/skills_lint`.
 final String sampleSkillsDirectory = p.join('benchmark', 'sample_skills');
 
-/// Package name that the fixture passes to `published-skill-name`, and the
-/// prefix it passes to `skill-naming`.
+/// Package name written to `pubspec.yaml` and passed to `published-skill-name`.
 const String fixturePackageName = 'skill';
+
+/// Prefix passed to `skill-naming` and prepended to each valid generated skill
+/// name.
+const String fixtureSkillPrefix = 'skill';
 
 /// Contents of the `pubspec.yaml` written at the fixture root, so the
 /// fixture is a package that `pub-archive-includes-skill` can check.
@@ -54,7 +57,7 @@ skills_lint:
       package_name: $fixturePackageName
     skill-naming:
       severity: error
-      prefix: $fixturePackageName
+      prefix: $fixtureSkillPrefix
   directories:
     - path: "$skillsDirectoryName"
 ''';
@@ -224,7 +227,7 @@ final class FixtureSkill {
 FixtureSkill fixtureSkill(int index, List<SampleSkill> samples) {
   final skill = FixtureSkill(
     samples[index % samples.length],
-    '$fixturePackageName-${index.toString().padLeft(4, '0')}',
+    '$fixtureSkillPrefix-${index.toString().padLeft(4, '0')}',
   );
   if (index % invalidEvery == 0) {
     final List<String> rules =

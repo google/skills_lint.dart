@@ -5,6 +5,7 @@
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
+import '../feature/yaml/yaml_limits.dart';
 import '../models/skill_context.dart';
 import '../path_utils.dart';
 
@@ -16,9 +17,10 @@ bool hasNamePrefix(String skillName, String prefix) =>
 /// A valid skill name that starts with [prefix] and keeps the rest of
 /// [currentName].
 ///
-/// Both names are split into lowercase words. If the words of [prefix]
-/// appear in [currentName], the words after them are kept, or the words
-/// before them when nothing follows.
+/// Both names are split into lowercase words (skill names must be lowercase
+/// per https://agentskills.io/specification#name-field). If the words of
+/// [prefix] appear in [currentName], the words after them are kept, or the
+/// words before them when nothing follows.
 ///
 /// Examples:
 /// * `suggestPrefixedName(currentName: 'setup', prefix: 'skills_lint')` -> `'skills-lint-setup'`
@@ -29,10 +31,14 @@ String suggestPrefixedName({required String currentName, required String prefix}
   final List<String> prefixTokens = _tokenize(prefix);
   final List<String> skillTokens = _tokenize(currentName);
 
+  // If the prefix has no alphanumeric words, fall back to normalizing the
+  // current name as-is.
   if (prefixTokens.isEmpty) {
     return normalizeSkillNameToken(currentName);
   }
 
+  // Locate the first contiguous occurrence of prefixTokens inside skillTokens
+  // so we avoid duplicating the prefix when it already appears in currentName.
   var matchStart = -1;
   for (var i = 0; i <= skillTokens.length - prefixTokens.length; i++) {
     var match = true;
@@ -48,6 +54,9 @@ String suggestPrefixedName({required String currentName, required String prefix}
     }
   }
 
+  // Choose the suffix to append after the prefix: when the prefix appears in
+  // currentName, prefer the words after it (or the words before it if nothing
+  // follows); otherwise keep all words from currentName.
   final List<String> suffixTokens;
   if (matchStart >= 0) {
     final int matchEnd = matchStart + prefixTokens.length;
@@ -58,6 +67,7 @@ String suggestPrefixedName({required String currentName, required String prefix}
     suffixTokens = skillTokens;
   }
 
+  // Reassemble as `<prefix>-<suffix>` and normalize to a valid skill name.
   final resultTokens = [...prefixTokens, ...suffixTokens];
   final String candidate = resultTokens.join('-');
   return normalizeSkillNameToken(candidate);
@@ -66,12 +76,17 @@ String suggestPrefixedName({required String currentName, required String prefix}
 List<String> _tokenize(String input) =>
     input.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((token) => token.isNotEmpty).toList();
 
-/// [rawContent] with the frontmatter `name` replaced by what [rename] returns
-/// for the current name.
+/// Replaces the frontmatter `name` in [rawContent] using [rename].
 ///
-/// [rename] receives the trimmed name and returns `null` to keep it.
-/// [rawContent] is returned unchanged when the frontmatter doesn't parse to a
-/// map or `name` isn't a non-empty scalar.
+/// Calls [rename] with the trimmed current `name` value.
+///
+/// Returns:
+/// * A copy of [rawContent] with only the `name` scalar's span replaced by the
+///   string returned by [rename] (preserving all other formatting and
+///   comments).
+/// * [rawContent] unchanged if [rename] returns `null`, if [rawContent] has no
+///   valid YAML frontmatter map, or if `name` is missing, empty, or not a
+///   scalar.
 String renameSkillInFrontmatter(String rawContent, String? Function(String currentName) rename) {
   final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(rawContent);
   if (match == null) {
@@ -81,7 +96,7 @@ String renameSkillInFrontmatter(String rawContent, String? Function(String curre
 
   final Object? yamlObj;
   try {
-    yamlObj = loadYaml(yamlStr);
+    yamlObj = YamlLimits.loadFrontmatter(yamlStr);
   } on YamlException {
     return rawContent;
   }
