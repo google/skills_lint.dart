@@ -833,11 +833,7 @@ skills_lint:
     });
 
     test('fix: false in skills_lint.yaml skips the fix until --<rule>-fix overrides it', () async {
-      // The CLI resolves the skill path from its working directory, so the
-      // link uses the resolved temp path (on macOS /var is a symlink).
-      final String other = (await File(
-        p.join(tempDir.resolveSymbolicLinksSync(), 'other.md'),
-      ).create()).path;
+      final String other = (await File(p.join(tempDir.path, 'other.md')).create()).path;
       final Directory skillDir = await createDummySkill(
         tempDir,
         name: 'test-skill',
@@ -852,9 +848,10 @@ skills_lint:
       fix: false
 ''');
 
+      // The CLI reads skills_lint.yaml from its working directory.
       final TestProcess yamlOnly = await startCli([
         '-s',
-        'test-skill',
+        skillDir.path,
         '--fix',
       ], workingDirectory: tempDir.path);
 
@@ -868,7 +865,7 @@ skills_lint:
 
       final TestProcess cliOverride = await startCli([
         '-s',
-        'test-skill',
+        skillDir.path,
         '--fix',
         '--check-trailing-whitespace-fix',
       ], workingDirectory: tempDir.path);
