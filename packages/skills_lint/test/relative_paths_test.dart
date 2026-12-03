@@ -553,17 +553,21 @@ void _defineWithinSkillTests() {
     });
 
     group('in skills_lint.yaml', () {
-      Configuration parseRule(String ruleYaml) {
-        return ConfigParser.parse('''
-skills_lint:
-  rules:
-    ${RelativePathsRule.ruleName}:
-$ruleYaml
-''');
+      Configuration parseRule({AnalysisSeverity? severity, required Object value}) {
+        return ConfigParser.parse(
+          Configuration(
+            ruleConfigs: {
+              RelativePathsRule.ruleName: RuleConfigPatch(
+                severity: severity,
+                parameters: CustomRuleParameters({_param: value}),
+              ),
+            },
+          ).toYamlString(),
+        );
       }
 
       test('accepts a boolean', () {
-        final Configuration config = parseRule('      severity: error\n      $_param: true');
+        final Configuration config = parseRule(severity: AnalysisSeverity.error, value: true);
 
         expect(config.parsingErrors, isEmpty);
         final RuleConfigPatch? patch = config.ruleConfigs[RelativePathsRule.ruleName];
@@ -572,7 +576,7 @@ $ruleYaml
       });
 
       test('reports a type error for a quoted "true"', () {
-        final Configuration config = parseRule('      $_param: "true"');
+        final Configuration config = parseRule(value: 'true');
 
         expect(config.parsingErrors, [contains('Expected bool')]);
       });
@@ -627,17 +631,21 @@ void defineCliTests() {
       return startCli(['-d', skillsPath, '--check-relative-paths', ...args]);
     }
 
-    Future<void> writeConfig(String contents) {
-      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(contents);
+    Future<void> writeConfig(Configuration config) {
+      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(config.toYamlString());
     }
 
-    Future<void> writeRuleConfig(String rule) {
-      return writeConfig('''
-skills_lint:
-  rules:
-    ${RelativePathsRule.ruleName}:
-$rule
-''');
+    Future<void> writeRuleConfig({required AnalysisSeverity severity, required Object value}) {
+      return writeConfig(
+        Configuration(
+          ruleConfigs: {
+            RelativePathsRule.ruleName: RuleConfigPatch(
+              severity: severity,
+              parameters: CustomRuleParameters({_param: value}),
+            ),
+          },
+        ),
+      );
     }
 
     test('--help lists the flag', () async {
@@ -663,7 +671,7 @@ $rule
     });
 
     test('reads $_param from skills_lint.yaml', () async {
-      await writeRuleConfig('      severity: error\n      $_param: true');
+      await writeRuleConfig(severity: AnalysisSeverity.error, value: true);
 
       final TestProcess process = await startCli([
         '-d',
@@ -676,7 +684,7 @@ $rule
     });
 
     test('$_flag=false overrides skills_lint.yaml', () async {
-      await writeRuleConfig('      severity: error\n      $_param: true');
+      await writeRuleConfig(severity: AnalysisSeverity.error, value: true);
 
       final TestProcess process = await startCli([
         '-d',
@@ -696,18 +704,25 @@ $rule
       await File(p.join(contributorSkill.path, 'SKILL.md')).writeAsString(
         '${buildFrontmatter(name: 'contributor-skill')}See [rules](../../../RULES.md).\n',
       );
-      await writeConfig('''
-skills_lint:
-  rules:
-    ${RelativePathsRule.ruleName}: error
-  directories:
-    - path: skills
-      rules:
-        ${RelativePathsRule.ruleName}:
-          severity: error
-          $_param: true
-    - path: .agents/skills
-''');
+      await writeConfig(
+        Configuration(
+          ruleConfigs: const {
+            RelativePathsRule.ruleName: RuleConfigPatch(severity: AnalysisSeverity.error),
+          },
+          directoryConfigs: [
+            LintTargetConfig(
+              path: 'skills',
+              ruleConfigs: {
+                RelativePathsRule.ruleName: RuleConfigPatch(
+                  severity: AnalysisSeverity.error,
+                  parameters: CustomRuleParameters(const {_param: true}),
+                ),
+              },
+            ),
+            const LintTargetConfig(path: '.agents/skills'),
+          ],
+        ),
+      );
 
       final TestProcess process = await startCli([], workingDirectory: tempDir.path);
 

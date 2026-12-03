@@ -300,14 +300,19 @@ void main() {
         );
 
         final configFile = File('${tempDir.path}/skills_lint.yaml');
-        await configFile.writeAsString('''
-skills_lint:
-  directories:
-    - path: "skills"
-      rules:
-        check-relative-paths: error
-      ignore_file: "$defaultIgnoreFileName"
-''');
+        await configFile.writeAsString(
+          const Configuration(
+            directoryConfigs: [
+              LintTargetConfig(
+                path: 'skills',
+                ruleConfigs: {
+                  'check-relative-paths': RuleConfigPatch(severity: AnalysisSeverity.error),
+                },
+                ignoreFile: defaultIgnoreFileName,
+              ),
+            ],
+          ).toYamlString(),
+        );
 
         // 1. Run with --generate-baseline. It should evaluate all skills and write both to the baseline!
         final TestProcess genProcess = await startCli([
@@ -689,12 +694,11 @@ skills_lint:
       );
 
       final configFile = File('${tempDir.path}/skills_lint.yaml');
-      await configFile.writeAsString('''
-skills_lint:
-  directories:
-    - path: "skills"
-      ignore_file: "$defaultIgnoreFileName"
-''');
+      await configFile.writeAsString(
+        const Configuration(
+          directoryConfigs: [LintTargetConfig(path: 'skills', ignoreFile: defaultIgnoreFileName)],
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli(['-d', 'skills'], workingDirectory: tempDir.path);
 
@@ -713,13 +717,18 @@ skills_lint:
       ).writeAsString('${buildFrontmatter(name: 'test-skill')}Line with 1 space \n');
 
       final configFile = File('${tempDir.path}/skills_lint.yaml');
-      await configFile.writeAsString('''
-skills_lint:
-  directories:
-    - path: "test-skill"
-      rules:
-        check-trailing-whitespace: error
-''');
+      await configFile.writeAsString(
+        const Configuration(
+          directoryConfigs: [
+            LintTargetConfig(
+              path: 'test-skill',
+              ruleConfigs: {
+                'check-trailing-whitespace': RuleConfigPatch(severity: AnalysisSeverity.error),
+              },
+            ),
+          ],
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -1487,11 +1496,11 @@ Body with trailing space
     test('configuration warning under --format=sarif produces valid JSON', () async {
       // Cause a configuration warning by providing an unknown rule
       final configFile = File('${tempDir.path}/skills_lint.yaml');
-      await configFile.writeAsString('''
-skills_lint:
-  rules:
-    unknown-rule: error
-''');
+      await configFile.writeAsString(
+        const Configuration(
+          ruleConfigs: {'unknown-rule': RuleConfigPatch(severity: AnalysisSeverity.error)},
+        ).toYamlString(),
+      );
 
       await runAndAssertValidJson([
         '--format=sarif',
@@ -1506,11 +1515,11 @@ skills_lint:
 
       setUp(() {
         configPath = p.join(tempDir.path, 'skills_lint.yaml');
-        File(configPath).writeAsStringSync('''
-skills_lint:
-  rules:
-    check-relative-path: error
-''');
+        File(configPath).writeAsStringSync(
+          const Configuration(
+            ruleConfigs: {'check-relative-path': RuleConfigPatch(severity: AnalysisSeverity.error)},
+          ).toYamlString(),
+        );
       });
 
       Future<({String stdout, String stderr})> run(List<String> args, int exitCode) async {
@@ -1575,13 +1584,18 @@ skills_lint:
       });
 
       test('names the target entry a typo is in', () async {
-        File(configPath).writeAsStringSync('''
-skills_lint:
-  directories:
-    - path: .
-      rules:
-        valid-yaml-metadat: error
-''');
+        File(configPath).writeAsStringSync(
+          const Configuration(
+            directoryConfigs: [
+              LintTargetConfig(
+                path: '.',
+                ruleConfigs: {
+                  'valid-yaml-metadat': RuleConfigPatch(severity: AnalysisSeverity.error),
+                },
+              ),
+            ],
+          ).toYamlString(),
+        );
 
         final ({String stdout, String stderr}) result = await run([], ExitCode.config.code);
 

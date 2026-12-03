@@ -62,11 +62,11 @@ void main() {
     expect(home, isNotNull, reason: 'HOME or USERPROFILE environment variable must be set.');
 
     final tempFile = File(p.join(home!, 'skills_lint_temp_test.yaml'));
-    await tempFile.writeAsString('''
-skills_lint:
-  rules:
-    check-relative-paths: error
-''');
+    await tempFile.writeAsString(
+      const Configuration(
+        ruleConfigs: {'check-relative-paths': RuleConfigPatch(severity: AnalysisSeverity.error)},
+      ).toYamlString(),
+    );
 
     try {
       // Under the current code, this will fail because loadConfig does not do tilde expansion.
@@ -213,13 +213,16 @@ skills_lint:
     });
 
     test('prints no configuration warning for a valid configuration', () async {
-      final (bool passed, String err) = await runWithConfig('''
-skills_lint:
-  rules:
-    check-relative-paths:
-      severity: error
-      within-skill: true
-''');
+      final (bool passed, String err) = await runWithConfig(
+        Configuration(
+          ruleConfigs: {
+            'check-relative-paths': RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {'within-skill': true}),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       expect(err, isNot(contains('Configuration warning')));
       expect(passed, isTrue);
@@ -248,11 +251,11 @@ skills_lint:
     });
 
     test('warns about a typo in a parsed configuration, once, and passes', () async {
-      final (bool passed, String err) = await runWithConfig('''
-skills_lint:
-  rules:
-    check-relative-path: error
-''');
+      final (bool passed, String err) = await runWithConfig(
+        const Configuration(
+          ruleConfigs: {'check-relative-path': RuleConfigPatch(severity: AnalysisSeverity.error)},
+        ).toYamlString(),
+      );
 
       expect(err, contains('Configuration warning:'));
       expect(err, reportsUnknownRule('check-relative-path', suggestions: ['check-relative-paths']));
@@ -482,13 +485,14 @@ skills_lint:
   });
 }
 
-const _typoConfig = '''
-skills_lint:
-  rules:
-    check-relative-paths:
-      severity: error
-      within-skil: true
-''';
+final String _typoConfig = Configuration(
+  ruleConfigs: {
+    'check-relative-paths': RuleConfigPatch(
+      severity: AnalysisSeverity.error,
+      parameters: CustomRuleParameters(const {'within-skil': true}),
+    ),
+  },
+).toYamlString();
 
 final String _validSkillPath = p.normalize(p.absolute(p.join('example', 'skills', 'valid')));
 

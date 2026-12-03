@@ -507,13 +507,16 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      invalid-parameter-key: value
-''');
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        Configuration(
+          ruleConfigs: {
+            PathDoesNotExistRule.ruleName: RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {'invalid-parameter-key': 'value'}),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -539,13 +542,16 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      exclude: 123
-''');
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        Configuration(
+          ruleConfigs: {
+            PathDoesNotExistRule.ruleName: RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {'exclude': 123}),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -945,14 +951,18 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      exclude:
-        - ".*-workspace"
-''');
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        Configuration(
+          ruleConfigs: {
+            PathDoesNotExistRule.ruleName: RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {
+                'exclude': ['.*-workspace'],
+              }),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -980,13 +990,16 @@ description: A test skill
 ---
 Body''');
 
-        await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      exclude: "[a-z"
-''');
+        await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+          Configuration(
+            ruleConfigs: {
+              PathDoesNotExistRule.ruleName: RuleConfigPatch(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {'exclude': '[a-z'}),
+              ),
+            },
+          ).toYamlString(),
+        );
 
         final TestProcess process = await startCli([
           '-s',
@@ -1468,16 +1481,18 @@ skills_lint:
     });
 
     test('reports each kind of typo in the top-level rules and leaves it out', () {
-      final Configuration config = ConfigParser.parse('''
-skills_lint:
-  rules:
-    check-relative-path: error
-    check_absolute_paths: error
-    valid-ymal-metadata: error
-    invalid-skil-name: error
-    zzz: error
-    description-too-long: warning
-''');
+      final Configuration config = ConfigParser.parse(
+        const Configuration(
+          ruleConfigs: {
+            'check-relative-path': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'check_absolute_paths': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'valid-ymal-metadata': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'invalid-skil-name': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'zzz': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'description-too-long': RuleConfigPatch(severity: AnalysisSeverity.warning),
+          },
+        ).toYamlString(),
+      );
 
       expect(config.parsingErrors, [
         // A dropped character.
@@ -1524,21 +1539,26 @@ skills_lint:
     });
 
     test('accepts skill-file-inaccessible and rejects unrecognized parameters on it', () {
-      final Configuration valid = ConfigParser.parse('''
-skills_lint:
-  rules:
-    skill-file-inaccessible: warning
-''');
+      final Configuration valid = ConfigParser.parse(
+        const Configuration(
+          ruleConfigs: {
+            'skill-file-inaccessible': RuleConfigPatch(severity: AnalysisSeverity.warning),
+          },
+        ).toYamlString(),
+      );
       expect(valid.parsingErrors, isEmpty);
       expect(valid.ruleConfigs.keys, ['skill-file-inaccessible']);
 
-      final Configuration withParam = ConfigParser.parse('''
-skills_lint:
-  rules:
-    skill-file-inaccessible:
-      severity: warning
-      bogus-param: 123
-''');
+      final Configuration withParam = ConfigParser.parse(
+        Configuration(
+          ruleConfigs: {
+            'skill-file-inaccessible': RuleConfigPatch(
+              severity: AnalysisSeverity.warning,
+              parameters: CustomRuleParameters(const {'bogus-param': 123}),
+            ),
+          },
+        ).toYamlString(),
+      );
       expect(withParam.parsingErrors, [
         'Global rules: Unrecognized parameter "bogus-param" for rule "skill-file-inaccessible".',
       ]);
