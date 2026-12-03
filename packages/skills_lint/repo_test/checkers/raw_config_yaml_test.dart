@@ -38,6 +38,18 @@ void f() {
       expect(findRawConfigYaml(source), hasLength(1));
     });
 
+    test('reports adjacent strings that form a skills_lint: YAML block', () {
+      final source = Source.snippet(r'''
+void f() {
+  const yaml =
+      'skills_lint:'
+      '\n  rules:\n';
+}
+''');
+
+      expect(findRawConfigYaml(source), hasLength(1));
+    });
+
     test('reports an interpolated skills_lint: YAML string', () {
       final source = Source.snippet(r'''
 void f(String rule) {
@@ -59,6 +71,19 @@ void f() {
       expect(findRawConfigYaml(source), hasLength(2));
     });
 
+    test('exempts a literal wrapped in rawConfigYaml while still flagging others', () {
+      final source = Source.snippet(r'''
+void f() {
+  final allowed = rawConfigYaml('skills_lint: [1, 2]', reason: 'non-map root');
+  const forbidden = 'skills_lint:\n  rules: {}\n';
+}
+''', path: 'test/mixed_test.dart');
+
+      final List<ConventionViolation> violations = findRawConfigYaml(source);
+      expect(violations, hasLength(1));
+      expect(violations.single.line, 3);
+    });
+
     test('ignores bare key assertions and CLI help prose', () {
       final source = Source.snippet('''
 void f(String out) {
@@ -78,42 +103,6 @@ void f() {}
 ''');
 
       expect(findRawConfigYaml(source), isEmpty);
-    });
-  });
-
-  group('checkRawConfigYaml', () {
-    test('skips allowlisted files and reports non-allowlisted files', () {
-      final allowed = Source.snippet(
-        "const a = 'skills_lint: [1, 2]';",
-        path: 'test/allowed_test.dart',
-      );
-      final forbidden = Source.snippet(
-        r"const b = 'skills_lint:\n  rules: {}\n';",
-        path: 'test/forbidden_test.dart',
-      );
-
-      final RawConfigYamlCheck result = checkRawConfigYaml(
-        [allowed, forbidden],
-        allowlistedFiles: {'test/allowed_test.dart': 'tests parser error'},
-      );
-
-      expect(result.unexpected.map((v) => v.path), ['test/forbidden_test.dart']);
-      expect(result.staleAllowlist, isEmpty);
-    });
-
-    test('reports stale allowlist entries when a file has no raw YAML', () {
-      final clean = Source.snippet("const a = 'clean';", path: 'test/clean_test.dart');
-
-      final RawConfigYamlCheck result = checkRawConfigYaml(
-        [clean],
-        allowlistedFiles: {
-          'test/clean_test.dart': 'converted',
-          'test/deleted_test.dart': 'removed',
-        },
-      );
-
-      expect(result.unexpected, isEmpty);
-      expect(result.staleAllowlist, ['test/clean_test.dart', 'test/deleted_test.dart']);
     });
   });
 }

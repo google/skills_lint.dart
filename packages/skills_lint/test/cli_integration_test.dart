@@ -1370,9 +1370,12 @@ Body with trailing space
     /// Writes `tool/skills_lint.yaml` declaring `.agents/skills` under [key] on
     /// line 3, as in issue #38.
     void writeToolConfig(String key) {
-      File(
-        p.join(repo.path, 'tool', 'skills_lint.yaml'),
-      ).writeAsStringSync('skills_lint:\n  $key:\n    - path: ".agents/skills"\n');
+      File(p.join(repo.path, 'tool', 'skills_lint.yaml')).writeAsStringSync(
+        rawConfigYaml(
+          'skills_lint:\n  $key:\n    - path: ".agents/skills"\n',
+          reason: 'Pins the declared path to line 3 to verify line-number reporting.',
+        ),
+      );
     }
 
     /// Runs the CLI from the repository root with [args].
@@ -1628,10 +1631,12 @@ Body with trailing space
       '--format=sarif with --allow-misconfigured-keys routes warnings to stderr and emits valid JSON to stdout',
       () async {
         final configFile = File('${tempDir.path}/skills_lint.yaml');
-        await configFile.writeAsString('''
+        await configFile.writeAsString(
+          rawConfigYaml('''
 skills_lint:
   unrecognized_key: true
-''');
+''', reason: 'Tests --allow-misconfigured-keys with an unrecognized top-level key.'),
+        );
 
         final TestProcess process = await startCli([
           '--format=sarif',
@@ -1662,10 +1667,12 @@ skills_lint:
       '--format=json with --allow-misconfigured-keys routes warnings to stderr and emits valid JSON to stdout',
       () async {
         final configFile = File('${tempDir.path}/skills_lint.yaml');
-        await configFile.writeAsString('''
+        await configFile.writeAsString(
+          rawConfigYaml('''
 skills_lint:
   unrecognized_key: true
-''');
+''', reason: 'Tests --allow-misconfigured-keys with an unrecognized top-level key.'),
+        );
 
         final TestProcess process = await startCli([
           '--format=json',

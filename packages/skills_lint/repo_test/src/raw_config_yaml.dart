@@ -6,10 +6,10 @@
 ///
 /// Hand-written YAML strings drift when the configuration schema changes and
 /// bypass compile-time checks on keys and types. Tests that need valid
-/// configuration YAML should build a [Configuration] and call
-/// `toYamlString()`. Files that intentionally pass malformed YAML or invalid
-/// types to test parser error handling belong in the convention test's
-/// allowlist with a reason.
+/// configuration YAML should build a `Configuration` and call
+/// `toYamlString()`. Literals that intentionally pass malformed YAML or invalid
+/// types to test parser error handling should be wrapped in
+/// `rawConfigYaml(..., reason: '...')` from `test/test_utils.dart`.
 library;
 
 import 'package:analyzer/dart/ast/ast.dart';
@@ -28,21 +28,16 @@ final RegExp _rawConfigYamlPattern = RegExp(
   multiLine: true,
 );
 
-/// Result of checking sources against an allowlist of paths permitted to
-/// contain raw `skills_lint:` YAML string literals.
-typedef RawConfigYamlCheck = ({
-  /// Violations in files not listed in the allowlist.
-  List<ConventionViolation> unexpected,
-
-  /// Allowlisted paths that no longer contain any raw `skills_lint:` YAML
-  /// string literals, sorted by path.
-  List<String> staleAllowlist,
-});
-
-/// Reports raw `skills_lint:` YAML string literals in [source].
+/// Reports raw `skills_lint:` YAML string literals in [source] that are not
+/// wrapped in `rawConfigYaml(..., reason: '...')`.
 List<ConventionViolation> findRawConfigYaml(Source source) {
   final List<ConventionViolation> violations = [];
-  for (final SingleStringLiteral literal in source.nodes.whereType<SingleStringLiteral>()) {
+  for (final StringLiteral literal in source.nodes.whereType<StringLiteral>().where(
+    (node) => node.parent is! AdjacentStrings,
+  )) {
+    if (_isExemptRawConfigYaml(literal)) {
+      continue;
+    }
     final String content = _staticContent(literal);
     if (_rawConfigYamlPattern.hasMatch(content)) {
       violations.add(
@@ -56,37 +51,22 @@ List<ConventionViolation> findRawConfigYaml(Source source) {
   return violations;
 }
 
-/// Checks [sources] for raw `skills_lint:` YAML string literals, skipping
-/// files in [allowlistedFiles] and reporting any allowlist entries that no
-/// longer match.
-RawConfigYamlCheck checkRawConfigYaml(
-  Iterable<Source> sources, {
-  required Map<String, String> allowlistedFiles,
-}) {
-  final List<ConventionViolation> unexpected = [];
-  final Set<String> matchedAllowlisted = {};
-
-  for (final source in sources) {
-    final List<ConventionViolation> findings = findRawConfigYaml(source);
-    if (findings.isEmpty) {
-      continue;
-    }
-    if (allowlistedFiles.containsKey(source.path)) {
-      matchedAllowlisted.add(source.path);
-    } else {
-      unexpected.addAll(findings);
-    }
+/// Whether [literal] is the first argument of a `rawConfigYaml(...)` call.
+bool _isExemptRawConfigYaml(StringLiteral literal) {
+  final AstNode? parent = literal.parent;
+  if (parent is! ArgumentList) {
+    return false;
   }
-
-  final List<String> staleAllowlist =
-      allowlistedFiles.keys.where((path) => !matchedAllowlisted.contains(path)).toList()..sort();
-
-  return (unexpected: unexpected, staleAllowlist: staleAllowlist);
+  final AstNode? invocation = parent.parent;
+  if (invocation is! MethodInvocation || invocation.methodName.name != 'rawConfigYaml') {
+    return false;
+  }
+  return parent.arguments.isNotEmpty && identical(parent.arguments.first, literal);
 }
 
 /// Reconstructs the string content of [literal], replacing interpolated
 /// expressions with a placeholder so multiline YAML templates are matched.
-String _staticContent(SingleStringLiteral literal) {
+String _staticContent(StringLiteral literal) {
   return switch (literal) {
     SimpleStringLiteral(:final String value) => value,
     StringInterpolation(:final NodeList<InterpolationElement> elements) =>
@@ -98,5 +78,6 @@ String _staticContent(SingleStringLiteral literal) {
             },
           )
           .join(),
+    AdjacentStrings(:final NodeList<StringLiteral> strings) => strings.map(_staticContent).join(),
   };
 }

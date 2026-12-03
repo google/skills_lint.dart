@@ -129,11 +129,13 @@ Line with space
   test('loadConfig captures YAML parsing errors in Configuration.parsingErrors', () async {
     await withTempDir((tempDir) async {
       final configFile = File(p.join(tempDir.path, 'skills_lint.yaml'));
-      await configFile.writeAsString('''
+      await configFile.writeAsString(
+        rawConfigYaml('''
 skills_lint:
   rules:
     check-trailing-whitespace: [error, warning
-'''); // unclosed bracket YAML syntax error
+''', reason: 'Tests YAML syntax error handling for an unclosed bracket.'),
+      );
 
       final Configuration config = await ConfigParser.loadConfig(path: configFile.path);
 
@@ -195,13 +197,13 @@ skills_lint:
     });
 
     test('prints every configuration error', () async {
-      const yaml = '''
+      final String yaml = rawConfigYaml('''
 skills_lint:
   bogus: 1
   rules:
     check-relative-paths:
       within-skill: maybe
-''';
+''', reason: 'Tests an unrecognized top-level key alongside an invalid rule parameter.');
       final List<String> errors = ConfigParser.parse(yaml).parsingErrors;
       expect(errors, hasLength(2));
 

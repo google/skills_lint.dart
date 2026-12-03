@@ -303,3 +303,11 @@ String billionLaughs({required bool flowStyle}) {
   buffer.writeln('description: *${levels[levels.length - 1]}');
   return buffer.toString();
 }
+
+/// Marks a raw `skills_lint:` YAML string literal as intentional for parser
+/// error-handling or YAML syntax edge-case tests.
+///
+/// The repo convention check in `repo_test/raw_config_yaml_convention_test.dart`
+/// exempts the first argument of `rawConfigYaml` calls so tests that cannot use
+/// `Configuration.toYamlString()` document why in [reason].
+String rawConfigYaml(String yaml, {required String reason}) => yaml;
