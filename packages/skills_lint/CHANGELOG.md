@@ -19,6 +19,7 @@
 - `valid-yaml-metadata` reports explicit (`? key`), alias and collection mapping keys in `SKILL.md` frontmatter, and `skills_lint.yaml` fails to load when it uses one. Mapping keys must be plain or quoted scalars.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 - `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
+- Callers driving `ValidationSession` directly now call `reportStaleIgnores()` after processing targets to emit stale ignore entries; `processIndividualSkill` and `processSkillRoot` no longer emit them. After a `--fast-fail` stop, only unused entries of validated skills are reported.
 
 ### New features
 
@@ -33,6 +34,7 @@
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
+- A shared ignore file no longer reports another target's entries as stale. Stale ignore lines now print once at the end of text output and name the ignore file path. [#243](https://github.com/google/skills_lint.dart/issues/243)
 
 ## 0.5.3+1
 

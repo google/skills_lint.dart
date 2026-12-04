@@ -153,11 +153,14 @@ abstract class Reporter {
     );
   }
 
-  /// Called when an ignore entry was not matched by any finding.
+  /// Called when an ignore entry for [ruleId] and [skillName] in [ignorePath]
+  /// was not matched by any finding.
+  ///
+  /// [subject] is the entry's subject, or `null` for a whole-file entry.
   void onStaleIgnoreFound({
     required String ruleId,
     required String skillName,
-    required String fullPath,
+    required String ignorePath,
     String? subject,
   }) {}
 

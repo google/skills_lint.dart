@@ -2,7 +2,7 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-/// Tests of what [TextReporter] prints during `--fix`.
+/// Tests of [TextReporter] output.
 library;
 
 import 'package:skills_lint/src/models/analysis_severity.dart';
@@ -77,6 +77,40 @@ void main() {
       expect(
         skippedLine(SkippedFix(ruleName: 'r', grownRuleNames: const [])),
         allOf(startsWith('Skipped the r fix'), contains('would not lower')),
+      );
+    });
+  });
+
+  group('onStaleIgnoreFound', () {
+    test('names the rule, skill, and ignore file path', () {
+      final out = StringBuffer();
+      TextReporter(out: out, err: StringBuffer()).onStaleIgnoreFound(
+        ruleId: 'invalid-skill-name',
+        skillName: 'my-skill',
+        ignorePath: '/skills/skills_lint_ignore.json',
+      );
+
+      expect(
+        out.toString().trim(),
+        "Stale ignore entry found for rule 'invalid-skill-name' for skill "
+        "'my-skill' in '/skills/skills_lint_ignore.json'. Consider removing it.",
+      );
+    });
+
+    test('includes the subject alongside the ignore file path when provided', () {
+      final out = StringBuffer();
+      TextReporter(out: out, err: StringBuffer()).onStaleIgnoreFound(
+        ruleId: 'check-relative-paths',
+        skillName: 'removed-skill',
+        ignorePath: '/repo/shared.json',
+        subject: '../../RULES.md',
+      );
+
+      expect(
+        out.toString().trim(),
+        "Stale ignore entry found for rule 'check-relative-paths' "
+        "(subject: '../../RULES.md') for skill 'removed-skill' in "
+        "'/repo/shared.json'. Consider removing it.",
       );
     });
   });
