@@ -100,70 +100,80 @@ void _setupLogger() {
   });
 }
 
-/// A CLI flag condition (boolean flag with optional aliases, or option with a
-/// specific required value) that participates in an incompatible flag set.
-typedef _FlagCondition = ({String name, String? value, List<String> aliases});
+/// A CLI option condition built from a registered [Option] (a boolean flag
+/// with optional deprecated flag aliases, or a single-valued option matched
+/// against a specific value) that participates in an incompatible flag set.
+typedef _FlagCondition = ({Option option, String? value, List<Option> aliases});
 
 /// A set of mutually exclusive CLI flags with the user-facing explanation and
 /// next-step guidance shown when every flag in the set is active.
 typedef _IncompatibleFlagSet = ({List<_FlagCondition> flags, String reason, String guidance});
 
-/// Sets of CLI flags that cannot be combined, with the explanation shown when
-/// all flags in a set are active.
-final List<_IncompatibleFlagSet> _incompatibleFlagSets = [
-  for (final OutputFormat format in OutputFormat.values)
-    if (hasInvalidFixFormatCombination(fix: true, format: format))
-      (
-        flags: [
-          (name: _fixFlag, value: null, aliases: const [_fixApplyFlag]),
-          (name: _formatOption, value: format.name, aliases: const []),
-        ],
-        reason: 'applying fixes modifies files described by the report.',
-        guidance: 'Drop --$_fixFlag, or use --$_formatOption=$_formatText.',
-      ),
-  (
-    flags: const [
-      (name: _fastFailFlag, value: null, aliases: []),
-      (name: _generateBaselineFlag, value: null, aliases: []),
-    ],
-    reason: 'generating a baseline must validate every skill.',
-    guidance:
-        'Drop --$_fastFailFlag to write a baseline, or drop '
-        '--$_generateBaselineFlag to stop on the first failing skill.',
-  ),
-];
+_FlagCondition _flagCondition(Option option, {String? value, List<Option> aliases = const []}) =>
+    (option: option, value: value, aliases: aliases);
 
-/// Whether [flag] is active in parsed CLI [results].
-bool _isFlagActive(ArgResults results, _FlagCondition flag) {
-  if (flag.value != null) {
-    return results[flag.name] == flag.value;
+/// Builds the sets of CLI flags that cannot be combined from the [Option]
+/// definitions registered on [parser].
+List<_IncompatibleFlagSet> _incompatibleFlagSets(ArgParser parser) {
+  Option optionOf(String name) => parser.options[name]!;
+
+  final Option fixOption = optionOf(_fixFlag);
+  final Option fixApplyOption = optionOf(_fixApplyFlag);
+  final Option formatOption = optionOf(_formatOption);
+  final Option fastFailOption = optionOf(_fastFailFlag);
+  final Option generateBaselineOption = optionOf(_generateBaselineFlag);
+
+  return [
+    for (final OutputFormat format in OutputFormat.values)
+      if (hasInvalidFixFormatCombination(fix: true, format: format))
+        (
+          flags: [
+            _flagCondition(fixOption, aliases: [fixApplyOption]),
+            _flagCondition(formatOption, value: format.name),
+          ],
+          reason: 'applying fixes modifies files described by the report.',
+          guidance: 'Drop --${fixOption.name}, or use --${formatOption.name}=$_formatText.',
+        ),
+    (
+      flags: [_flagCondition(fastFailOption), _flagCondition(generateBaselineOption)],
+      reason: 'generating a baseline must validate every skill.',
+      guidance:
+          'Drop --${fastFailOption.name} to write a baseline, or drop '
+          '--${generateBaselineOption.name} to stop on the first failing skill.',
+    ),
+  ];
+}
+
+/// Whether [condition] is active in parsed CLI [results].
+bool _isFlagActive(ArgResults results, _FlagCondition condition) {
+  if (condition.option.isFlag) {
+    return results.flag(condition.option.name) ||
+        condition.aliases.any((Option alias) => results.flag(alias.name));
   }
-  if (results[flag.name] == true) {
-    return true;
-  }
-  return flag.aliases.any((String alias) => results[alias] == true);
+  return results.option(condition.option.name) == condition.value;
 }
 
 /// First incompatible CLI flag set active in [results].
 ///
 /// Is `null` when all flags in [results] are compatible.
-_IncompatibleFlagSet? _findIncompatibleFlagSet(ArgResults results) {
-  for (final _IncompatibleFlagSet set in _incompatibleFlagSets) {
-    if (set.flags.every((_FlagCondition flag) => _isFlagActive(results, flag))) {
+_IncompatibleFlagSet? _findIncompatibleFlagSet(ArgParser parser, ArgResults results) {
+  for (final _IncompatibleFlagSet set in _incompatibleFlagSets(parser)) {
+    if (set.flags.every((_FlagCondition condition) => _isFlagActive(results, condition))) {
       return set;
     }
   }
   return null;
 }
 
-/// CLI spelling of [flag] for user-facing error messages.
-String _formatFlag(_FlagCondition flag) =>
-    flag.value == null ? '--${flag.name}' : '--${flag.name}=${flag.value}';
+/// CLI spelling of [condition] for user-facing error messages.
+String _formatFlag(_FlagCondition condition) => condition.option.isFlag
+    ? '--${condition.option.name}'
+    : '--${condition.option.name}=${condition.value}';
 
 /// User-facing error message explaining why [conflict] cannot be combined.
 String _formatIncompatibleFlagError(_IncompatibleFlagSet conflict) {
   final List<String> flagNames = [
-    for (final _FlagCondition flag in conflict.flags) _formatFlag(flag),
+    for (final _FlagCondition condition in conflict.flags) _formatFlag(condition),
   ];
   final String combined = switch (flagNames) {
     [final String first, final String second] => '$first with $second',
@@ -209,7 +219,7 @@ Future<void> runApp(List<String> args) async {
     return;
   }
 
-  final _IncompatibleFlagSet? flagConflict = _findIncompatibleFlagSet(results);
+  final _IncompatibleFlagSet? flagConflict = _findIncompatibleFlagSet(parser, results);
   if (flagConflict != null) {
     _printUsage(parser, _formatIncompatibleFlagError(flagConflict));
     exitCode = ExitCode.usage.code;
