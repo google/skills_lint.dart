@@ -2,23 +2,29 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// declarationOf reads where a configuration target was declared. It exists
-// so the tool can explain a missing target; hiding it keeps that data out of
-// the public API, so its shape can change without a breaking release.
-export 'src/config_parser.dart' hide declarationOf;
-export 'src/config_source.dart';
-// createArgParser lets tests use the CLI's flags. Hiding it keeps it out of
-// the public API.
-export 'src/entry_point.dart' hide createArgParser;
-export 'src/missing_defaults_exception.dart';
-export 'src/models/analysis_severity.dart';
-export 'src/models/custom_rule_parameters.dart';
-export 'src/models/output_format.dart';
-export 'src/models/pub_archive.dart';
-export 'src/models/rule_config.dart';
-export 'src/models/skill_context.dart';
-export 'src/models/skill_rule.dart';
-export 'src/models/source_region.dart';
-export 'src/models/validation_error.dart';
-export 'src/models/validation_result.dart';
-export 'src/validator.dart';
+// The public names of package:skills_lint. A top-level declaration is public
+// only when a `show` list in this file names it.
+export 'src/config_parser.dart' show ConfigParser, Configuration, LintTargetConfig;
+export 'src/config_source.dart' show ConfigSource;
+export 'src/entry_point.dart'
+    show
+        firstRunGuideMsg,
+        fixApplyDeprecationMsg,
+        resolveRuleConfigsFromCli,
+        runApp,
+        validateSkills,
+        validateSkillsInternal;
+export 'src/missing_defaults_exception.dart' show MissingDefaultsException;
+export 'src/models/analysis_severity.dart' show AnalysisSeverity;
+export 'src/models/custom_rule_parameters.dart' show CustomRuleParameters;
+export 'src/models/output_format.dart' show OutputFormat, hasInvalidFixFormatCombination;
+export 'src/models/pub_archive.dart'
+    show PubArchive, PubArchiveFiles, PubArchiveNotApplicable, PubArchiveUnavailable;
+export 'src/models/rule_config.dart' show RuleConfig, RuleConfigPatch;
+export 'src/models/skill_context.dart' show SkillContext;
+export 'src/models/skill_rule.dart' show SkillRule;
+export 'src/models/source_region.dart' show SourceRegion;
+export 'src/models/validation_error.dart' show ValidationError;
+export 'src/models/validation_result.dart' show ValidationResult;
+export 'src/validation_session.dart' show IgnorePathFor, ValidationSession, defaultIgnoreFileName;
+export 'src/validator.dart' show Validator;

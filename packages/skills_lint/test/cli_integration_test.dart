@@ -20,6 +20,7 @@ import 'package:skills_lint/src/rule_registry.dart';
 import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
+import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:skills_lint/src/version.dart';
 import 'package:test/test.dart';

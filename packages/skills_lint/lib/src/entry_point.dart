@@ -30,9 +30,6 @@ import 'rule_registry.dart';
 import 'validation_session.dart';
 import 'version.dart';
 
-export 'models/output_format.dart';
-export 'validation_session.dart';
-
 final _log = Logger('skills_lint');
 
 const _printWarningsFlag = 'print-warnings';

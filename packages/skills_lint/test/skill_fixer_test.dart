@@ -32,6 +32,7 @@ import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/skill_fixer.dart';
 import 'package:skills_lint/src/skill_writer.dart';
+import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 

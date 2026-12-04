@@ -137,6 +137,9 @@ The codebase applies the [SOLID principles](https://en.wikipedia.org/wiki/SOLID)
 10. **Bounded YAML Ingestion at the Boundary**  
     Every YAML document the tool reads goes through [`YamlLimits`](../../lib/src/feature/yaml/yaml_limits.dart), which rejects input that is too large, too deeply nested, expands too far through aliases or uses complex mapping keys, before code beneath it walks the value. [`repo_test/yaml_load_convention_test.dart`](../../repo_test/yaml_load_convention_test.dart) fails when any other file in `bin/` or `lib/` calls a `package:yaml` loader, `checkedYamlDecode` or `Pubspec.parse`.
 
+11. **Public API Listed by Name**  
+    [`lib/skills_lint.dart`](../../lib/skills_lint.dart) is the package's public API, and every `export` in it has a `show` list. A top-level declaration is public only when that file names it, so a declaration added to an exported file stays internal, and each change to the public API is a line a reviewer sees. [`repo_test/public_api_export_convention_test.dart`](../../repo_test/public_api_export_convention_test.dart) fails when an `export` in that file has no `show` list or has a `hide` list.
+
 ---
 
 ## 🚫 Rejected Architectural Anti-Patterns

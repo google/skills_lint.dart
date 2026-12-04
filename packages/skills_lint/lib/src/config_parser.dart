@@ -685,8 +685,9 @@ class LintTargetConfig {
 /// The location where [target] was declared, or `null` for a target built by a
 /// caller rather than read by [ConfigParser].
 ///
-/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` hides this
-/// function, so the shape of [TargetDeclaration] can change freely.
+/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` does not
+/// export this function, so the shape of [TargetDeclaration] can change
+/// freely.
 TargetDeclaration? declarationOf(LintTargetConfig target) => target._declaration;
 
 /// Structured configuration for the linter.
