@@ -10,7 +10,6 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'config_parser.dart';
-import 'git_executable.dart';
 import 'ignore_matching.dart' as ignore_matching;
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
@@ -19,7 +18,6 @@ import 'models/ignore_entry.dart';
 import 'models/output_format.dart';
 import 'models/pub_archive.dart';
 import 'models/rule_config.dart';
-import 'models/sarif/sarif.dart';
 import 'models/skill_context.dart';
 import 'models/skill_rule.dart';
 import 'models/skills_ignores.dart';
@@ -30,7 +28,6 @@ import 'path_utils.dart';
 import 'pub_archive_loader.dart';
 import 'reporters/reporters.dart';
 import 'rule_config_resolver.dart';
-import 'rule_registry.dart';
 import 'rules/pub_archive_includes_skill_rule.dart';
 import 'skill_fixer.dart';
 import 'skill_writer.dart';
@@ -1025,30 +1022,18 @@ class ValidationSession {
     return buffer.toString();
   }
 
-  /// Converts accumulated validation results into a SARIF log.
-  SarifLog _toSarif({String? toolVersion, String? rootDirectory}) {
-    return SarifSerializer.toSarifLog(
-      _results,
-      checkTypes: RuleRegistry.allChecks,
-      rootDirectory: rootDirectory ?? resolveDefaultRootDirectory(),
-      toolVersion: toolVersion,
-      customRules: customRules,
-    );
-  }
-
   /// Serializes the accumulated validation results as a SARIF JSON string.
-  String toSarifJson({bool pretty = true, String? toolVersion, String? rootDirectory}) {
-    final SarifLog sarif = _toSarif(toolVersion: toolVersion, rootDirectory: rootDirectory);
-    final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
-    return encoder.convert(sarif.toJson());
-  }
+  String toSarifJson({bool pretty = true, String? toolVersion, String? rootDirectory}) =>
+      encodeSarifResults(
+        _results,
+        customRules: customRules,
+        pretty: pretty,
+        toolVersion: toolVersion,
+        rootDirectory: rootDirectory,
+      );
 
   /// Serializes the accumulated validation results as a raw JSON array string.
-  String toJsonOutput({bool pretty = true}) {
-    final List<Map<String, Object?>> jsonList = _results.map((r) => r.toJson()).toList();
-    final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
-    return encoder.convert(jsonList);
-  }
+  String toJsonOutput({bool pretty = true}) => encodeJsonResults(_results, pretty: pretty);
 
   /// Re-validates every processed skill from disk after a `--fix` run that
   /// renamed at least one skill directory.

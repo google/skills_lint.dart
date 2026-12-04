@@ -18,6 +18,7 @@ import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/pub_archive_loader.dart';
 import 'package:skills_lint/src/reporters/error_prefixes.dart';
 import 'package:skills_lint/src/reporters/reporter.dart';
+import 'package:skills_lint/src/reporters/result_encoders.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
@@ -191,6 +192,62 @@ void main() {
       final String sarifOutput = sarifSession.formatOutput();
       expect(sarifOutput, contains('"version": "2.1.0"'));
     });
+
+    test(
+      'JSON and SARIF reporters emit the same output as session encoders plus newline',
+      () async {
+        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        await createDummySkill(
+          rootDir,
+          name: 'valid-skill',
+          skillContent: '${buildFrontmatter(name: 'valid-skill')}\n# Valid\n',
+        );
+        await createDummySkill(
+          rootDir,
+          name: 'invalid-skill',
+          skillContent: '${buildFrontmatter(name: 'wrong-name')}\n# Invalid\n',
+        );
+
+        final ValidationSession jsonSession = createTestSession(
+          format: OutputFormat.json,
+          customRules: [_ReportingRule()],
+        );
+        await jsonSession.processSkillRoot(rootDir.path);
+        final jsonBuffer = StringBuffer();
+        jsonSession.emitFormattedOutput(jsonBuffer);
+        expect(jsonBuffer.toString(), equals('${jsonSession.toJsonOutput()}\n'));
+
+        final ValidationSession sarifSession = createTestSession(
+          format: OutputFormat.sarif,
+          customRules: [_ReportingRule()],
+        );
+        await sarifSession.processSkillRoot(rootDir.path);
+        final sarifBuffer = StringBuffer();
+        sarifSession.emitFormattedOutput(sarifBuffer);
+        expect(sarifBuffer.toString(), equals('${sarifSession.toSarifJson()}\n'));
+
+        expect(
+          encodeJsonResults(jsonSession.results, pretty: false),
+          equals(jsonSession.toJsonOutput(pretty: false)),
+        );
+        expect(
+          encodeSarifResults(
+            sarifSession.results,
+            customRules: sarifSession.customRules,
+            pretty: false,
+            toolVersion: '1.2.3',
+            rootDirectory: rootDir.path,
+          ),
+          equals(
+            sarifSession.toSarifJson(
+              pretty: false,
+              toolVersion: '1.2.3',
+              rootDirectory: rootDir.path,
+            ),
+          ),
+        );
+      },
+    );
 
     test('reports a rule that throws as a tool error and checks the other skills', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();

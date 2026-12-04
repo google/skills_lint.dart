@@ -2,33 +2,17 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:convert';
-
-import '../git_executable.dart';
-import '../models/sarif/models/models.dart';
-import '../models/sarif/sarif_serializer.dart';
 import '../models/skill_rule.dart';
 import '../models/validation_result.dart';
-import '../rule_registry.dart';
 import 'reporter.dart';
+import 'result_encoders.dart';
 
 /// SARIF 2.1.0 document reporter for CI and GitHub Code Scanning.
 class SarifReporter extends Reporter {
-  SarifReporter({super.out, super.err, this.pretty = true, this.toolVersion});
-
-  final bool pretty;
-  final String? toolVersion;
+  SarifReporter({super.out, super.err});
 
   @override
   void onSessionComplete(List<ValidationResult> results, {List<SkillRule> customRules = const []}) {
-    final SarifLog sarif = SarifSerializer.toSarifLog(
-      results,
-      checkTypes: RuleRegistry.allChecks,
-      rootDirectory: resolveDefaultRootDirectory(),
-      toolVersion: toolVersion,
-      customRules: customRules,
-    );
-    final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
-    out.writeln(encoder.convert(sarif.toJson()));
+    out.writeln(encodeSarifResults(results, customRules: customRules));
   }
 }

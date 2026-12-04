@@ -10,6 +10,7 @@ import 'text_reporter.dart';
 
 export 'json_reporter.dart';
 export 'reporter.dart';
+export 'result_encoders.dart';
 export 'sarif_reporter.dart';
 export 'text_reporter.dart';
 
