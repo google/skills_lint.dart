@@ -74,20 +74,3 @@ String? canonicalizePathOrNull(String? rawPath, {required String baseDirectory})
   }
   return canonicalizePath(rawPath, baseDirectory: baseDirectory);
 }
-
-/// Normalizes a skill name or suffix into a valid skill name token.
-///
-/// Replaces invalid characters and underscores with hyphens, deduplicates
-/// consecutive hyphens, strips leading and trailing hyphens, and truncates
-/// to [maxLength].
-String normalizeSkillNameToken(String input, {int maxLength = 64}) {
-  String s = input.toLowerCase();
-  s = s.replaceAll(RegExp(r'[^a-z0-9\-]+'), '-');
-  s = s.replaceAll(RegExp(r'-+'), '-');
-  s = s.replaceAll(RegExp(r'^-+|-+$'), '');
-  if (s.length > maxLength) {
-    s = s.substring(0, maxLength);
-    s = s.replaceAll(RegExp(r'-+$'), '');
-  }
-  return s;
-}

@@ -1,0 +1,134 @@
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/models/skill_context.dart';
+import 'package:skills_lint/src/skill_name/skill_name.dart';
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+import '../test_utils.dart';
+
+void main() {
+  group('skillNameProblems and isValidSkillName', () {
+    test('accepts valid skill names up to maxSkillNameLength', () {
+      for (final String name in ['a', 'my-skill', 'a1-b2', '123', 'a' * maxSkillNameLength]) {
+        expect(skillNameProblems(name), isEmpty, reason: 'name: $name');
+        expect(isValidSkillName(name), isTrue, reason: 'name: $name');
+      }
+    });
+
+    test('rejects an empty name', () {
+      expect(isValidSkillName(''), isFalse);
+    });
+
+    test('reports each format problem in diagnostic order', () {
+      expect(skillNameProblems('My-Skill'), [SkillNameProblem.uppercase]);
+      expect(skillNameProblems('a' * (maxSkillNameLength + 1)), [SkillNameProblem.tooLong]);
+      expect(skillNameProblems('my_skill'), [SkillNameProblem.invalidCharacters]);
+      expect(skillNameProblems('-leading'), [SkillNameProblem.edgeHyphen]);
+      expect(skillNameProblems('trailing-'), [SkillNameProblem.edgeHyphen]);
+      expect(skillNameProblems('a--b'), [SkillNameProblem.consecutiveHyphens]);
+
+      // Uppercase is not also reported as invalidCharacters; multiple problems
+      // preserve diagnostic order.
+      final combined = '-Bad_Name--${'a' * maxSkillNameLength}-';
+      expect(skillNameProblems(combined), [
+        SkillNameProblem.uppercase,
+        SkillNameProblem.tooLong,
+        SkillNameProblem.invalidCharacters,
+        SkillNameProblem.edgeHyphen,
+        SkillNameProblem.consecutiveHyphens,
+      ]);
+      expect(isValidSkillName(combined), isFalse);
+    });
+  });
+
+  group('normalizeSkillNameToken', () {
+    test('converts underscores to hyphens', () {
+      expect(normalizeSkillNameToken('skills_lint_setup'), 'skills-lint-setup');
+      expect(normalizeSkillNameToken('my_custom_rule'), 'my-custom-rule');
+    });
+
+    test('preserves hyphens and lowercases', () {
+      expect(normalizeSkillNameToken('skills-lint-setup'), 'skills-lint-setup');
+      expect(normalizeSkillNameToken('My-Skill-Name'), 'my-skill-name');
+    });
+
+    test('preserves digits and alphanumeric sequences', () {
+      expect(normalizeSkillNameToken('v2_api_3'), 'v2-api-3');
+      expect(normalizeSkillNameToken('step42_test'), 'step42-test');
+    });
+
+    test('deduplicates consecutive hyphens and underscores', () {
+      expect(normalizeSkillNameToken('skills___lint---setup'), 'skills-lint-setup');
+      expect(normalizeSkillNameToken('foo-_-bar'), 'foo-bar');
+    });
+
+    test('strips leading and trailing hyphens and underscores', () {
+      expect(normalizeSkillNameToken('---skills-lint---'), 'skills-lint');
+      expect(normalizeSkillNameToken('___my_skill___'), 'my-skill');
+      expect(normalizeSkillNameToken('-__foo-bar__-'), 'foo-bar');
+    });
+
+    test('replaces invalid characters with hyphens', () {
+      expect(normalizeSkillNameToken('skill@name#1!'), 'skill-name-1');
+      expect(normalizeSkillNameToken('foo.bar baz'), 'foo-bar-baz');
+      expect(normalizeSkillNameToken('My_Cool Skill!'), 'my-cool-skill');
+      expect(normalizeSkillNameToken('--leading--double--'), 'leading-double');
+    });
+
+    test('truncates to maxLength and strips trailing hyphen', () {
+      final String longInput = 'a' * 70;
+      final trailingHyphenInput = '${'a' * 63}-bbbb';
+
+      final String normalized = normalizeSkillNameToken(longInput);
+      final String truncated = normalizeSkillNameToken(trailingHyphenInput);
+
+      expect(normalized.length, 64);
+      expect(normalized, 'a' * 64);
+      expect(truncated.length, 63);
+      expect(truncated, 'a' * 63);
+      expect(truncated.endsWith('-'), isFalse);
+    });
+  });
+
+  group('getNameNode, skillNameOf, and nameNodeOf', () {
+    for (final (String name, String text) in [
+      ('123', '123'),
+      ('true', 'true'),
+      ('1e3', '1e3'),
+      ('0x1f', '0x1f'),
+      ("'123'", '123'),
+    ]) {
+      test('skillNameOf reads name: $name as "$text"', () {
+        final SkillContext context = createTestSkillContext(
+          directory: Directory(p.join('skills', 'my-skill')),
+          name: name,
+        );
+
+        expect(skillNameOf(getNameNode(context.parsedYaml!)), text);
+      });
+    }
+
+    test('skillNameOf trims the trailing spaces of a scalar that ends the document', () {
+      expect(skillNameOf(loadYamlNode('1e3   ')), '1e3');
+    });
+
+    test('skillNameOf returns null for missing or null name', () {
+      expect(skillNameOf(null), isNull);
+      expect(skillNameOf(nameNodeOf('---\nname:\n---\n')), isNull);
+    });
+
+    test('nameNodeOf returns null when frontmatter is missing, invalid, or lacks name', () {
+      expect(nameNodeOf('# No frontmatter'), isNull);
+      expect(nameNodeOf('---\nname: [unclosed\n---\n'), isNull);
+      expect(nameNodeOf('---\n- item\n---\n'), isNull);
+      expect(nameNodeOf('---\ndescription: only description\n---\n'), isNull);
+      expect(skillNameOf(nameNodeOf('---\nname: demo\n---\n')), 'demo');
+    });
+  });
+}

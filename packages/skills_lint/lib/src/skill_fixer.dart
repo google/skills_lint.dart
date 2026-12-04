@@ -9,7 +9,7 @@ import 'models/fix_outcome.dart';
 import 'models/skill_context.dart';
 import 'models/skipped_fix.dart';
 import 'models/validation_error.dart';
-import 'rules/name_format_rule.dart';
+import 'skill_name/skill_name.dart';
 import 'validator.dart';
 
 /// Applies fixes to one skill in memory until no fix makes it better.
@@ -167,11 +167,9 @@ class SkillFixer {
   /// The directory follows the frontmatter `name` only when the fix changed
   /// it to a valid skill name.
   static String? newDirectoryName({required String originalContent, required String fixedContent}) {
-    final String? nameBefore = NameFormatRule.skillNameOf(
-      NameFormatRule.nameNodeOf(originalContent),
-    )?.trim();
-    final YamlNode? nameNodeAfter = NameFormatRule.nameNodeOf(fixedContent);
-    final String? nameAfter = NameFormatRule.skillNameOf(nameNodeAfter)?.trim();
+    final String? nameBefore = skillNameOf(nameNodeOf(originalContent))?.trim();
+    final YamlNode? nameNodeAfter = nameNodeOf(fixedContent);
+    final String? nameAfter = skillNameOf(nameNodeAfter)?.trim();
     if (nameBefore == null || nameAfter == null) {
       return null;
     }
@@ -179,7 +177,7 @@ class SkillFixer {
     if (nameNodeAfter?.value is! String) {
       return null;
     }
-    if (nameAfter == nameBefore || !NameFormatRule.isValidSkillName(nameAfter)) {
+    if (nameAfter == nameBefore || !isValidSkillName(nameAfter)) {
       return null;
     }
     return nameAfter;

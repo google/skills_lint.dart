@@ -9,6 +9,7 @@ import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
+import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -44,7 +45,7 @@ void main() {
       });
 
       test('fails if too long, error reports both lengths and names the field', () async {
-        final String longName = 'a' * (NameFormatRule.maxNameLength + 1);
+        final String longName = 'a' * (maxSkillNameLength + 1);
         final Directory skillDir = await Directory('${tempDir.path}/$longName').create();
         await File(
           '${skillDir.path}/SKILL.md',
@@ -56,7 +57,7 @@ void main() {
           result.errors,
           contains(contains('Frontmatter `name` is ${longName.length} characters')),
         );
-        expect(result.errors, contains(contains('maximum is ${NameFormatRule.maxNameLength}')));
+        expect(result.errors, contains(contains('maximum is $maxSkillNameLength')));
       });
 
       test('fails if contains invalid characters; suggests hyphen-normalized form', () async {
@@ -131,15 +132,6 @@ void main() {
         expect(
           result.errors,
           contains(contains('renaming the directory from "wrong-name" to "right-name"')),
-        );
-      });
-
-      test('suggestNormalizedName normalizes case, separators, edges, length', () {
-        expect(NameFormatRule.suggestNormalizedName('My_Cool Skill!'), 'my-cool-skill');
-        expect(NameFormatRule.suggestNormalizedName('--leading--double--'), 'leading-double');
-        expect(
-          NameFormatRule.suggestNormalizedName('a' * (NameFormatRule.maxNameLength + 10)),
-          'a' * NameFormatRule.maxNameLength,
         );
       });
 

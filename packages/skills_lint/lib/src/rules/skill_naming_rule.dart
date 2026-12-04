@@ -2,6 +2,9 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+/// @docImport 'name_format_rule.dart';
+library;
+
 import 'package:yaml/yaml.dart';
 
 import '../fixable_rule.dart';
@@ -16,7 +19,7 @@ import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
 import '../skill_name/name_prefix.dart';
-import 'name_format_rule.dart';
+import '../skill_name/skill_name.dart';
 
 /// Enforces the naming conventions a project chooses for its skills.
 ///
@@ -249,6 +252,6 @@ class SkillNamingRule extends SkillRule implements FixableRule {
   }
 }
 
-bool _isValidSkillName(Object value) => value is String && NameFormatRule.isValidSkillName(value);
+bool _isValidSkillName(Object value) => value is String && isValidSkillName(value);
 
 bool _isNameLength(Object value) => value is int && value >= 1;

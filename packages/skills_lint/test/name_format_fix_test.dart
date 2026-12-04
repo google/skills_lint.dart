@@ -7,9 +7,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
+import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -21,28 +21,7 @@ Future<String> _fix(String dirName) => NameFormatRule().fix(
 );
 
 void main() {
-  group('NameFormatRule.skillNameOf', () {
-    for (final (String name, String text) in [
-      ('123', '123'),
-      ('true', 'true'),
-      ('1e3', '1e3'),
-      ('0x1f', '0x1f'),
-      ("'123'", '123'),
-    ]) {
-      test('reads name: $name as "$text"', () {
-        final SkillContext context = createTestSkillContext(
-          directory: Directory(p.join('skills', 'my-skill')),
-          name: name,
-        );
-
-        expect(NameFormatRule.skillNameOf(NameFormatRule.getNameNode(context.parsedYaml!)), text);
-      });
-    }
-
-    test('trims the trailing spaces of a scalar that ends the document', () {
-      expect(NameFormatRule.skillNameOf(loadYamlNode('1e3   ')), '1e3');
-    });
-
+  group('NameFormatRule.validate', () {
     for (final name in ['1e3', '0x1f']) {
       test('lets validate pass name: $name in directory "$name"', () async {
         final SkillContext context = createTestSkillContext(
@@ -56,7 +35,7 @@ void main() {
   });
 
   group('NameFormatRule.fix', () {
-    for (final String dirName in ['my-skill', 'a1-b2', 'a' * NameFormatRule.maxNameLength]) {
+    for (final String dirName in ['my-skill', 'a1-b2', 'a' * maxSkillNameLength]) {
       test('sets name to directory name "$dirName", a valid skill name', () async {
         expect(await _fix(dirName), _skillMd(name: dirName));
       });
@@ -69,7 +48,7 @@ void main() {
       'a--b',
       '-',
       '---',
-      'a' * (NameFormatRule.maxNameLength + 1),
+      'a' * (maxSkillNameLength + 1),
       'My Skill #1',
       'a: b',
       '~',
