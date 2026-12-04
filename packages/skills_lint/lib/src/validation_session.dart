@@ -8,10 +8,10 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'config_parser.dart';
+import 'fix_workflow.dart';
 import 'ignore_matching.dart' as ignore_matching;
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
-import 'models/fix_outcome.dart';
 import 'models/ignore_entry.dart';
 import 'models/output_format.dart';
 import 'models/pub_archive.dart';
@@ -19,7 +19,6 @@ import 'models/rule_config.dart';
 import 'models/skill_context.dart';
 import 'models/skill_rule.dart';
 import 'models/skills_ignores.dart';
-import 'models/skipped_fix.dart';
 import 'models/source_region.dart';
 import 'models/validation_error.dart';
 import 'path_utils.dart';
@@ -28,7 +27,6 @@ import 'reporters/reporters.dart';
 import 'rule_config_resolver.dart';
 import 'rules/pub_archive_includes_skill_rule.dart';
 import 'session_ignores.dart';
-import 'skill_fixer.dart';
 import 'skill_writer.dart';
 import 'unknown_rule_names.dart';
 import 'validator.dart';
@@ -96,7 +94,6 @@ class ValidationSession {
     @visibleForTesting PubArchiveLoader? pubArchiveLoader,
     @visibleForTesting SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
   }) : _pubArchiveLoader = pubArchiveLoader ?? PubArchiveLoader(),
-       _skillWriterFor = skillWriter,
        _reporter = createReporter(format, quiet: quiet, printWarnings: printWarnings),
        resolvedRuleConfigs = mergeDeprecatedRules(resolvedRules, resolvedRuleConfigs),
        ignoreFileOverride = _ingestOptionalPath(ignoreFileOverride) {
@@ -121,6 +118,7 @@ class ValidationSession {
       generateBaseline: generateBaseline,
       defaultFileName: defaultIgnoreFileName,
     );
+    _fixWorkflow = FixWorkflow(reporter: _reporter, skillWriterFor: skillWriter);
   }
 
   /// Anchors an externally supplied [rawPath] to the working directory.
@@ -176,8 +174,6 @@ class ValidationSession {
   final Reporter _reporter;
   final PubArchiveLoader _pubArchiveLoader;
 
-  final SkillWriter Function(Reporter reporter) _skillWriterFor;
-
   final List<ValidationResult> _results = [];
   final List<_ValidatedSkill> _validatedSkills = [];
   bool _anySkillRenamed = false;
@@ -191,6 +187,9 @@ class ValidationSession {
 
   /// Owns ignore-file loading, saving, rename tracking, and stale reporting.
   late final SessionIgnores _ignores;
+
+  /// Runs the per-skill fix preview and apply workflow.
+  late final FixWorkflow _fixWorkflow;
 
   /// Whether `--fix` failed to write a skill's fixes, which fails the run
   /// whatever the skill's diagnostics.
@@ -290,7 +289,7 @@ class ValidationSession {
     // Without a configured ignore file, the skill's own ignore file moves
     // with the skill directory when --fix renames it.
     final IgnorePathFor ignorePathFor = localIgnoreFile == null
-        ? (Directory dir) => p.join(dir.path, defaultIgnoreFileName)
+        ? (Directory dir) => _ignores.resolvePath(null, dir)
         : (Directory _) => ignorePath;
     final (:ValidationResult result, :bool shouldContinue) = await _processSkill(
       skillDir: skillDir,
@@ -603,196 +602,47 @@ class ValidationSession {
     if (!fix && !fixApply) {
       return result;
     }
-
-    final SkillContext? context = result.context;
-    if (context == null) {
-      return result;
-    }
-
-    final skillMdFile = File(p.join(skillDir.path, SkillContext.skillFileName));
-    if (!skillMdFile.existsSync()) {
-      return result;
-    }
-
-    final SkillFixer fixer = _fixerFor(validator, skillIgnores, skillDir);
-    final SkillWriter writer = _skillWriterFor(_reporter);
-    final String currentDirectoryName = p.basename(skillDir.path);
-
-    // Plan as if the directory can follow a changed `name`. If it can't, plan
-    // again under the current name: the fixes that need the rename drop out,
-    // and the others still land.
-    FixOutcome outcome = await fixer.fix(result);
-    ApplyResult applied = writer.preflight(skillDir, outcome.directoryName);
-    if (applied is RenameBlocked) {
-      outcome = await _planWithoutRename(fixer, result, applied);
-    }
-    if (fixApply && outcome.content != context.rawContent) {
-      applied = await writer.apply(skillDir, outcome.content, outcome.directoryName);
-      if (applied is RenameBlocked) {
-        // Only the rename failed, before anything was written.
-        outcome = await _planWithoutRename(fixer, result, applied);
-        if (outcome.content != context.rawContent) {
-          // The new plan keeps the directory name, so this apply only writes.
-          applied = await writer.apply(skillDir, outcome.content, outcome.directoryName);
-        }
-      }
-    }
-
-    for (final SkippedFix skipped in outcome.skippedFixes) {
-      _reporter.onFixSkipped(currentDirectoryName, skipped);
-    }
-    if (!outcome.settled) {
-      _reporter.onFixesDidNotSettle(skillName: currentDirectoryName, passes: SkillFixer.maxPasses);
-    }
-    if (outcome.content == context.rawContent) {
-      return result;
-    }
-
     if (!fixApply) {
-      _reporter.onDryRunProposed(
-        skillName: currentDirectoryName,
-        targetSkillName: outcome.directoryName,
-        originalContent: context.rawContent,
-        currentContent: outcome.content,
+      final FixRunResult preview = await _fixWorkflow.preview(
+        skillDir: skillDir,
+        result: result,
+        validator: validator,
+        skillIgnores: skillIgnores,
       );
-      _reporter.onFixedSkillValidationComplete(outcome.result, dryRun: true);
-      return result;
+      return preview.result;
     }
 
-    return _finishApply(
-      applied: applied,
+    final FixRunResult applied = await _fixWorkflow.apply(
       skillDir: skillDir,
       result: result,
-      appliedRuleNames: outcome.appliedRuleNames,
       validator: validator,
-      ignores: ignores,
       skillIgnores: skillIgnores,
-      ignorePathFor: ignorePathFor,
-    );
-  }
-
-  /// Updates the session after [SkillWriter.apply] returned [applied] for
-  /// [skillDir], and returns the result that counts for the skill.
-  Future<ValidationResult> _finishApply({
-    required ApplyResult applied,
-    required Directory skillDir,
-    required ValidationResult result,
-    required List<String> appliedRuleNames,
-    required Validator validator,
-    required SkillsIgnores ignores,
-    required List<IgnoreEntry> skillIgnores,
-    required IgnorePathFor ignorePathFor,
-  }) async {
-    final String currentDirectoryName = p.basename(skillDir.path);
-    // A failed write leaves the skill renamed only if undoing the rename
-    // failed too.
-    final Directory dirAfter = switch (applied) {
-      Applied(:final Directory dir) || WriteFailed(:final Directory dir) => dir,
-      RenameBlocked() => skillDir,
-    };
-    if (dirAfter.path != skillDir.path) {
-      _onSkillRenamed(
-        oldName: currentDirectoryName,
-        renamedDir: dirAfter,
-        ignores: ignores,
-        oldIgnorePath: ignorePathFor(skillDir),
-        ignorePath: ignorePathFor(dirAfter),
-      );
-    }
-    if (applied is Applied) {
-      _reporter.onFixesWritten(currentDirectoryName, ruleNames: appliedRuleNames);
-    } else {
-      // SKILL.md wasn't written. SkillWriter reported why, and the run fails.
-      _fixWriteFailed = true;
-      if (dirAfter.path == skillDir.path) {
-        return result;
-      }
-    }
-    // A skill left renamed is validated where it is, so the caller saves its
-    // ignore file and the re-check finds it there.
-    return _revalidateFixed(validator, dirAfter, ignores, skillIgnores);
-  }
-
-  /// Validates the skill in [dir] after `--fix` touched it, with the ignore
-  /// entries stored under its current name, and reports the result.
-  Future<ValidationResult> _revalidateFixed(
-    Validator validator,
-    Directory dir,
-    SkillsIgnores ignores,
-    List<IgnoreEntry> skillIgnores,
-  ) async {
-    final List<IgnoreEntry> fixedIgnores = ignores.skills[p.basename(dir.path)] ?? skillIgnores;
-    final ValidationResult newResult = await _validateAndApplyIgnores(
-      skillDir: dir,
-      validator: validator,
-      skillIgnores: fixedIgnores,
-    );
-    _reporter.onFixedSkillValidationComplete(newResult);
-    return newResult;
-  }
-
-  /// Updates the session after `--fix` renamed the skill [oldName] to
-  /// [renamedDir].
-  ///
-  /// Moves the skill's ignore entries in [ignores] to the new name, marks the
-  /// ignore file at [ignorePath] to be saved, drops the cached archive, which
-  /// lists files by path, and asks for every skill to be checked again.
-  ///
-  /// The ignore file was at [oldIgnorePath] before the rename. When it moved
-  /// with the skill, its load problems move to [ignorePath], so that saving
-  /// still reports which entries cannot be carried over.
-  void _onSkillRenamed({
-    required String oldName,
-    required Directory renamedDir,
-    required SkillsIgnores ignores,
-    required String oldIgnorePath,
-    required String ignorePath,
-  }) {
-    _anySkillRenamed = true;
-    _pubArchiveLoader.clear();
-    _ignores.recordRename(
-      oldName: oldName,
-      newName: p.basename(renamedDir.path),
-      ignores: ignores,
-      oldIgnorePath: oldIgnorePath,
-      ignorePath: ignorePath,
-    );
-  }
-
-  /// The fixer for the skill in [skillDir], which counts only diagnostics
-  /// that [skillIgnores] don't cover.
-  SkillFixer _fixerFor(Validator validator, List<IgnoreEntry> skillIgnores, Directory skillDir) {
-    final failedRuleNames = <String>{};
-    return SkillFixer(
-      validator: validator,
-      mayFix: validator.mayFix,
-      applyIgnores: (ValidationResult candidate) =>
-          ignore_matching.applyIgnores(candidate, skillIgnores, skillDir),
-      // A broken fixer throws on every pass and in every plan. Report it
-      // once per skill.
-      onFixFailed: (String ruleName, Object error) {
-        if (failedRuleNames.add(ruleName)) {
-          _reporter.onFixFailed(ruleName: ruleName, error: error);
-        }
+      onRenamed: (Directory renamedDir) {
+        _pubArchiveLoader.clear();
+        _ignores.recordRename(
+          oldName: p.basename(skillDir.path),
+          newName: p.basename(renamedDir.path),
+          ignores: ignores,
+          oldIgnorePath: ignorePathFor(skillDir),
+          ignorePath: ignorePathFor(renamedDir),
+        );
+      },
+      revalidate: (Directory dir) {
+        final List<IgnoreEntry> fixedIgnores = ignores.skills[p.basename(dir.path)] ?? skillIgnores;
+        return _validateAndApplyIgnores(
+          skillDir: dir,
+          validator: validator,
+          skillIgnores: fixedIgnores,
+        );
       },
     );
-  }
-
-  /// Plans the fixes for [result] again under the current directory name,
-  /// after [blocked] stopped a planned rename.
-  ///
-  /// Each fix dropped because it needs the rename carries the reason from
-  /// [blocked].
-  static Future<FixOutcome> _planWithoutRename(
-    SkillFixer fixer,
-    ValidationResult result,
-    RenameBlocked blocked,
-  ) async {
-    final FixOutcome replanned = await fixer.fix(result, canRename: false);
-    return replanned.withSkippedFixes([
-      for (final SkippedFix skipped in replanned.skippedFixes)
-        if (skipped.needsRename) skipped.withReason(blocked.reason) else skipped,
-    ]);
+    if (applied.writeFailed) {
+      _fixWriteFailed = true;
+    }
+    if (applied.renamed) {
+      _anySkillRenamed = true;
+    }
+    return applied.result;
   }
 
   /// Emits the formatted validation output (SARIF or JSON) to [sink] (defaults to [stdout]).

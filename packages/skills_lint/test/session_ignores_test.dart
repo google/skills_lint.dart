@@ -90,10 +90,7 @@ void main() {
 
       expect(loaded.skills, isEmpty);
       expect(File(customPath).existsSync(), isTrue);
-      expect(
-        File(customPath).readAsStringSync(),
-        equals(jsonEncode({SkillsIgnores.skillsKey: <String, dynamic>{}})),
-      );
+      expect(File(customPath).readAsStringSync(), equals('{"skills":{}}'));
       expect(
         records.map((r) => (r.level, r.message)),
         contains((Level.WARNING, 'File not found generating-baseline')),

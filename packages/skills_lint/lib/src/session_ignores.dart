@@ -47,6 +47,10 @@ class SessionIgnores {
   final String defaultFileName;
 
   /// Problems found the first time each ignore file was loaded.
+  ///
+  /// Keyed by the path string returned by [resolvePath]. Every caller must
+  /// pass [load], [loadCustom], [save], and [recordRename] the same path
+  /// string for a given file.
   final Map<String, List<IgnoreProblem>> _ignoreFilesWithErrors = {};
 
   /// Ignore file paths for which dropped malformed entries have already been
@@ -156,7 +160,9 @@ class SessionIgnores {
   /// Persists [ignores] to [ignorePath] and reports dropped malformed entries
   /// once if [ignorePath] had unreadable entries when loaded.
   ///
-  /// Reports write failures via [Reporter.onBaselineFailed] without rethrowing.
+  /// Writes the file regardless of earlier load problems so regenerating a
+  /// baseline always works. Reports write failures via
+  /// [Reporter.onBaselineFailed] without rethrowing.
   Future<void> save(String ignorePath, SkillsIgnores ignores) async {
     final List<IgnoreProblem>? problems = _ignoreFilesWithErrors[ignorePath];
     if (problems != null && _reportedDroppedEntries.add(ignorePath)) {
@@ -221,6 +227,10 @@ class SessionIgnores {
 
 /// Caches ignore files loaded during one skills-root pass and finalizes them
 /// when the root completes.
+///
+/// Reusing one [SkillsIgnores] instance per path avoids loading and saving the
+/// same file multiple times and accumulates ignore usages across all skills in
+/// the root so stale-entry reporting is accurate.
 class RootIgnores {
   RootIgnores._(this._owner, this._rootDir);
 
