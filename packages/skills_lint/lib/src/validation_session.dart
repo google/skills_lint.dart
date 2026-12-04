@@ -485,13 +485,14 @@ class ValidationSession {
   /// Reports unused ignore entries across all ignore files loaded during this
   /// session.
   ///
-  /// Does nothing when [generateBaseline] is true or when stale entries have
-  /// already been reported for this session. Unused entries for skills
-  /// validated in this session are reported with the skill directory path when
-  /// a single unique directory matched the skill name. Unused entries for
-  /// skills not validated in this session are reported without a path only for
-  /// ignore files used by [processSkillRoot] when no target stopped early under
-  /// [fastFail].
+  /// Does nothing when [generateBaseline] is `true` or when stale entries have
+  /// already been reported for this session. For each loaded ignore file,
+  /// unused entries for a skill validated with that ignore file are reported
+  /// with the skill directory path when a single directory matched the skill
+  /// name, and without a path when more than one directory matched. Unused
+  /// entries for a skill not validated with that ignore file are reported
+  /// without a path only when [processSkillRoot] used that ignore file and no
+  /// target stopped early under [fastFail].
   void reportStaleIgnores() {
     if (generateBaseline || _staleIgnoresReported) {
       return;

@@ -676,6 +676,84 @@ void main() {
             "at '$expectedValidPath'. Consider removing it.";
         expect(staleLines, [expectedValidLine]);
       });
+
+      test('emits nothing when generateBaseline is true', () async {
+        final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+        await createDummySkill(
+          root,
+          name: 'valid-skill',
+          skillContent: '${buildFrontmatter(name: 'valid-skill')}Body\n',
+        );
+        await File(p.join(root.path, defaultIgnoreFileName)).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'valid-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'removed-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(() async {
+          final ValidationSession session = createTestSession(generateBaseline: true);
+          await session.processSkillRoot(root.path);
+          session.reportStaleIgnores();
+        }, stdout: () => out);
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        expect(staleLines, isEmpty, reason: 'Baseline generation must not report stale entries.');
+      });
+
+      test('scopes validated skill paths to the ignore file that validated each skill', () async {
+        final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
+        final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
+        await createDummySkill(
+          root1,
+          name: 'skill-a',
+          skillContent: '${buildFrontmatter(name: 'skill-a')}Body\n',
+        );
+        await createDummySkill(
+          root2,
+          name: 'skill-b',
+          skillContent: '${buildFrontmatter(name: 'skill-b')}Body\n',
+        );
+        // root2's ignore file references skill-a, which was only validated with root1's file.
+        await File(p.join(root2.path, defaultIgnoreFileName)).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'skill-a': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(() async {
+          final ValidationSession session = createTestSession();
+          await session.processSkillRoot(root1.path);
+          await session.processSkillRoot(root2.path);
+          session.reportStaleIgnores();
+        }, stdout: () => out);
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        const expectedMissingLine =
+            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'skill-a'. "
+            'Consider removing it.';
+        expect(staleLines, [expectedMissingLine]);
+      });
     });
   });
 

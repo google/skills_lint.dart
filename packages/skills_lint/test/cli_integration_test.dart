@@ -384,6 +384,56 @@ void main() {
           reason: 'root2 was never validated after --fast-fail stopped on root1.',
         );
       });
+
+      test(
+        '--fast-fail across -s targets reports stale entries only for validated skills',
+        () async {
+          final Directory solo = await Directory(p.join(tempDir.path, 'solo')).create();
+          await createDummySkill(
+            solo,
+            name: 'a-valid',
+            skillContent: '${buildFrontmatter(name: 'a-valid', description: 'A skill.')}Body\n',
+          );
+          await createInvalidSkill(solo, 'b-broken', 'Skill_B');
+          await File(p.join(tempDir.path, 'shared.json')).writeAsString(
+            jsonEncode({
+              SkillsIgnores.skillsKey: {
+                'a-valid': [
+                  {
+                    IgnoreEntry.ruleIdKey: 'invalid-skill-name',
+                    IgnoreEntry.fileNameKey: 'SKILL.md',
+                  },
+                ],
+                'c-other': [
+                  {
+                    IgnoreEntry.ruleIdKey: 'invalid-skill-name',
+                    IgnoreEntry.fileNameKey: 'SKILL.md',
+                  },
+                ],
+              },
+            }),
+          );
+
+          final List<String> staleLines = await staleLinesFrom([
+            '--ignore-config',
+            '-s',
+            p.join('solo', 'a-valid'),
+            '-s',
+            p.join('solo', 'b-broken'),
+            '--ignore-file',
+            'shared.json',
+            '--fast-fail',
+          ], expectedExitCode: 1);
+
+          final String expectedValidPath = p.normalize(
+            p.join(solo.resolveSymbolicLinksSync(), 'a-valid'),
+          );
+          final expectedValidLine =
+              "Stale ignore entry found for rule 'invalid-skill-name' in skill 'a-valid' "
+              "at '$expectedValidPath'. Consider removing it.";
+          expect(staleLines, [expectedValidLine]);
+        },
+      );
     });
 
     test('baseline entries name files relative to the skill directory', () async {
