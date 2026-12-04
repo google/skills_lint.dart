@@ -55,8 +55,8 @@ List<Directory> findSkillDirectories(Iterable<String> roots) {
 ///
 /// Throws [StateError] if the configuration doesn't parse or a rule has no
 /// severity.
-Map<String, RuleConfig> timedRuleConfigs([String config = fixtureConfig]) {
-  final Configuration parsed = ConfigParser.parse(config);
+Map<String, RuleConfig> timedRuleConfigs([String? config]) {
+  final Configuration parsed = ConfigParser.parse(config ?? fixtureConfig);
   if (parsed.parsingErrors.isNotEmpty) {
     throw StateError('The fixture configuration does not parse: ${parsed.parsingErrors}');
   }

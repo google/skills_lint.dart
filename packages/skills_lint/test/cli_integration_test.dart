@@ -25,6 +25,7 @@ import 'package:skills_lint/src/version.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 
+import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
 void main() {
@@ -300,14 +301,19 @@ void main() {
         );
 
         final configFile = File('${tempDir.path}/skills_lint.yaml');
-        await configFile.writeAsString('''
-skills_lint:
-  directories:
-    - path: "skills"
-      rules:
-        check-relative-paths: error
-      ignore_file: "$defaultIgnoreFileName"
-''');
+        await configFile.writeAsString(
+          const Configuration(
+            directoryConfigs: [
+              LintTargetConfig(
+                path: 'skills',
+                ruleConfigs: {
+                  'check-relative-paths': RuleConfigPatch(severity: AnalysisSeverity.error),
+                },
+                ignoreFile: defaultIgnoreFileName,
+              ),
+            ],
+          ).toYamlString(),
+        );
 
         // 1. Run with --generate-baseline. It should evaluate all skills and write both to the baseline!
         final TestProcess genProcess = await startCli([
@@ -689,12 +695,11 @@ skills_lint:
       );
 
       final configFile = File('${tempDir.path}/skills_lint.yaml');
-      await configFile.writeAsString('''
-skills_lint:
-  directories:
-    - path: "skills"
-      ignore_file: "$defaultIgnoreFileName"
-''');
+      await configFile.writeAsString(
+        const Configuration(
+          directoryConfigs: [LintTargetConfig(path: 'skills', ignoreFile: defaultIgnoreFileName)],
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli(['-d', 'skills'], workingDirectory: tempDir.path);
 
@@ -713,13 +718,18 @@ skills_lint:
       ).writeAsString('${buildFrontmatter(name: 'test-skill')}Line with 1 space \n');
 
       final configFile = File('${tempDir.path}/skills_lint.yaml');
-      await configFile.writeAsString('''
-skills_lint:
-  directories:
-    - path: "test-skill"
-      rules:
-        check-trailing-whitespace: error
-''');
+      await configFile.writeAsString(
+        const Configuration(
+          directoryConfigs: [
+            LintTargetConfig(
+              path: 'test-skill',
+              ruleConfigs: {
+                'check-trailing-whitespace': RuleConfigPatch(severity: AnalysisSeverity.error),
+              },
+            ),
+          ],
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -804,6 +814,79 @@ skills_lint:
       expect(stderr, isNot(contains('trailing space')));
       expect(stderr, contains('Linked file does not exist: missing.md'));
       await process.shouldExit(1);
+    });
+
+    test("--fix --no-<rule>-fix skips only that rule's fix and still reports it", () async {
+      final String other = (await File(p.join(tempDir.path, 'other.md')).create()).path;
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'test-skill',
+        skillContent: '${buildFrontmatter(name: 'test-skill')}See [other]($other). \n',
+      );
+
+      final TestProcess process = await startCli([
+        '-s',
+        skillDir.path,
+        '--check-trailing-whitespace',
+        '--no-check-trailing-whitespace-fix',
+        '--fix',
+      ]);
+
+      final String stderr = (await process.stderr.rest.toList()).join('\n');
+      expect(stderr, contains('trailing space'));
+      await process.shouldExit(1);
+      // The check-absolute-paths fix still runs; the trailing space stays.
+      expect(
+        await File(p.join(skillDir.path, 'SKILL.md')).readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md). \n',
+      );
+    });
+
+    test('fix: false in skills_lint.yaml skips the fix until --<rule>-fix overrides it', () async {
+      final String other = (await File(p.join(tempDir.path, 'other.md')).create()).path;
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'test-skill',
+        skillContent: '${buildFrontmatter(name: 'test-skill')}See [other]($other). \n',
+      );
+      final skillFile = File(p.join(skillDir.path, 'SKILL.md'));
+      const config = Configuration(
+        ruleConfigs: {
+          TrailingWhitespaceRule.ruleName: RuleConfigPatch(
+            severity: AnalysisSeverity.error,
+            mayFix: false,
+          ),
+        },
+      );
+      await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(config.toYamlString());
+
+      // The CLI reads skills_lint.yaml from its working directory.
+      final TestProcess yamlOnly = await startCli([
+        '-s',
+        skillDir.path,
+        '--fix',
+      ], workingDirectory: tempDir.path);
+
+      expect((await yamlOnly.stderr.rest.toList()).join('\n'), contains('trailing space'));
+      await yamlOnly.shouldExit(1);
+      // The check-absolute-paths fix still runs; the trailing space stays.
+      expect(
+        await skillFile.readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md). \n',
+      );
+
+      final TestProcess cliOverride = await startCli([
+        '-s',
+        skillDir.path,
+        '--fix',
+        '--check-trailing-whitespace-fix',
+      ], workingDirectory: tempDir.path);
+
+      await cliOverride.shouldExit(0);
+      expect(
+        await skillFile.readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md).\n',
+      );
     });
 
     test('--fix skips a fix that would add an error', () async {
@@ -1288,9 +1371,12 @@ Body with trailing space
     /// Writes `tool/skills_lint.yaml` declaring `.agents/skills` under [key] on
     /// line 3, as in issue #38.
     void writeToolConfig(String key) {
-      File(
-        p.join(repo.path, 'tool', 'skills_lint.yaml'),
-      ).writeAsStringSync('skills_lint:\n  $key:\n    - path: ".agents/skills"\n');
+      File(p.join(repo.path, 'tool', 'skills_lint.yaml')).writeAsStringSync(
+        rawConfigYaml(
+          'skills_lint:\n  $key:\n    - path: ".agents/skills"\n',
+          reason: 'Pins the declared path to line 3 to verify line-number reporting.',
+        ),
+      );
     }
 
     /// Runs the CLI from the repository root with [args].
@@ -1414,11 +1500,11 @@ Body with trailing space
     test('configuration warning under --format=sarif produces valid JSON', () async {
       // Cause a configuration warning by providing an unknown rule
       final configFile = File('${tempDir.path}/skills_lint.yaml');
-      await configFile.writeAsString('''
-skills_lint:
-  rules:
-    unknown-rule: error
-''');
+      await configFile.writeAsString(
+        const Configuration(
+          ruleConfigs: {'unknown-rule': RuleConfigPatch(severity: AnalysisSeverity.error)},
+        ).toYamlString(),
+      );
 
       await runAndAssertValidJson([
         '--format=sarif',
@@ -1433,11 +1519,11 @@ skills_lint:
 
       setUp(() {
         configPath = p.join(tempDir.path, 'skills_lint.yaml');
-        File(configPath).writeAsStringSync('''
-skills_lint:
-  rules:
-    check-relative-path: error
-''');
+        File(configPath).writeAsStringSync(
+          const Configuration(
+            ruleConfigs: {'check-relative-path': RuleConfigPatch(severity: AnalysisSeverity.error)},
+          ).toYamlString(),
+        );
       });
 
       Future<({String stdout, String stderr})> run(List<String> args, int exitCode) async {
@@ -1502,13 +1588,18 @@ skills_lint:
       });
 
       test('names the target entry a typo is in', () async {
-        File(configPath).writeAsStringSync('''
-skills_lint:
-  directories:
-    - path: .
-      rules:
-        valid-yaml-metadat: error
-''');
+        File(configPath).writeAsStringSync(
+          const Configuration(
+            directoryConfigs: [
+              LintTargetConfig(
+                path: '.',
+                ruleConfigs: {
+                  'valid-yaml-metadat': RuleConfigPatch(severity: AnalysisSeverity.error),
+                },
+              ),
+            ],
+          ).toYamlString(),
+        );
 
         final ({String stdout, String stderr}) result = await run([], ExitCode.config.code);
 
@@ -1541,10 +1632,12 @@ skills_lint:
       '--format=sarif with --allow-misconfigured-keys routes warnings to stderr and emits valid JSON to stdout',
       () async {
         final configFile = File('${tempDir.path}/skills_lint.yaml');
-        await configFile.writeAsString('''
+        await configFile.writeAsString(
+          rawConfigYaml('''
 skills_lint:
   unrecognized_key: true
-''');
+''', reason: 'Tests --allow-misconfigured-keys with an unrecognized top-level key.'),
+        );
 
         final TestProcess process = await startCli([
           '--format=sarif',
@@ -1575,10 +1668,12 @@ skills_lint:
       '--format=json with --allow-misconfigured-keys routes warnings to stderr and emits valid JSON to stdout',
       () async {
         final configFile = File('${tempDir.path}/skills_lint.yaml');
-        await configFile.writeAsString('''
+        await configFile.writeAsString(
+          rawConfigYaml('''
 skills_lint:
   unrecognized_key: true
-''');
+''', reason: 'Tests --allow-misconfigured-keys with an unrecognized top-level key.'),
+        );
 
         final TestProcess process = await startCli([
           '--format=json',

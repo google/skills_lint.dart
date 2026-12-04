@@ -20,6 +20,7 @@ environment:
 
 dependencies:
   args: ^2.4.0
+  checked_yaml: ^2.0.3
   io: ^1.1.0
   json_annotation: ^4.8.0
   logging: ^1.2.0
@@ -41,7 +42,10 @@ dev_dependencies:
   coverage: ^1.15.0
   dedupe: ^0.1.1
   undead: ^0.1.2
-  markdown: ^7.3.1
+  # Exact, because test/feature/markdown/commonmark_spec_test.dart reads the
+  # CommonMark examples from this package's tool/common_mark_tests.json, which
+  # is not part of its API and can change in any release.
+  markdown: 7.3.1
 
 executables:
   skills_lint:

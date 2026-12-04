@@ -157,6 +157,7 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `--[no-]frontmatter-truncated-by-comment`: Enable/disable checking for unquoted frontmatter values that `#` cuts short at an unintended YAML comment. (Disabled by default).
 - `--[no-]pub-archive-includes-skill`: Check that `dart pub publish` includes each skill in `skills/` and the files it links to. (Disabled by default).
 - `--[no-]published-skill-name`: Enable/disable checking that published package skills follow the package naming convention. (Disabled by default).
+- `--[no-]skill-naming`: Enable/disable checking skill names against the conventions set by `--skill-naming-prefix` and `--skill-naming-max-length`. (Disabled by default).
 - `--fix`: Write fixes for failing lints to disk, then print the diagnostics that remain. The exit code reflects the diagnostics left after fixing. A fix is kept only if it lowers the skill's errors, then warnings. Fixes repeat until they stop helping, up to 10 passes, so one run is usually enough. When a fix renames a skill directory and the rename can't happen, for example because the target exists, the fixes that need the rename are skipped with the reason, and the other fixes still land.
 - `--dry-run`: When combined with `--fix`, prints the proposed diff and the resulting diagnostics without writing. It checks each skill on its own, so it doesn't show links in other skills that a rename would break. `--fix` checks every skill again after a rename and reports them. A failure that only writing reveals, such as a missing permission, can make `--fix` skip a fix that `--dry-run` showed, or leave the skill unfixed: when `SKILL.md` can't be written, `--fix` writes none of that skill's fixes, reports the error, and fails the run.
 - `--fix-apply`: *Deprecated* alias for `--fix`. Prints a deprecation notice on use.
@@ -168,7 +169,13 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 
   Diagnostics go to standard output in every format, so redirect them to a
   file to capture a report: `skills_lint --format=sarif > skills-lint.sarif`.
-  Operational failures stay on standard error and never corrupt the report.
+  A rule that crashes on one skill adds an `unexpected-error` finding to
+  that skill's results in the report. `--generate-baseline` leaves
+  `unexpected-error` out of the ignore file, so the crash fails every run
+  until it is fixed. Failures of
+  the whole run, such as a configuration file that can't be loaded or an
+  unknown command-line option, go to standard error and never corrupt the
+  report.
   Bugs in skills_lint start with `skills_lint internal error:`. Problems in
   your files, such as a `--fix` rename that can't happen, start with `Error:`.
 
@@ -339,7 +346,10 @@ jobs:
 Notes:
 
 - The report goes to standard output, so redirect it to a file.
-  Operational failures go to standard error and never mix into the report.
+  A rule that crashes on one skill is reported as an `unexpected-error`
+  finding for that skill. Failures of the whole run, such as a
+  configuration file that can't be loaded or an unknown command-line option,
+  go to standard error and never mix into the report.
   Bugs in skills_lint start with `skills_lint internal error:`, and
   problems in your files start with `Error:`.
 - Result paths are recorded relative to the repository root using the
