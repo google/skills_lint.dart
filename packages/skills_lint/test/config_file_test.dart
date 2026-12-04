@@ -23,6 +23,7 @@ import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 import 'package:yaml/yaml.dart';
 
+import 'src/config_problem_test_helpers.dart';
 import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 

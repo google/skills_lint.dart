@@ -586,8 +586,11 @@ class ConfigParser {
   ) {
     final Object? fix = value[fixKey];
     if (fix != null && !RuleRegistry.fixableRuleNames.contains(ruleName)) {
+      final Object? fixKeyNode = value.nodes.keys.firstWhere(
+        (Object? key) => key.toString() == fixKey,
+      );
       parsingErrors.add(
-        value.nodes[fixKey],
+        _keyNode(fixKeyNode),
         'rule "$ruleName" has no fix, so "$fixKey" does not apply.',
         context: contextLabel,
       );

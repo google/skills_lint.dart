@@ -9,7 +9,7 @@ import 'package:skills_lint/src/config_problem_report.dart';
 import 'package:skills_lint/src/models/config_problem.dart';
 import 'package:test/test.dart';
 
-import 'test_utils.dart';
+import 'src/config_problem_test_helpers.dart';
 
 void main() {
   final String cwd = p.normalize(p.absolute(Directory.current.path));

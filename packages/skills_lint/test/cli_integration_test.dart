@@ -25,6 +25,7 @@ import 'package:skills_lint/src/version.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 
+import 'src/config_problem_test_helpers.dart';
 import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 

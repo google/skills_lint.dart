@@ -173,9 +173,11 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
   clean SARIF document. A rule that crashes on one skill adds an
   `unexpected-error` finding to that skill's results in the report.
   `--generate-baseline` leaves `unexpected-error` out of the ignore file, so the
-  crash fails every run until it is fixed. Failures of the whole run, such as a
-  configuration file that can't be loaded or an unknown command-line option, go
-  to standard error and never corrupt the report.
+  crash fails every run until it is fixed. With `--format=json`, configuration
+  errors are written to standard output as `invalid-configuration` results;
+  other failures of the whole run, such as a configuration error in another
+  format or an unknown command-line option, go to standard error and never
+  corrupt the report.
   Bugs in skills_lint start with `skills_lint internal error:`. Problems in
   your files, such as a `--fix` rename that can't happen, start with `Error:`.
 
