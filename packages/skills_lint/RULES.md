@@ -183,6 +183,21 @@ governs how changes to these rules ship.
   field) so it requires a human decision.
 - **Disable:** `--no-disallowed-field` (also the default state).
 
+## frontmatter-inline-comment
+
+- **Default severity:** disabled
+- **Fixable:** no
+- **What it checks:** unquoted YAML scalar values in `SKILL.md`
+  frontmatter do not have inline `#` comments on the same line.
+  Standalone comment lines, `#` inside single-quoted or double-quoted
+  strings, `#` inside block scalars (`|`, `>`), and `#` with no
+  preceding whitespace (such as `C#` or URL fragments) are allowed.
+- **Diagnostic shape:**
+  `Inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
+- **Auto-fix behavior:** none. The author must decide whether `#` starts
+  a comment or is literal text.
+- **Disable:** `--no-frontmatter-inline-comment` (also the default state).
+
 ## prevent-skills-sh-publishing
 
 - **Default severity:** disabled
