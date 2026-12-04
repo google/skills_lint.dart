@@ -1423,11 +1423,9 @@ skills_lint:
     });
 
     test('round-trips rule configurations with rich parameter types', () {
-      const check = CheckType(
+      final CheckType check = mockCheckType(
         name: 'custom-rule',
-        defaultSeverity: AnalysisSeverity.disabled,
-        help: 'Mock rule for testing.',
-        parameterSchema: {
+        parameterSchema: const {
           'count': RuleParameterType.integer,
           'enabled': RuleParameterType.boolean,
           'tags': RuleParameterType.stringList,

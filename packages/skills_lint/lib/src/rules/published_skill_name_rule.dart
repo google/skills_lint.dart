@@ -12,6 +12,9 @@ import 'package:yaml/yaml.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -32,6 +35,24 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
   static const String packageNameParameter = 'package_name';
   static const String pubspecPathParameter = 'pubspec_path';
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if published skill name follows Dart package naming convention.',
+    parameterSchema: {
+      packageNameParameter: RuleParameterType.string,
+      pubspecPathParameter: RuleParameterType.string,
+    },
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      PublishedSkillNameRule(
+        severity: severity,
+        packageName: parameters.getString(packageNameParameter),
+        pubspecPath: parameters.getString(pubspecPathParameter),
+      );
 
   static const String _specUrl = 'https://pub.dev/packages/skills#naming-convention';
 

@@ -297,11 +297,7 @@ class ConfigParser {
         continue;
       }
 
-      // Rules must have a unique name so we can assume one match.
-      final Iterable<CheckType> checkMatches = RuleRegistry.allChecks.where(
-        (CheckType c) => c.name == ruleName,
-      );
-      final CheckType? check = checkMatches.isEmpty ? null : checkMatches.first;
+      final CheckType? check = RuleRegistry.findCheck(ruleName);
 
       ruleConfigs[ruleName] = _parseRuleConfigPatch(
         value,

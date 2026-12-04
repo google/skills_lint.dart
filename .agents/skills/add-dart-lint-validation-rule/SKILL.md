@@ -15,7 +15,7 @@ Add a built-in validation rule to `skills_lint`, expose the rule as a CLI flag, 
 ## 1. Rule Class in `lib/src/rules/`
 
 - Declare one public [`SkillRule`](../../../packages/skills_lint/lib/src/models/skill_rule.dart) subclass per file in `lib/src/rules/` ([`rule_file_convention_test.dart`](../../../packages/skills_lint/repo_test/rule_file_convention_test.dart)).
-- Follow [`disallowed_field_rule.dart`](../../../packages/skills_lint/lib/src/rules/disallowed_field_rule.dart) (or [`description_length_rule.dart`](../../../packages/skills_lint/lib/src/rules/description_length_rule.dart) for parameterized rules): define `static const String ruleName`, `static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled` (per the [Rule-stability policy](../../../CONTRIBUTING.md#rule-stability-policy-semver)), and any parameter names, default values, and `ParameterConstraint` definitions as `static const` fields on the rule class.
+- Follow [`disallowed_field_rule.dart`](../../../packages/skills_lint/lib/src/rules/disallowed_field_rule.dart) (or [`description_length_rule.dart`](../../../packages/skills_lint/lib/src/rules/description_length_rule.dart) for parameterized rules): define `static const String ruleName`, `static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled` (per the [Rule-stability policy](../../../CONTRIBUTING.md#rule-stability-policy-semver)), any parameter names, default values, and `ParameterConstraint` definitions as `static const` fields on the rule class, and `static const CheckType check` with `create: _create` (plus `parameterSchema` and `parameterConstraints` when parameterized; add a rejected test value in [`test/parameter_constraint_test.dart`](../../../packages/skills_lint/test/parameter_constraint_test.dart)). The private `static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters)` passes `severity` and any parsed `parameters` (falling back to the rule's default constants) to the rule constructor.
 - Name rule parameters in kebab-case without starting with a word from `ruleName`, because the CLI flag is `--<rule>-<param>` ([`rule_parameter_naming_test.dart`](../../../packages/skills_lint/repo_test/rule_parameter_naming_test.dart)).
 - Add a project naming convention for the `name` field, such as a maximum length, as a parameter of [`skill_naming_rule.dart`](../../../packages/skills_lint/lib/src/rules/skill_naming_rule.dart) instead of a new rule.
 - Document any frontmatter structure the rule expects (for example, keys under `metadata`) in the rule class dartdoc.
@@ -26,8 +26,7 @@ Add a built-in validation rule to `skills_lint`, expose the rule as a CLI flag, 
 
 ## 2. Registration in [`lib/src/rule_registry.dart`](../../../packages/skills_lint/lib/src/rule_registry.dart)
 
-- Add a `CheckType` to `RuleRegistry.allChecks` (with `parameterSchema` and `parameterConstraints` when parameterized; add a rejected test value in [`test/parameter_constraint_test.dart`](../../../packages/skills_lint/test/parameter_constraint_test.dart)).
-- Add a case in `RuleRegistry.createRule` that passes `severity` and any parsed `parameters` (falling back to the rule's default constants) to the rule constructor.
+- Add `<RuleClass>.check` to `RuleRegistry.allChecks`.
 - Enable the rule in `fixtureConfig` and add a planted violation to `violations` and `plantedViolations` in [`benchmark/src/fixture.dart`](../../../packages/skills_lint/benchmark/src/fixture.dart) ([`test/benchmark/fixture_test.dart`](../../../packages/skills_lint/test/benchmark/fixture_test.dart)).
 
 ## 3. Tests in `packages/skills_lint/test/`

@@ -8,6 +8,8 @@ import 'package:source_span/source_span.dart';
 
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -23,6 +25,16 @@ class TrailingWhitespaceRule extends SkillRule implements FixableRule {
   static const int _space = 0x20;
   static const int _tab = 0x09;
   static const String _skillFileName = 'SKILL.md';
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check for trailing whitespace (allows exactly 2 spaces for line breaks).',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      TrailingWhitespaceRule(severity: severity);
 
   @override
   String get name => ruleName;

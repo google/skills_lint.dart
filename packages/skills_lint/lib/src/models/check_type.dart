@@ -6,6 +6,7 @@ import 'analysis_severity.dart';
 import 'custom_rule_parameters.dart';
 import 'parameter_constraint.dart';
 import 'rule_parameter_type.dart';
+import 'skill_rule.dart';
 
 /// Encapsulates metadata and severity state for a specific validation rule.
 class CheckType {
@@ -13,6 +14,7 @@ class CheckType {
     required this.name,
     required this.defaultSeverity,
     required this.help,
+    required this.create,
     this.parameterSchema = const {},
     this.parameterConstraints = const {},
   });
@@ -23,6 +25,9 @@ class CheckType {
 
   /// The help message displayed by the CLI.
   final String help;
+
+  /// Builds a [SkillRule] configured with the given severity and parameters.
+  final SkillRule Function(AnalysisSeverity severity, CustomRuleParameters parameters) create;
 
   /// Custom configuration options supported by this check.
   final Map<String, RuleParameterType> parameterSchema;

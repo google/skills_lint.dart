@@ -4,6 +4,8 @@
 
 import 'package:yaml/yaml.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -17,6 +19,16 @@ class PreventSkillsShPublishingRule extends SkillRule {
 
   static const String ruleName = 'prevent-skills-sh-publishing';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if skill has metadata: internal: true to prevent publishing.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      PreventSkillsShPublishingRule(severity: severity);
 
   @override
   String get name => ruleName;

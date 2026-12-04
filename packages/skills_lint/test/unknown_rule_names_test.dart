@@ -18,9 +18,8 @@ void main() {
     });
 
     test('reflects changes to RuleRegistry.allChecks', () {
-      const check = CheckType(
+      final CheckType check = mockCheckType(
         name: 'temporary-test-rule',
-        defaultSeverity: AnalysisSeverity.disabled,
         help: 'Temporary rule for testing.',
       );
       RuleRegistry.allChecks.add(check);

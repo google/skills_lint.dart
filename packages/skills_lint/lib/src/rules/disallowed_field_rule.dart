@@ -4,6 +4,8 @@
 
 import 'package:yaml/yaml.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -16,6 +18,16 @@ class DisallowedFieldRule extends SkillRule {
 
   static const String ruleName = 'disallowed-field';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check for disallowed fields in YAML metadata.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      DisallowedFieldRule(severity: severity);
 
   @override
   String get name => ruleName;

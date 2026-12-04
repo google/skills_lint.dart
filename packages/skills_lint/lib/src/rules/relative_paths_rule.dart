@@ -8,6 +8,9 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart';
 
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -33,6 +36,17 @@ class RelativePathsRule extends SkillRule {
 
   /// The rule parameter that turns on [withinSkill].
   static const String withinSkillParameter = 'within-skill';
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if relative paths exist.',
+    parameterSchema: {withinSkillParameter: RuleParameterType.boolean},
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      RelativePathsRule(severity: severity, withinSkill: parameters.getBool(withinSkillParameter));
 
   /// Whether to report relative links that resolve outside the skill
   /// directory, including links into sibling skills.

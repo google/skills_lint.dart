@@ -6,6 +6,8 @@ import 'package:yaml/yaml.dart';
 import '../cutoff_excerpt.dart';
 import '../length_limit.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -18,6 +20,16 @@ class ValidYamlMetadataRule extends SkillRule {
 
   static const String ruleName = 'valid-yaml-metadata';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.error;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if YAML metadata is valid.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      ValidYamlMetadataRule(severity: severity);
 
   /// Frontmatter field key for name.
   static const String keyName = 'name';

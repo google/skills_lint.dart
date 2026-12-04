@@ -9,6 +9,8 @@ import 'package:yaml/yaml.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -21,6 +23,16 @@ class NameFormatRule extends SkillRule implements FixableRule {
 
   static const String ruleName = 'invalid-skill-name';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.error;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if skill name is invalid.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      NameFormatRule(severity: severity);
 
   @override
   String get name => ruleName;

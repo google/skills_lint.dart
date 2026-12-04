@@ -7,7 +7,10 @@ import 'package:yaml/yaml.dart';
 import '../cutoff_excerpt.dart';
 import '../length_limit.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/parameter_constraint.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -37,6 +40,21 @@ class DescriptionLengthRule extends SkillRule {
 
   /// The maximum description length set by the Agent Skills specification.
   static const maxDescriptionLength = 1024;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if description is too long.',
+    parameterSchema: {maxLengthParameter: RuleParameterType.integer},
+    parameterConstraints: {maxLengthParameter: maxLengthConstraint},
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      DescriptionLengthRule(
+        severity: severity,
+        maxLength: parameters.getInt(maxLengthParameter) ?? maxDescriptionLength,
+      );
 
   @override
   String get name => ruleName;
