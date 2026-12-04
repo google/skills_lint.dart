@@ -64,6 +64,10 @@ class IgnoreEntry {
   /// Whether this entry has been used during the run.
   bool used;
 
+  /// Tuple of `(ruleId, fileName, subject)` that identifies the findings an
+  /// [IgnoreEntry] suppresses.
+  (String, String, String?) get identity => (ruleId, fileName, subject);
+
   /// Converts the ignore entry to a JSON map.
   Map<String, dynamic> toJson() => <String, dynamic>{
     ruleIdKey: ruleId,
