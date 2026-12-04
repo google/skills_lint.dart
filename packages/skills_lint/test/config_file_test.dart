@@ -640,7 +640,7 @@ Body''');
         ], workingDirectory: tempDir.path);
 
         final List<String> stderr = await process.stderr.rest.toList();
-        expect(stderr.join('\n'), contains('Configuration file not found'));
+        expect(stderr.join('\n'), startsWith('Error: Configuration file not found ('));
         expect(stderr.join('\n'), contains('non_existent_config.yaml'));
         await process.shouldExit(ExitCode.config.code);
       },

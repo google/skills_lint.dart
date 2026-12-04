@@ -2,7 +2,7 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'reporter.dart';
+import 'error_prefixes.dart';
 
 /// Stderr messages for internal tool failures, identical across output formats.
 abstract final class ToolErrorMessages {
@@ -13,7 +13,7 @@ abstract final class ToolErrorMessages {
 
   /// Message for a rule fix that failed and left the skill unmodified.
   static String fixFailedMessage({required String ruleName, required Object error}) =>
-      "${Reporter.toolErrorPrefix} could not apply the '$ruleName' fix.\n"
+      "${ErrorPrefixes.tool} could not apply the '$ruleName' fix.\n"
       '$_toolBugNotice\n'
       '  Your skill was left unmodified. Cause: $error';
 
@@ -26,7 +26,7 @@ abstract final class ToolErrorMessages {
     required Object error,
     required bool builtIn,
   }) =>
-      "${Reporter.toolErrorPrefix} the '$ruleName' rule failed.\n"
+      "${ErrorPrefixes.tool} the '$ruleName' rule failed.\n"
       '${builtIn ? _toolBugNotice : _customRuleBugNotice}\n'
       '  skills_lint still checks the other rules and skills. Cause: $error';
 
@@ -37,13 +37,13 @@ abstract final class ToolErrorMessages {
 
   /// Message for fixes that kept changing a skill until the pass limit.
   static String fixesDidNotSettleMessage({required String skillName, required int passes}) =>
-      "${Reporter.toolErrorPrefix} the fixes for '$skillName' did not settle after $passes passes.\n"
+      "${ErrorPrefixes.tool} the fixes for '$skillName' did not settle after $passes passes.\n"
       '$_toolBugNotice\n'
       '  The fixes from the last pass were kept.';
 
   /// Message for a baseline file that could not be written.
   static String baselineFailedMessage({required String ignorePath, required Object error}) =>
-      "${Reporter.toolErrorPrefix} failed to generate baseline file at '$ignorePath'.\n"
+      "${ErrorPrefixes.tool} failed to generate baseline file at '$ignorePath'.\n"
       '$_toolBugNotice\n'
       '  Your baseline file was left unmodified. Cause: $error';
 }

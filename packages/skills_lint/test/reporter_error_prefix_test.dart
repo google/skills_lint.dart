@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:skills_lint/skills_lint.dart';
+import 'package:skills_lint/src/reporters/error_prefixes.dart';
 import 'package:skills_lint/src/reporters/reporters.dart';
 import 'package:test/test.dart';
 
@@ -25,7 +26,7 @@ void _testFormatErrors(OutputFormat format) {
     setUp(() {
       outSink = StringBuffer();
       errSink = StringBuffer();
-      reporter = Reporter.fromFormat(format, out: outSink, err: errSink);
+      reporter = createReporter(format, out: outSink, err: errSink);
     });
 
     test('onFixFailed includes prefix, attribution, blast radius on stderr and not stdout', () {
@@ -34,8 +35,10 @@ void _testFormatErrors(OutputFormat format) {
       final errOutput = errSink.toString();
       final outOutput = outSink.toString();
 
-      expect(errOutput, contains(Reporter.toolErrorPrefix));
-      expect(errOutput, contains("could not apply the 'trailing-whitespace' fix."));
+      expect(
+        errOutput,
+        startsWith("skills_lint internal error: could not apply the 'trailing-whitespace' fix."),
+      );
       expect(errOutput, contains('This is a bug in skills_lint, not a problem with your skill.'));
       expect(errOutput, contains('Your skill was left unmodified. Cause: Exception: disk full'));
 
@@ -46,8 +49,8 @@ void _testFormatErrors(OutputFormat format) {
 
     group("reports problems in the user's files without calling them a tool bug", () {
       void expectUserFacing(String errOutput) {
-        expect(errOutput, startsWith('${Reporter.userErrorPrefix} '));
-        expect(errOutput, isNot(contains(Reporter.toolErrorPrefix)));
+        expect(errOutput, startsWith('${ErrorPrefixes.user} '));
+        expect(errOutput, isNot(contains(ErrorPrefixes.tool)));
         expect(errOutput, isNot(contains('bug in skills_lint')));
         if (format == OutputFormat.json || format == OutputFormat.sarif) {
           expect(outSink.toString(), isEmpty);
@@ -125,7 +128,7 @@ void _testFormatErrors(OutputFormat format) {
         final errOutput = errSink.toString();
         final outOutput = outSink.toString();
 
-        expect(errOutput, contains(Reporter.toolErrorPrefix));
+        expect(errOutput, contains(ErrorPrefixes.tool));
         expect(
           errOutput,
           contains("failed to generate baseline file at '/path/to/baseline.json'."),

@@ -25,6 +25,7 @@ import 'models/rule_parameter_type.dart';
 import 'models/skill_rule.dart';
 import 'models/validation_target.dart';
 import 'path_utils.dart';
+import 'reporters/error_prefixes.dart';
 import 'rule_registry.dart';
 import 'validation_session.dart';
 import 'version.dart';
@@ -364,7 +365,7 @@ Future<Configuration?> _loadConfig(
       final configPath = results[_configOption] as String?;
       config = await ConfigParser.loadConfig(path: configPath);
     } on FileSystemException catch (e) {
-      _log.severe('Error: ${e.message} (${e.path})');
+      _log.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
       return null;
     }
   }
@@ -754,7 +755,7 @@ Object? _parseParameterValue(String paramFlag, Object? rawValue, RuleParameterTy
 
 void _printUsage(ArgParser parser, [String? error]) {
   if (error != null) {
-    stderr.writeln('Error: $error');
+    stderr.writeln('${ErrorPrefixes.user} $error');
     stderr.writeln('Usage: skills_lint [options] --$_skillsDirectoryFlag <$_skillsDirectoryFlag>');
     stderr.writeln(parser.usage);
   } else {

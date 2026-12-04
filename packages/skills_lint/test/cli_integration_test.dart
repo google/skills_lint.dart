@@ -1329,7 +1329,7 @@ Body with trailing space
       await process.shouldExit(64);
       final List<String> stderr = await process.stderr.rest.toList();
       final String output = stderr.join();
-      expect(output, contains('Cannot combine --fix with --format=json'));
+      expect(output, startsWith('Error: Cannot combine --fix with --format=json: '));
       expect(output, contains('applying fixes modifies files described by the report'));
     });
 

@@ -17,7 +17,7 @@ import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/pub_archive_loader.dart';
-import 'package:skills_lint/src/reporters/reporter.dart';
+import 'package:skills_lint/src/reporters/error_prefixes.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
@@ -220,7 +220,7 @@ void main() {
         jsonEncode(resultFor('broken-skill')),
         allOf(
           contains(Validator.unexpectedError),
-          contains(Reporter.toolErrorPrefix),
+          contains(ErrorPrefixes.tool),
           contains('boom in broken-skill'),
           contains('This is a bug in a custom rule'),
         ),
