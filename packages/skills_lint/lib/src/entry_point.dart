@@ -100,23 +100,76 @@ void _setupLogger() {
   });
 }
 
-/// Description of the first incompatible CLI flag combination in [results].
-///
-/// Is `null` when the flags in [results] are compatible.
-String? _incompatibleFlagError(ArgResults results, OutputFormat format, String formatStr) {
-  final fixFlag = results[_fixFlag] as bool;
-  final fixApplyAlias = results[_fixApplyFlag] as bool;
-  if (hasInvalidFixFormatCombination(fix: fixFlag || fixApplyAlias, format: format)) {
-    return 'Cannot combine --$_fixFlag with --$_formatOption=$formatStr: '
-        'applying fixes modifies files described by the report.';
+/// A CLI flag condition (boolean flag with optional aliases, or option with a
+/// specific required value) that participates in an incompatible flag set.
+typedef _FlagCondition = ({String name, String? value, List<String> aliases});
+
+/// A set of mutually exclusive CLI flags with the user-facing explanation and
+/// next-step guidance shown when every flag in the set is active.
+typedef _IncompatibleFlagSet = ({List<_FlagCondition> flags, String reason, String guidance});
+
+/// Sets of CLI flags that cannot be combined, with the explanation shown when
+/// all flags in a set are active.
+final List<_IncompatibleFlagSet> _incompatibleFlagSets = [
+  for (final OutputFormat format in OutputFormat.values)
+    if (hasInvalidFixFormatCombination(fix: true, format: format))
+      (
+        flags: [
+          (name: _fixFlag, value: null, aliases: const [_fixApplyFlag]),
+          (name: _formatOption, value: format.name, aliases: const []),
+        ],
+        reason: 'applying fixes modifies files described by the report.',
+        guidance: 'Drop --$_fixFlag, or use --$_formatOption=$_formatText.',
+      ),
+  (
+    flags: const [
+      (name: _fastFailFlag, value: null, aliases: []),
+      (name: _generateBaselineFlag, value: null, aliases: []),
+    ],
+    reason: 'generating a baseline must validate every skill.',
+    guidance:
+        'Drop --$_fastFailFlag to write a baseline, or drop '
+        '--$_generateBaselineFlag to stop on the first failing skill.',
+  ),
+];
+
+/// Whether [flag] is active in parsed CLI [results].
+bool _isFlagActive(ArgResults results, _FlagCondition flag) {
+  if (flag.value != null) {
+    return results[flag.name] == flag.value;
   }
-  final fastFail = results[_fastFailFlag] as bool;
-  final generateBaseline = results[_generateBaselineFlag] as bool;
-  if (fastFail && generateBaseline) {
-    return 'Cannot combine --$_fastFailFlag with --$_generateBaselineFlag: '
-        'generating a baseline must validate every skill.';
+  if (results[flag.name] == true) {
+    return true;
+  }
+  return flag.aliases.any((String alias) => results[alias] == true);
+}
+
+/// First incompatible CLI flag set active in [results].
+///
+/// Is `null` when all flags in [results] are compatible.
+_IncompatibleFlagSet? _findIncompatibleFlagSet(ArgResults results) {
+  for (final _IncompatibleFlagSet set in _incompatibleFlagSets) {
+    if (set.flags.every((_FlagCondition flag) => _isFlagActive(results, flag))) {
+      return set;
+    }
   }
   return null;
+}
+
+/// CLI spelling of [flag] for user-facing error messages.
+String _formatFlag(_FlagCondition flag) =>
+    flag.value == null ? '--${flag.name}' : '--${flag.name}=${flag.value}';
+
+/// User-facing error message explaining why [conflict] cannot be combined.
+String _formatIncompatibleFlagError(_IncompatibleFlagSet conflict) {
+  final List<String> flagNames = [
+    for (final _FlagCondition flag in conflict.flags) _formatFlag(flag),
+  ];
+  final String combined = switch (flagNames) {
+    [final String first, final String second] => '$first with $second',
+    _ => flagNames.join(', '),
+  };
+  return 'Cannot combine $combined: ${conflict.reason} ${conflict.guidance}';
 }
 
 /// Main entrypoint execution logic for the CLI tool.
@@ -156,9 +209,9 @@ Future<void> runApp(List<String> args) async {
     return;
   }
 
-  final String? flagConflict = _incompatibleFlagError(results, format, formatStr);
+  final _IncompatibleFlagSet? flagConflict = _findIncompatibleFlagSet(results);
   if (flagConflict != null) {
-    _printUsage(parser, flagConflict);
+    _printUsage(parser, _formatIncompatibleFlagError(flagConflict));
     exitCode = ExitCode.usage.code;
     return;
   }
@@ -426,8 +479,7 @@ Future<Configuration?> _loadConfig(
 /// [customRules] contains programmatically injected custom skill rule checks.
 /// [format] specifies the output format for diagnostics (`text`, `json`, `sarif`).
 ///
-/// Throws an [ArgumentError] if both [fastFail] and [generateBaseline] are
-/// `true`.
+/// Throws an [ArgumentError] if flags that are incompatible are used.
 ///
 /// Returns a [Future] that resolves to `true` if all skills validated successfully
 /// (or if [generateBaseline] is true), and `false` if any validation failures
@@ -514,6 +566,9 @@ Future<bool> validateSkillsInternal({
     baseDirectory: workingDirectory,
   );
 
+  // Construct the session before discovering targets so incompatible option
+  // combinations (such as fastFail with generateBaseline) throw ArgumentError
+  // instead of MissingDefaultsException when no default directories exist.
   final session = ValidationSession(
     config: config ?? const Configuration(),
     resolvedRuleConfigs: resolvedRuleConfigs,

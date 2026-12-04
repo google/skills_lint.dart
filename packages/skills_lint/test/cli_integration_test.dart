@@ -571,6 +571,11 @@ void main() {
           contains('generating a baseline must validate every skill'),
           reason: 'Expected reason for conflict on stderr; got:\n$stderr',
         );
+        expect(
+          stderr,
+          contains('Drop --fast-fail to write a baseline'),
+          reason: 'Expected next-step guidance on stderr; got:\n$stderr',
+        );
         final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
         expect(
           ignoreFile.existsSync(),
@@ -627,6 +632,23 @@ void main() {
               '--generate-baseline',
               '--fast-fail',
               '--format=json',
+            ],
+          );
+        },
+      );
+
+      test(
+        '--generate-baseline --fast-fail exits with code 64 before loading configuration',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: [
+              '--config',
+              p.join(tempDir.path, 'missing.yaml'),
+              '-d',
+              rootDir.path,
+              '--generate-baseline',
+              '--fast-fail',
             ],
           );
         },

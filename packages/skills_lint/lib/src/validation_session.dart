@@ -83,8 +83,7 @@ class ValidationSession {
   /// * [skillWriter] builds the [SkillWriter] that does the `--fix` file I/O.
   ///   Tests pass one that fails in ways the file system can't easily cause.
   ///
-  /// Throws an [ArgumentError] if both [fastFail] and [generateBaseline] are
-  /// `true`.
+  /// Throws an [ArgumentError] if flags that are incompatible are used.
   ValidationSession({
     required this.config,
     // TODO(reidbaker): https://github.com/google/skills_lint.dart/issues/75
