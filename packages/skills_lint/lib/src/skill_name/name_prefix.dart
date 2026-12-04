@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../models/skill_context.dart';
 import '../path_utils.dart';
+import '../rules/valid_yaml_metadata_rule.dart';
 
 /// Whether [skillName] is [prefix] or starts with [prefix] followed by a
 /// hyphen.
@@ -99,7 +100,7 @@ String renameSkillInFrontmatter(String rawContent, String? Function(String curre
     return rawContent;
   }
 
-  final YamlNode? nameNode = yamlObj.nodes['name'];
+  final YamlNode? nameNode = yamlObj.nodes[ValidYamlMetadataRule.keyName];
   if (nameNode == null ||
       nameNode is! YamlScalar ||
       nameNode.value == null ||

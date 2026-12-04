@@ -26,9 +26,14 @@ void main() {
     Iterable<Source> under(List<String> directories) =>
         sources.where((source) => directories.any((d) => source.path.startsWith('$d/')));
 
-    test('map keys and indices under lib/src/models/ are not string literals', () {
+    test('map keys and indices under lib/src/models/, lib/src/rules/, and lib/src/skill_name/ '
+        'are not string literals', () {
       final List<ConventionViolation> violations = [];
-      for (final Source source in under(const ['lib/src/models'])) {
+      for (final Source source in under(const [
+        'lib/src/models',
+        'lib/src/rules',
+        'lib/src/skill_name',
+      ])) {
         violations.addAll(findStringLiteralKeys(source));
       }
       expectNoViolations(violations, fix: _stringLiteralKeyFix);
@@ -72,8 +77,9 @@ const Map<String, Set<String>> _allowedOverrides = {
 };
 
 const String _stringLiteralKeyFix =
-    'Declare the key as a `static const String` on the model class that owns '
-    "it (for example `static const String keyStartLine = 'startLine';`) and "
+    'Declare the key as a `static const String` on its owning class '
+    "(for example `static const String keyStartLine = 'startLine';` on a "
+    'model, or `ValidYamlMetadataRule.keyName` for a frontmatter key) and '
     'use that constant wherever the key is read or written.';
 
 /// Built from [_allowedOverrides] so the message and the allowlist agree.

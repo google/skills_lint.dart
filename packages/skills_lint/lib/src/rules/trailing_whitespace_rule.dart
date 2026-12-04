@@ -24,7 +24,6 @@ class TrailingWhitespaceRule extends SkillRule implements FixableRule {
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
   static const int _space = 0x20;
   static const int _tab = 0x09;
-  static const String _skillFileName = 'SKILL.md';
 
   static const CheckType check = CheckType(
     name: ruleName,
@@ -101,7 +100,7 @@ class TrailingWhitespaceRule extends SkillRule implements FixableRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message: 'Line $lineNumber has trailing whitespace containing tabs.',
       markdownMessage:
           '**Line contains trailing whitespace with tabs.**\n\n'
@@ -119,7 +118,7 @@ class TrailingWhitespaceRule extends SkillRule implements FixableRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'Line $lineNumber has $spacesCount trailing space(s). '
           'Only exactly 2 spaces are allowed for line breaks.',

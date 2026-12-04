@@ -16,6 +16,7 @@ import '../models/source_region.dart';
 import '../models/validation_error.dart';
 import '../skill_name/name_prefix.dart';
 import 'name_format_rule.dart';
+import 'valid_yaml_metadata_rule.dart';
 
 /// Enforces the naming conventions a project chooses for its skills.
 ///
@@ -92,7 +93,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
       return const [];
     }
 
-    final YamlNode? nameNode = yaml.nodes['name'];
+    final YamlNode? nameNode = yaml.nodes[ValidYamlMetadataRule.keyName];
     final String skillName = nameNode?.value?.toString().trim() ?? '';
     if (skillName.isEmpty) {
       return const [];

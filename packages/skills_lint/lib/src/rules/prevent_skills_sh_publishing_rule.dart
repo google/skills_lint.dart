@@ -36,8 +36,6 @@ class PreventSkillsShPublishingRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
-  static const String _skillFileName = 'SKILL.md';
-
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
@@ -93,7 +91,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'Missing YAML frontmatter. Expected:\n'
           'metadata:\n'
@@ -114,7 +112,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'Missing "metadata" block in YAML frontmatter. Expected:\n'
           'metadata:\n'
@@ -135,7 +133,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           '"metadata" must be a YAML mapping (dictionary). Expected:\n'
           'metadata:\n'
@@ -163,7 +161,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'The "internal" field under "metadata" is set to a string "$stringValue". '
           'Please remove quotes and set to boolean true.',
@@ -184,7 +182,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'The "internal" field under "metadata" must be explicitly set to boolean true to prevent accidental publishing. Expected:\n'
           'metadata:\n'

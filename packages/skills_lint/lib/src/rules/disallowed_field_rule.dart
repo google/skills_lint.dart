@@ -48,8 +48,6 @@ class DisallowedFieldRule extends SkillRule {
     'eval_task',
   };
 
-  static const _skillFileName = 'SKILL.md';
-
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
@@ -72,7 +70,7 @@ class DisallowedFieldRule extends SkillRule {
           ValidationError(
             ruleId: name,
             severity: severity,
-            file: _skillFileName,
+            file: SkillContext.skillFileName,
             message: 'Disallowed field: $keyStr (see ${SpecificationUrls.frontmatter})',
             markdownMessage:
                 '**Disallowed frontmatter field:** `$keyStr`\n\n'

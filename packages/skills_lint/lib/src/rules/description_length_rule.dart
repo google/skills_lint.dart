@@ -66,7 +66,6 @@ class DescriptionLengthRule extends SkillRule {
   @visibleForTesting
   final int maxLength;
 
-  static const _skillFileName = 'SKILL.md';
   static const _descriptionFieldUrl = 'https://agentskills.io/specification#description-field';
 
   @override
@@ -87,7 +86,7 @@ class DescriptionLengthRule extends SkillRule {
         ValidationError(
           ruleId: name,
           severity: severity,
-          file: _skillFileName,
+          file: SkillContext.skillFileName,
           message: buildLengthDiagnostic(
             fieldName: 'Description',
             value: description,

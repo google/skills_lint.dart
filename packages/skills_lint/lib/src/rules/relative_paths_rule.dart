@@ -59,8 +59,6 @@ class RelativePathsRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
-  static const _skillFileName = 'SKILL.md';
-
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
@@ -91,7 +89,7 @@ class RelativePathsRule extends SkillRule {
           ValidationError(
             ruleId: name,
             severity: severity,
-            file: _skillFileName,
+            file: SkillContext.skillFileName,
             // RULES.md documents this subject format. Changing it is a breaking change.
             subject: path,
             message:
@@ -122,7 +120,7 @@ class RelativePathsRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       // RULES.md documents this subject format. Changing it is a breaking change.
       subject: path,
       message:
