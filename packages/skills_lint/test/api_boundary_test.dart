@@ -60,7 +60,7 @@ void main() {
 
     test('ConfigSource anchors parsed paths through the public API', () {
       final Configuration config = ConfigParser.parse(
-        'skills_lint:\n  directories:\n    - path: skills\n',
+        const Configuration(directoryConfigs: [LintTargetConfig(path: 'skills')]).toYamlString(),
         configSource: const ConfigSource.directory('example'),
       );
 

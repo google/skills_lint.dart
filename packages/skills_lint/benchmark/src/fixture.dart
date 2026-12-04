@@ -19,6 +19,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/skills_lint.dart';
 import 'package:yaml/yaml.dart';
 
 /// Name of the directory under the fixture root that holds the skills.
@@ -27,8 +28,18 @@ const String skillsDirectoryName = 'skills';
 /// Directory of the sample skills, relative to `packages/skills_lint`.
 final String sampleSkillsDirectory = p.join('benchmark', 'sample_skills');
 
-/// Package name that the fixture passes to `published-skill-name`.
+/// Synthetic package name for the benchmark's generated `pubspec.yaml`.
+///
+/// The benchmark enables `published-skill-name`, which needs a package name to
+/// validate skills against.
 const String fixturePackageName = 'skill';
+
+/// Prefix configured for `skill-naming` in the benchmark's `skills_lint.yaml`.
+///
+/// Valid generated skills start with this prefix so they pass both
+/// `skill-naming` and `published-skill-name`, while invalid ones omit it to
+/// trigger violations.
+const String fixtureSkillPrefix = 'skill';
 
 /// Contents of the `pubspec.yaml` written at the fixture root, so the
 /// fixture is a package that `pub-archive-includes-skill` can check.
@@ -36,24 +47,27 @@ const String fixturePubspec = 'name: $fixturePackageName\n';
 
 /// Contents of the `skills_lint.yaml` written at the fixture root. It turns
 /// on every built-in rule.
-const String fixtureConfig =
-    '''
-skills_lint:
-  rules:
-    check-relative-paths: error
-    check-absolute-paths: error
-    check-trailing-whitespace: error
-    disallowed-field: error
-    prevent-skills-sh-publishing: error
-    pub-archive-includes-skill: error
-    published-skill-name:
-      severity: error
-      # Without package_name, the rule looks for a pubspec.yaml above each
-      # skill, so its result would depend on where the fixture is written.
-      package_name: $fixturePackageName
-  directories:
-    - path: "$skillsDirectoryName"
-''';
+final String fixtureConfig = Configuration(
+  ruleConfigs: {
+    'check-relative-paths': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'check-absolute-paths': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'check-trailing-whitespace': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'disallowed-field': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'prevent-skills-sh-publishing': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'pub-archive-includes-skill': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'published-skill-name': RuleConfigPatch(
+      severity: AnalysisSeverity.error,
+      // Without package_name, the rule looks for a pubspec.yaml above each
+      // skill, so its result would depend on where the fixture is written.
+      parameters: CustomRuleParameters(const {'package_name': fixturePackageName}),
+    ),
+    'skill-naming': RuleConfigPatch(
+      severity: AnalysisSeverity.error,
+      parameters: CustomRuleParameters(const {'prefix': fixtureSkillPrefix}),
+    ),
+  },
+  directoryConfigs: const [LintTargetConfig(path: skillsDirectoryName)],
+).toYamlString();
 
 /// Every [invalidEvery]th skill, starting with the first, has violations.
 const int invalidEvery = 10;
@@ -80,6 +94,9 @@ final Map<String, SkillEdit> violations = {
   'published-skill-name': (s) => s
     ..directoryName = 'tool-${s.directoryName}'
     ..name = 'tool-${s.name}',
+  'skill-naming': (s) => s
+    ..directoryName = 'other-${s.directoryName}'
+    ..name = 'other-${s.name}',
   // A near miss of a real file, so that the rule also runs its search for
   // a suggestion.
   'check-relative-paths': (s) =>
@@ -103,6 +120,7 @@ const List<List<String>> plantedViolations = [
   ['valid-yaml-metadata', 'check-relative-paths'],
   ['path-does-not-exist'],
   ['pub-archive-includes-skill', 'disallowed-field'],
+  ['skill-naming', 'check-trailing-whitespace'],
 ];
 
 /// A checked-in sample skill that the fixture copies.
@@ -216,7 +234,7 @@ final class FixtureSkill {
 FixtureSkill fixtureSkill(int index, List<SampleSkill> samples) {
   final skill = FixtureSkill(
     samples[index % samples.length],
-    '$fixturePackageName-${index.toString().padLeft(4, '0')}',
+    '$fixtureSkillPrefix-${index.toString().padLeft(4, '0')}',
   );
   if (index % invalidEvery == 0) {
     final List<String> rules =

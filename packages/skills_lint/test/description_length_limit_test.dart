@@ -270,17 +270,21 @@ void main() {
   });
 
   group('skills_lint.yaml $_param parameter', () {
-    Configuration parseRule(String ruleYaml) {
-      return ConfigParser.parse('''
-skills_lint:
-  rules:
-    description-too-long:
-$ruleYaml
-''');
+    Configuration parseRule({AnalysisSeverity? severity, required Object value}) {
+      return ConfigParser.parse(
+        Configuration(
+          ruleConfigs: {
+            DescriptionLengthRule.ruleName: RuleConfigPatch(
+              severity: severity,
+              parameters: CustomRuleParameters({_param: value}),
+            ),
+          },
+        ).toYamlString(),
+      );
     }
 
     test('accepts a positive integer', () {
-      final Configuration config = parseRule('      severity: warning\n      $_param: 500');
+      final Configuration config = parseRule(severity: AnalysisSeverity.warning, value: 500);
 
       expect(config.parsingErrors, isEmpty);
       final RuleConfigPatch? patch = config.ruleConfigs[DescriptionLengthRule.ruleName];
@@ -288,9 +292,9 @@ $ruleYaml
       expect(patch?.parameters?[_param], 500);
     });
 
-    for (final invalid in ['0', '-5']) {
+    for (final invalid in [0, -5]) {
       test('reports a configuration error for $_param: $invalid', () {
-        final Configuration config = parseRule('      $_param: $invalid');
+        final Configuration config = parseRule(value: invalid);
 
         expect(config.parsingErrors, [
           contains(
@@ -301,9 +305,9 @@ $ruleYaml
       });
     }
 
-    for (final invalid in ['"500"', '12.5', 'abc']) {
+    for (final Object invalid in ['500', 12.5, 'abc']) {
       test('reports a type error for $_param: $invalid', () {
-        final Configuration config = parseRule('      $_param: $invalid');
+        final Configuration config = parseRule(value: invalid);
 
         expect(config.parsingErrors, [contains('Expected int')]);
       });
@@ -336,13 +340,17 @@ void defineCliTests() {
       }
     });
 
-    Future<void> writeConfig(String rule) {
-      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString('''
-skills_lint:
-  rules:
-    description-too-long:
-$rule
-''');
+    Future<void> writeConfig({AnalysisSeverity? severity, required Object value}) {
+      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(
+        Configuration(
+          ruleConfigs: {
+            DescriptionLengthRule.ruleName: RuleConfigPatch(
+              severity: severity,
+              parameters: CustomRuleParameters({_param: value}),
+            ),
+          },
+        ).toYamlString(),
+      );
     }
 
     Future<TestProcess> run(List<String> args) {
@@ -377,7 +385,7 @@ $rule
     });
 
     test('yaml lowers the limit', () async {
-      await writeConfig('      severity: error\n      $_param: 500');
+      await writeConfig(severity: AnalysisSeverity.error, value: 500);
 
       final TestProcess process = await run([]);
 
@@ -387,14 +395,14 @@ $rule
     });
 
     test('flag overrides yaml', () async {
-      await writeConfig('      severity: error\n      $_param: 500');
+      await writeConfig(severity: AnalysisSeverity.error, value: 500);
 
       final TestProcess process = await run(['$_flag=700']);
       await process.shouldExit(0);
     });
 
     test('flag overrides yaml in the stricter direction', () async {
-      await writeConfig('      severity: error\n      $_param: 700');
+      await writeConfig(severity: AnalysisSeverity.error, value: 700);
 
       final TestProcess process = await run(['$_flag=550']);
 
@@ -430,7 +438,7 @@ $rule
     }
 
     test('rejects invalid yaml with a configuration error', () async {
-      await writeConfig('      $_param: 0');
+      await writeConfig(value: 0);
 
       final TestProcess process = await run([]);
 

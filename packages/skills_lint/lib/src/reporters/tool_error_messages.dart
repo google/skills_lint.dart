@@ -17,6 +17,24 @@ abstract final class ToolErrorMessages {
       '$_toolBugNotice\n'
       '  Your skill was left unmodified. Cause: $error';
 
+  /// Message for a rule that threw while it validated a skill.
+  ///
+  /// Set [builtIn] to `false` for a custom rule, which the message then
+  /// names as the fault instead of skills_lint.
+  static String ruleFailedMessage({
+    required String ruleName,
+    required Object error,
+    required bool builtIn,
+  }) =>
+      "${Reporter.toolErrorPrefix} the '$ruleName' rule failed.\n"
+      '${builtIn ? _toolBugNotice : _customRuleBugNotice}\n'
+      '  skills_lint still checks the other rules and skills. Cause: $error';
+
+  /// Line telling the user that a custom rule, not skills_lint or their
+  /// skill, is at fault.
+  static const String _customRuleBugNotice =
+      '  This is a bug in a custom rule, not in skills_lint or your skill.';
+
   /// Message for fixes that kept changing a skill until the pass limit.
   static String fixesDidNotSettleMessage({required String skillName, required int passes}) =>
       "${Reporter.toolErrorPrefix} the fixes for '$skillName' did not settle after $passes passes.\n"

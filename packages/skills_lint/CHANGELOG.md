@@ -1,4 +1,12 @@
-## 0.5.3+2-wip
+## 0.5.4-wip
+
+### Breaking changes
+
+- Removed `SkillContext.markdownLinkRegex`.
+
+### New rules
+
+- Added the `skill-naming` rule, disabled by default, for naming conventions a project chooses: a name `prefix`, which `--fix` adds, and a `max-length` for names. [#231](https://github.com/google/skills_lint.dart/issues/231)
 
 ### Behavior changes
 
@@ -7,12 +15,27 @@
 - `--format=sarif` (and `OutputFormat.sarif`) prints errors and warnings to standard error in addition to writing the SARIF document to standard output.
 - With `--format=json`, configuration errors are written to standard output as results with `ruleId` `invalid-configuration` and the file, line and column of each problem. Standard error stays empty and the exit code stays `78`. They used to go only to standard error, with nothing on standard output.
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
+- `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` also validate reference-style links (`[text][ref]`, `[ref][]`, and `[ref]`), and `check-absolute-paths --fix` rewrites `[ref]:` definitions in place.
+- `valid-yaml-metadata` fails on YAML that previously would exhaust memory or overflow the stack and stop the run. See [valid-yaml-metadata](RULES.md#valid-yaml-metadata) for the limits.
+- YAML over 64 KiB is rejected before parsing, so a huge file can't exhaust memory: `valid-yaml-metadata` reports such `SKILL.md` frontmatter, and such a `skills_lint.yaml` or `pubspec.yaml` fails to load. See [valid-yaml-metadata](RULES.md#valid-yaml-metadata).
+- `valid-yaml-metadata` reports YAML anchors (`&name`) and aliases (`*name`) in `SKILL.md` frontmatter when previously they were allowed.
+- `valid-yaml-metadata` reports explicit (`? key`), alias and collection mapping keys in `SKILL.md` frontmatter, and `skills_lint.yaml` fails to load when it uses one. Mapping keys must be plain or quoted scalars.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 - `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
 
+### New features
+
+- Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
+- `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
+
 ### Bug fixes
 
+- A rule that throws no longer stops the run. The skill gets an `unexpected-error` result and the other skills, JSON and SARIF output still continue. The exit code is non-zero when an unexpected-error is thrown, and `--generate-baseline` leaves `unexpected-error` out of the ignore file.
+- `Validator.validate` returns an `unexpected-error` result when a rule throws, instead of throwing the rule's exception to the caller.
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)
+- The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
+- The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
+- The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
 
 ## 0.5.3+1
 

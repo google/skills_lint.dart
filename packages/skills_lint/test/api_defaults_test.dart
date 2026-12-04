@@ -11,6 +11,7 @@ import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:test/test.dart';
 
+import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
 void main() {
@@ -62,11 +63,11 @@ void main() {
     expect(home, isNotNull, reason: 'HOME or USERPROFILE environment variable must be set.');
 
     final tempFile = File(p.join(home!, 'skills_lint_temp_test.yaml'));
-    await tempFile.writeAsString('''
-skills_lint:
-  rules:
-    check-relative-paths: error
-''');
+    await tempFile.writeAsString(
+      const Configuration(
+        ruleConfigs: {'check-relative-paths': RuleConfigPatch(severity: AnalysisSeverity.error)},
+      ).toYamlString(),
+    );
 
     try {
       // Under the current code, this will fail because loadConfig does not do tilde expansion.
@@ -129,11 +130,13 @@ Line with space
   test('loadConfig captures YAML parsing errors in Configuration.parsingErrors', () async {
     await withTempDir((tempDir) async {
       final configFile = File(p.join(tempDir.path, 'skills_lint.yaml'));
-      await configFile.writeAsString('''
+      await configFile.writeAsString(
+        rawConfigYaml('''
 skills_lint:
   rules:
     check-trailing-whitespace: [error, warning
-'''); // unclosed bracket YAML syntax error
+''', reason: 'Tests YAML syntax error handling for an unclosed bracket.'),
+      );
 
       final Configuration config = await ConfigParser.loadConfig(path: configFile.path);
 
@@ -195,13 +198,13 @@ skills_lint:
     });
 
     test('prints every configuration error', () async {
-      const yaml = '''
+      final String yaml = rawConfigYaml('''
 skills_lint:
   bogus: 1
   rules:
     check-relative-paths:
       within-skill: maybe
-''';
+''', reason: 'Tests an unrecognized top-level key alongside an invalid rule parameter.');
       final List<String> errors = ConfigParser.parse(yaml).parsingErrors;
       expect(errors, hasLength(2));
 
@@ -213,13 +216,16 @@ skills_lint:
     });
 
     test('prints no configuration warning for a valid configuration', () async {
-      final (bool passed, String err) = await runWithConfig('''
-skills_lint:
-  rules:
-    check-relative-paths:
-      severity: error
-      within-skill: true
-''');
+      final (bool passed, String err) = await runWithConfig(
+        Configuration(
+          ruleConfigs: {
+            'check-relative-paths': RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {'within-skill': true}),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       expect(err, isNot(contains('Configuration warning')));
       expect(passed, isTrue);
@@ -248,11 +254,11 @@ skills_lint:
     });
 
     test('warns about a typo in a parsed configuration, once, and passes', () async {
-      final (bool passed, String err) = await runWithConfig('''
-skills_lint:
-  rules:
-    check-relative-path: error
-''');
+      final (bool passed, String err) = await runWithConfig(
+        const Configuration(
+          ruleConfigs: {'check-relative-path': RuleConfigPatch(severity: AnalysisSeverity.error)},
+        ).toYamlString(),
+      );
 
       expect(err, contains('Configuration warning:'));
       expect(err, reportsUnknownRule('check-relative-path', suggestions: ['check-relative-paths']));
@@ -482,13 +488,14 @@ skills_lint:
   });
 }
 
-const _typoConfig = '''
-skills_lint:
-  rules:
-    check-relative-paths:
-      severity: error
-      within-skil: true
-''';
+final String _typoConfig = Configuration(
+  ruleConfigs: {
+    'check-relative-paths': RuleConfigPatch(
+      severity: AnalysisSeverity.error,
+      parameters: CustomRuleParameters(const {'within-skil': true}),
+    ),
+  },
+).toYamlString();
 
 final String _validSkillPath = p.normalize(p.absolute(p.join('example', 'skills', 'valid')));
 

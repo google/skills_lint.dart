@@ -23,6 +23,7 @@ import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 import 'package:yaml/yaml.dart';
 
+import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
 /// Creates a subpackage under [parent] holding one skill and a configuration
@@ -423,10 +424,12 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        rawConfigYaml('''
 skills_lint:
   invalid-key: value
-''');
+''', reason: 'Tests unrecognized top-level key error.'),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -453,12 +456,14 @@ description: A valid skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        rawConfigYaml('''
 skills_lint:
   directories:
     - path: 123
     - path: "good-skill"
-''');
+''', reason: 'Tests non-string path type error in directory entry.'),
+      );
 
       final TestProcess process = await startCli([], workingDirectory: tempDir.path);
 
@@ -484,12 +489,14 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        rawConfigYaml('''
 skills_lint:
   directories:
     - path: "test-skill"
       invalid-dir-key: value
-''');
+''', reason: 'Tests unrecognized key in directory entry.'),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -505,12 +512,14 @@ skills_lint:
     });
 
     test('--format=json writes configuration errors to stdout with their location', () async {
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        rawConfigYaml('''
 skills_lint:
   directories:
     - path: "test-skill"
       invalid-dir-key: value
-''');
+''', reason: 'Tests JSON output for an unrecognized key in a directory entry.'),
+      );
 
       final TestProcess process = await startCli([
         '--format=json',
@@ -589,13 +598,16 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      invalid-parameter-key: value
-''');
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        Configuration(
+          ruleConfigs: {
+            PathDoesNotExistRule.ruleName: RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {'invalid-parameter-key': 'value'}),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -621,13 +633,16 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      exclude: 123
-''');
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        Configuration(
+          ruleConfigs: {
+            PathDoesNotExistRule.ruleName: RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {'exclude': 123}),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -655,10 +670,12 @@ description: A test skill
 ---
 Body''');
 
-        await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+        await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+          rawConfigYaml('''
 skills_lint:
   invalid-key: value
-''');
+''', reason: 'Tests unrecognized top-level key error.'),
+        );
 
         final TestProcess process = await startCli([
           '-s',
@@ -772,12 +789,14 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        rawConfigYaml('''
 skills_lint:
   individual_skills:
     - path: "test-skill"
       invalid-ind-key: value
-''');
+''', reason: 'Tests unrecognized key in individual skill entry.'),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -998,7 +1017,8 @@ Body''');
           '${validSkill.path}/SKILL.md',
         ).writeAsString('---\nname: valid-skill\ndescription: Valid\n---\nBody');
 
-        await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
+        await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+          rawConfigYaml('''
 skills_lint:
   rules:
     path-does-not-exist:
@@ -1009,7 +1029,8 @@ skills_lint:
       rules:
         path-does-not-exist:
           exclude: ~
-''');
+''', reason: 'Tests YAML tilde (~) nullification syntax.'),
+        );
 
         final TestProcess process = await startCli([
           '-d',
@@ -1031,14 +1052,18 @@ description: A test skill
 ---
 Body''');
 
-      await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      exclude:
-        - ".*-workspace"
-''');
+      await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+        Configuration(
+          ruleConfigs: {
+            PathDoesNotExistRule.ruleName: RuleConfigPatch(
+              severity: AnalysisSeverity.error,
+              parameters: CustomRuleParameters(const {
+                'exclude': ['.*-workspace'],
+              }),
+            ),
+          },
+        ).toYamlString(),
+      );
 
       final TestProcess process = await startCli([
         '-s',
@@ -1066,13 +1091,16 @@ description: A test skill
 ---
 Body''');
 
-        await File('${tempDir.path}/skills_lint.yaml').writeAsString('''
-skills_lint:
-  rules:
-    path-does-not-exist:
-      severity: error
-      exclude: "[a-z"
-''');
+        await File('${tempDir.path}/skills_lint.yaml').writeAsString(
+          Configuration(
+            ruleConfigs: {
+              PathDoesNotExistRule.ruleName: RuleConfigPatch(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {'exclude': '[a-z'}),
+              ),
+            },
+          ).toYamlString(),
+        );
 
         final TestProcess process = await startCli([
           '-s',
@@ -1170,13 +1198,15 @@ void main() {
     });
 
     test('parses rule configuration regardless of severity key position in YAML map', () {
-      final Configuration parsed = ConfigParser.parse('''
+      final Configuration parsed = ConfigParser.parse(
+        rawConfigYaml('''
 skills_lint:
   rules:
     path-does-not-exist:
       exclude: ".*-workspace"
       severity: warning
-''');
+''', reason: 'Tests key ordering with parameter before severity.'),
+      );
 
       final RuleConfigPatch? patch = parsed.ruleConfigs[PathDoesNotExistRule.ruleName];
       expect(patch, isNotNull);
@@ -1565,7 +1595,8 @@ skills_lint:
     }
 
     test('point each top-level error at its line in the file', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   unknown_key: value
   rules:
@@ -1573,7 +1604,8 @@ skills_lint:
     nope-rule: error
     description-too-long:
       unknown_param: 1
-''');
+''', reason: 'Tests error locations for invalid keys, severities, rules, and parameters.'),
+      );
 
       expect(config.parsingErrors.map(textAt), [
         startsWith('unknown_key'),
@@ -1584,14 +1616,16 @@ skills_lint:
     });
 
     test('point each parameter error at its own key, not the rule', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   rules:
     description-too-long:
       severity: error
       first_bad: 1
       second_bad: 2
-''');
+''', reason: 'Tests error locations for multiple unknown rule parameters.'),
+      );
 
       expect(config.parsingErrors.map(textAt), [
         startsWith('first_bad'),
@@ -1600,7 +1634,8 @@ skills_lint:
     });
 
     test('point each directory entry error at its line in the file', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   directories:
     - path: skills
@@ -1611,7 +1646,8 @@ skills_lint:
     - path: other
       rules: not-a-map
     - path: 5
-''');
+''', reason: 'Tests error locations for invalid directory entry keys and types.'),
+      );
 
       expect(config.parsingErrors.map(textAt), [
         startsWith('extra'),
@@ -1623,14 +1659,16 @@ skills_lint:
     });
 
     test('point each individual skill entry error at its line in the file', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   individual_skills:
     - path: one/skill
       rules:
         check-trailing-whitespace: loud
     - {path: two/skill, oops: 1}
-''');
+''', reason: 'Tests error locations for invalid individual skill entries.'),
+      );
 
       expect(config.parsingErrors.map(textAt), [
         startsWith('loud'),
@@ -1639,7 +1677,8 @@ skills_lint:
     });
 
     test('list errors in line order, not in the order of config sections', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   directorys: []
   directories:
@@ -1648,7 +1687,8 @@ skills_lint:
   rules:
     check-relative-path: error
     description-too-long: loud
-''');
+''', reason: 'Tests line-order sorting of invalid keys across config sections.'),
+      );
 
       // ConfigParser validates top-level keys, rules, and directories in
       // separate passes, yet parsingErrors must come back in source line order.
@@ -1667,11 +1707,13 @@ skills_lint:
     });
 
     test('keep errors on one line in the order they were found', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   directories:
     - {path: skills, zeta: 1, alpha: 2}
-''');
+''', reason: 'Tests ordering of multiple unknown keys on the same flow-map line.'),
+      );
 
       expect({
         for (final String error in config.parsingErrors) locationOf(error).line,
@@ -1680,20 +1722,31 @@ skills_lint:
     });
 
     test('point a non-map skills_lint value at its line in the file', () async {
-      final Configuration config = await load('# comment\nskills_lint: [a]\n');
+      final Configuration config = await load(
+        rawConfigYaml(
+          '# comment\nskills_lint: [a]\n',
+          reason: 'Tests error location when skills_lint is a list instead of a map.',
+        ),
+      );
 
       expect(textAt(config.parsingErrors.single), startsWith('[a]'));
     });
 
     test('point a YAML syntax error at its line and column', () async {
-      final Configuration config = await load('skills_lint:\n  rules: [\n');
+      final Configuration config = await load(
+        rawConfigYaml(
+          'skills_lint:\n  rules: [\n',
+          reason: 'Tests error location for unclosed YAML syntax.',
+        ),
+      );
 
       expect(config.parsingErrors.single, contains('invalid YAML'));
       expect(locationOf(config.parsingErrors.single).line, greaterThan(1));
     });
 
     test('suggest the closest name for a mistyped key, parameter or severity', () async {
-      final Configuration config = await load('''
+      final Configuration config = await load(
+        rawConfigYaml('''
 skills_lint:
   directorys: []
   directories:
@@ -1703,7 +1756,8 @@ skills_lint:
     check-absolute-paths: eror
     path-does-not-exist:
       exclud: x
-''');
+''', reason: 'Tests typo suggestions for mistyped keys, parameters, and severities.'),
+      );
 
       expect(config.parsingErrors, [
         endsWith('Did you mean "directories"?'),
@@ -1715,7 +1769,10 @@ skills_lint:
 
     test('list the allowed severities when none is close', () async {
       final Configuration config = await load(
-        'skills_lint:\n  rules:\n    check-absolute-paths: loud\n',
+        rawConfigYaml(
+          'skills_lint:\n  rules:\n    check-absolute-paths: loud\n',
+          reason: 'Tests allowed-severities hint for an unrecognized severity.',
+        ),
       );
 
       expect(config.parsingErrors.single, endsWith('Expected one of: disabled, warning, error.'));
@@ -1723,7 +1780,12 @@ skills_lint:
 
     test('show the file relative to a working directory that contains it', () async {
       final Configuration config = await IOOverrides.runZoned(
-        () => load('skills_lint:\n  unknown_key: value\n'),
+        () => load(
+          rawConfigYaml(
+            'skills_lint:\n  unknown_key: value\n',
+            reason: 'Tests relative file path formatting in config error locations.',
+          ),
+        ),
         getCurrentDirectory: () => tempDir,
       );
 
@@ -1732,7 +1794,10 @@ skills_lint:
 
     test('leave errors from content without a file unprefixed', () {
       final Configuration config = ConfigParser.parse(
-        'skills_lint:\n  unknown_key: value\n',
+        rawConfigYaml(
+          'skills_lint:\n  unknown_key: value\n',
+          reason: 'Tests unprefixed error message when parsing in-memory config YAML.',
+        ),
         configSource: ConfigSource.directory(Directory.systemTemp.path),
       );
 
@@ -1748,20 +1813,24 @@ skills_lint:
     });
 
     test('records error on unrecognized top-level key', () {
-      final Configuration config = ConfigParser.parse('''
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
 skills_lint:
   unknown_key: value
-''');
+''', reason: 'Tests unrecognized top-level key error.'),
+      );
       expect(config.parsingErrors, isNotEmpty);
       expect(config.parsingErrors.first, contains('unknown key "unknown_key"'));
     });
 
     test('records parsing error on unknown rule severity', () {
-      final Configuration config = ConfigParser.parse('''
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
 skills_lint:
   rules:
     check-relative-paths: eror
-''');
+''', reason: 'Tests invalid rule severity string error.'),
+      );
       expect(config.parsingErrors, isNotEmpty);
       expect(
         config.parsingErrors.first,
@@ -1770,16 +1839,18 @@ skills_lint:
     });
 
     test('reports each kind of typo in the top-level rules and leaves it out', () {
-      final Configuration config = ConfigParser.parse('''
-skills_lint:
-  rules:
-    check-relative-path: error
-    check_absolute_paths: error
-    valid-ymal-metadata: error
-    invalid-skil-name: error
-    zzz: error
-    description-too-long: warning
-''');
+      final Configuration config = ConfigParser.parse(
+        const Configuration(
+          ruleConfigs: {
+            'check-relative-path': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'check_absolute_paths': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'valid-ymal-metadata': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'invalid-skil-name': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'zzz': RuleConfigPatch(severity: AnalysisSeverity.error),
+            'description-too-long': RuleConfigPatch(severity: AnalysisSeverity.warning),
+          },
+        ).toYamlString(),
+      );
 
       expect(config.parsingErrors, [
         // A dropped character.
@@ -1797,7 +1868,8 @@ skills_lint:
     });
 
     test('reports typos in target entries', () {
-      final Configuration config = ConfigParser.parse('''
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
 skills_lint:
   directories:
     - path: .agents/skills
@@ -1808,7 +1880,8 @@ skills_lint:
     - path: one/skill
       rules:
         check-trailing-whitespace-: error
-''');
+''', reason: 'Tests flow-style and block-style target entries with typos.'),
+      );
 
       expect(config.parsingErrors, [
         reportsUnknownRule(
@@ -1826,21 +1899,26 @@ skills_lint:
     });
 
     test('accepts skill-file-inaccessible and rejects unrecognized parameters on it', () {
-      final Configuration valid = ConfigParser.parse('''
-skills_lint:
-  rules:
-    skill-file-inaccessible: warning
-''');
+      final Configuration valid = ConfigParser.parse(
+        const Configuration(
+          ruleConfigs: {
+            'skill-file-inaccessible': RuleConfigPatch(severity: AnalysisSeverity.warning),
+          },
+        ).toYamlString(),
+      );
       expect(valid.parsingErrors, isEmpty);
       expect(valid.ruleConfigs.keys, ['skill-file-inaccessible']);
 
-      final Configuration withParam = ConfigParser.parse('''
-skills_lint:
-  rules:
-    skill-file-inaccessible:
-      severity: warning
-      bogus-param: 123
-''');
+      final Configuration withParam = ConfigParser.parse(
+        Configuration(
+          ruleConfigs: {
+            'skill-file-inaccessible': RuleConfigPatch(
+              severity: AnalysisSeverity.warning,
+              parameters: CustomRuleParameters(const {'bogus-param': 123}),
+            ),
+          },
+        ).toYamlString(),
+      );
       expect(withParam.parsingErrors, [
         'Global rules: unknown parameter "bogus-param" for "skill-file-inaccessible".',
       ]);
@@ -1858,7 +1936,8 @@ skills_lint:
     });
 
     test('explains a plain YAML merge key, and treats a quoted one as a name', () {
-      final Configuration config = ConfigParser.parse('''
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
 skills_lint:
   rules:
     base: &base
@@ -1868,7 +1947,8 @@ skills_lint:
     - path: a
       rules:
         "<<": error
-''');
+''', reason: 'Tests YAML merge key (<<) and anchor syntax.'),
+      );
 
       expect(config.parsingErrors, [
         reportsUnknownRule('base'),
@@ -1887,9 +1967,11 @@ skills_lint:
     });
 
     test('records parsing error on non-map skills_lint block', () {
-      final Configuration config = ConfigParser.parse('''
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
 skills_lint: "not a map"
-''');
+''', reason: 'Tests non-map skills_lint: block error.'),
+      );
       expect(config.parsingErrors, isNotEmpty);
       expect(config.parsingErrors.first, contains('Expected "skills_lint" to be a YAML map'));
     });

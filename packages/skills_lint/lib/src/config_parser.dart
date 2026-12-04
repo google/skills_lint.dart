@@ -11,6 +11,7 @@ import 'package:yaml/yaml.dart';
 
 import 'config_serializer.dart';
 import 'config_source.dart';
+import 'feature/yaml/yaml_limits.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/config_location.dart';
@@ -43,6 +44,7 @@ class ConfigParser {
   static const String pathKey = 'path';
   static const String ignoreFileKey = 'ignore_file';
   static const String severityKey = 'severity';
+  static const String fixKey = 'fix';
 
   static const Set<String> _allowedTopLevelKeys = {rulesKey, directoriesKey, individualSkillsKey};
   static const Set<String> _allowedDirectoryKeys = {pathKey, rulesKey, ignoreFileKey};
@@ -92,7 +94,7 @@ class ConfigParser {
   }) {
     _checkSourceArguments(configSource, sourcePath, baseDirectory);
     try {
-      final Object? yaml = loadYaml(content);
+      final Object? yaml = YamlLimits.loadYaml(content);
       return fromYaml(
         yaml,
         configSource: configSource,
@@ -368,6 +370,8 @@ class ConfigParser {
       return RuleConfigPatch(severity: severity);
     }
 
+    final bool? mayFix = _parseFix(node, ruleName, contextLabel, parsingErrors);
+
     final AnalysisSeverity? severity = _parseSeverity(
       node.nodes[severityKey],
       ruleName,
@@ -377,7 +381,7 @@ class ConfigParser {
 
     final parameters = <String, Object?>{
       for (final Object? key in node.keys)
-        if (key.toString() != severityKey) key.toString(): node[key],
+        if (key.toString() != severityKey && key.toString() != fixKey) key.toString(): node[key],
     };
 
     final CustomRuleParameters? customParams = parameters.isNotEmpty
@@ -388,7 +392,7 @@ class ConfigParser {
     // own key in the file.
     for (final Object? key in node.nodes.keys) {
       final name = key.toString();
-      if (name == severityKey) {
+      if (name == severityKey || name == fixKey) {
         continue;
       }
       final Iterable<String> known = check?.parameterSchema.keys ?? const <String>[];
@@ -400,7 +404,7 @@ class ConfigParser {
       }
     }
 
-    return RuleConfigPatch(severity: severity, parameters: customParams);
+    return RuleConfigPatch(severity: severity, parameters: customParams, mayFix: mayFix);
   }
 
   /// Iterates a top-level YAML target list (`directories` or `individual_skills`)
@@ -568,6 +572,37 @@ class ConfigParser {
       'got "$localRules" (${localRules.runtimeType}). Ignoring local rules.',
     );
     return const <String, RuleConfigPatch>{};
+  }
+
+  /// The `fix` value in the rule map [value] for [ruleName].
+  ///
+  /// Is `null` when `fix` is absent, not a boolean, or set on a rule without a
+  /// fix; the invalid cases append an error to [parsingErrors].
+  static bool? _parseFix(
+    YamlMap value,
+    String ruleName,
+    String contextLabel,
+    _ParsingErrors parsingErrors,
+  ) {
+    final Object? fix = value[fixKey];
+    if (fix != null && !RuleRegistry.fixableRuleNames.contains(ruleName)) {
+      parsingErrors.add(
+        value.nodes[fixKey],
+        'rule "$ruleName" has no fix, so "$fixKey" does not apply.',
+        context: contextLabel,
+      );
+      return null;
+    }
+    if (fix == null || fix is bool) {
+      return fix as bool?;
+    }
+    parsingErrors.add(
+      value.nodes[fixKey],
+      '"$fixKey" for rule "$ruleName" must be true or false; '
+      'got "$fix" (${fix.runtimeType}). Using the inherited value.',
+      context: contextLabel,
+    );
+    return null;
   }
 
   /// Parses the custom ignore file path under a target entry's `ignore_file` key.

@@ -15,6 +15,7 @@ import 'package:yaml/yaml.dart';
 
 import 'config_parser.dart';
 import 'config_problem_report.dart';
+import 'feature/yaml/yaml_limits.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
@@ -258,6 +259,14 @@ ArgParser createArgParser(String helpFlag) {
       defaultsTo: check.defaultSeverity != AnalysisSeverity.disabled,
       help: check.help,
     );
+
+    if (RuleRegistry.fixableRuleNames.contains(check.name)) {
+      parser.addFlag(
+        check.parameterFlag(ConfigParser.fixKey),
+        defaultsTo: RuleConfig.defaultMayFix,
+        help: "Let --fix change files for rule '${check.name}'.",
+      );
+    }
 
     // Register namespaced delegated parameters
     for (final String paramName in check.parameterSchema.keys) {
@@ -699,11 +708,19 @@ Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {
     }
   }
 
-  // 3. Combine into RuleConfigPatch overrides
-  final Set<String> allRuleNames = {...severityOverrides.keys, ...parameterOverrides.keys};
+  // 3. Resolve mayFix overrides from CLI flags (e.g. --no-check-absolute-paths-fix)
+  final Map<String, bool> mayFixOverrides = _resolveMayFixOverrides(results);
+
+  // 4. Combine into RuleConfigPatch overrides
+  final Set<String> allRuleNames = {
+    ...severityOverrides.keys,
+    ...parameterOverrides.keys,
+    ...mayFixOverrides.keys,
+  };
   for (final ruleName in allRuleNames) {
     configs[ruleName] = RuleConfigPatch(
       severity: severityOverrides[ruleName],
+      mayFix: mayFixOverrides[ruleName],
       parameters: parameterOverrides.containsKey(ruleName)
           ? CustomRuleParameters(parameterOverrides[ruleName])
           : null,
@@ -711,6 +728,22 @@ Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {
   }
 
   return configs;
+}
+
+/// The [RuleConfig.mayFix] setting of each fixable rule whose
+/// `--[no-]<rule>-fix` flag was passed in [results].
+Map<String, bool> _resolveMayFixOverrides(ArgResults results) {
+  final overrides = <String, bool>{};
+  for (final CheckType check in RuleRegistry.allChecks) {
+    if (!RuleRegistry.fixableRuleNames.contains(check.name)) {
+      continue;
+    }
+    final String flag = check.parameterFlag(ConfigParser.fixKey);
+    if (results.options.contains(flag) && results.wasParsed(flag)) {
+      overrides[check.name] = results[flag] as bool;
+    }
+  }
+  return overrides;
 }
 
 Map<String, Object?> _resolveParametersForCheck(CheckType check, ArgResults results) {
@@ -758,7 +791,7 @@ Object? _parseParameterValue(String paramFlag, Object? rawValue, RuleParameterTy
   );
   final Object? value;
   try {
-    value = loadYaml(rawValue.toString());
+    value = YamlLimits.loadYaml(rawValue.toString());
   } on YamlException {
     throw invalid;
   }
