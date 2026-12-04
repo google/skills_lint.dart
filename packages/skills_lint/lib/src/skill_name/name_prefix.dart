@@ -88,14 +88,15 @@ String renameSkillInFrontmatter(String rawContent, String? Function(String curre
   }
 
   final YamlNode? nameNode = parsed.yaml.nodes[SkillFrontmatter.keyName];
-  if (nameNode == null ||
-      nameNode is! YamlScalar ||
-      nameNode.value == null ||
-      nameNode.value.toString().trim().isEmpty) {
+  if (nameNode is! YamlScalar) {
+    return rawContent;
+  }
+  final String? currentName = skillNameOf(nameNode)?.trim();
+  if (currentName == null || currentName.isEmpty) {
     return rawContent;
   }
 
-  final String? newName = rename(nameNode.value.toString().trim());
+  final String? newName = rename(currentName);
   if (newName == null) {
     return rawContent;
   }

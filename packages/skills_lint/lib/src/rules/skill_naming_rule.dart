@@ -97,7 +97,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     }
 
     final YamlNode? nameNode = yaml.nodes[SkillFrontmatter.keyName];
-    final String skillName = nameNode?.value?.toString().trim() ?? '';
+    final String skillName = skillNameOf(nameNode)?.trim() ?? '';
     if (skillName.isEmpty) {
       return const [];
     }

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/skill_context.dart';
+import 'package:skills_lint/src/skill_name/name_prefix.dart';
 import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -129,6 +130,61 @@ void main() {
       expect(nameNodeOf('---\n- item\n---\n'), isNull);
       expect(nameNodeOf('---\ndescription: only description\n---\n'), isNull);
       expect(skillNameOf(nameNodeOf('---\nname: demo\n---\n')), 'demo');
+    });
+  });
+
+  group('renameSkillInFrontmatter', () {
+    test('trims surrounding spaces on a quoted string name', () {
+      const content = '---\nname: "  my-skill  "\ndescription: Test\n---\n';
+      String? seenName;
+
+      final String result = renameSkillInFrontmatter(content, (String currentName) {
+        seenName = currentName;
+        return 'dart-$currentName';
+      });
+
+      expect(seenName, 'my-skill');
+      expect(result, '---\nname: dart-my-skill\ndescription: Test\n---\n');
+    });
+
+    test('leaves content unchanged when name is missing, null, empty, blank, or non-scalar', () {
+      final cases = <String, String>{
+        'missing': '---\ndescription: Test\n---\n',
+        'null': '---\nname:\ndescription: Test\n---\n',
+        'empty': '---\nname: ""\ndescription: Test\n---\n',
+        'blank': '---\nname: "   "\ndescription: Test\n---\n',
+        'non-scalar': '---\nname: [a, b]\ndescription: Test\n---\n',
+      };
+
+      for (final MapEntry(key: label, value: content) in cases.entries) {
+        var called = false;
+        final String result = renameSkillInFrontmatter(content, (String currentName) {
+          called = true;
+          return 'dart-$currentName';
+        });
+
+        expect(called, isFalse, reason: label);
+        expect(result, content, reason: label);
+      }
+    });
+
+    test('reads numeric and boolean names as written', () {
+      for (final (String raw, String renamed) in [
+        ('007', 'dart-007'),
+        ('1e3', 'dart-1e3'),
+        ('True', 'dart-true'),
+      ]) {
+        final String content = buildFrontmatter(name: raw);
+        String? seenName;
+
+        final String result = renameSkillInFrontmatter(content, (String currentName) {
+          seenName = currentName;
+          return renamed;
+        });
+
+        expect(seenName, raw, reason: 'name: $raw');
+        expect(result, buildFrontmatter(name: renamed), reason: 'name: $raw');
+      }
     });
   });
 }

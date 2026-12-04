@@ -21,6 +21,7 @@ import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
 import '../skill_name/name_prefix.dart';
+import '../skill_name/skill_name.dart';
 
 /// Enforces that published package skills follow the naming convention required
 /// by `package:skills`.
@@ -87,7 +88,7 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
 
     final YamlMap yaml = context.parsedYaml!;
     final YamlNode? nameNode = yaml.nodes[SkillFrontmatter.keyName];
-    final String skillName = nameNode?.value?.toString().trim() ?? '';
+    final String skillName = skillNameOf(nameNode)?.trim() ?? '';
 
     if (skillName.isEmpty) {
       return errors;

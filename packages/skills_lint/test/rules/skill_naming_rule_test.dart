@@ -11,6 +11,7 @@ import 'package:skills_lint/src/models/fix_outcome.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
+import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/skill_naming_rule.dart';
 import 'package:skills_lint/src/skill_fixer.dart';
 import 'package:skills_lint/src/validator.dart';
@@ -97,6 +98,46 @@ void main() {
           'because "myproject-my-foobar" is longer than the max-length.',
         );
         expect(errors.single.markdownMessage, isNot(contains('name: myproject-my-foobar')));
+      });
+
+      test('trims surrounding spaces on a quoted string name', () async {
+        final rule = SkillNamingRule(severity: AnalysisSeverity.error, prefix: 'myproject');
+        final SkillContext padded = createTestSkillContext(
+          directory: Directory(p.join(tempDir.path, 'myproject-setup')),
+          name: '"  myproject-setup  "',
+        );
+        final SkillContext blank = createTestSkillContext(
+          directory: Directory(p.join(tempDir.path, 'blank')),
+          name: '"   "',
+        );
+
+        expect(await rule.validate(padded), isEmpty);
+        expect(await rule.validate(blank), isEmpty);
+      });
+
+      test('reads numeric names as written in diagnostics and suggestions', () async {
+        for (final (String raw, String suggested) in [('007', 'dart-007'), ('1e3', 'dart-1e3')]) {
+          final List<ValidationError> errors = await validateName(raw, prefix: 'dart');
+
+          expect(errors, hasLength(1), reason: 'name: $raw');
+          expect(
+            errors.single.message,
+            'Skill "$raw" must be "dart" or start with "dart-". '
+            'Suggested name: "$suggested".\n'
+            'Fix by re-running your validation command with `--fix`.',
+            reason: 'name: $raw',
+          );
+          expect(
+            errors.single.markdownMessage,
+            contains('* **Current:** `$raw`'),
+            reason: 'name: $raw',
+          );
+          expect(
+            errors.single.markdownMessage,
+            contains('* **Suggested:** `$suggested`'),
+            reason: 'name: $raw',
+          );
+        }
       });
     });
 
@@ -274,6 +315,33 @@ void main() {
 
         expect(await rule.fix(SkillContext(directory: tempDir, rawContent: content)), content);
       });
+
+      test(
+        'renames numeric names as written and passes re-validation with invalid-skill-name',
+        () async {
+          final Map<String, RuleConfig> ruleConfigs = {
+            ...namingConfig({SkillNamingRule.prefixParameter: 'dart'}),
+            NameFormatRule.ruleName: const RuleConfig(severity: AnalysisSeverity.error),
+          };
+          final validator = Validator(ruleConfigs: ruleConfigs);
+
+          for (final (String raw, String expected) in [('007', 'dart-007'), ('1e3', 'dart-1e3')]) {
+            final FixOutcome outcome = await fixSkill(raw, ruleConfigs);
+
+            expect(outcome.content, contains('name: $expected\n'), reason: 'name: $raw');
+            expect(outcome.directoryName, expected, reason: 'name: $raw');
+            expect(outcome.result.validationErrors, isEmpty, reason: 'name: $raw');
+
+            final Directory fixedDir = await createDummySkill(
+              tempDir,
+              name: outcome.directoryName,
+              skillContent: outcome.content,
+            );
+            final ValidationResult revalidated = await validator.validate(fixedDir);
+            expect(revalidated.validationErrors, isEmpty, reason: 're-validated $raw');
+          }
+        },
+      );
     });
   });
 }

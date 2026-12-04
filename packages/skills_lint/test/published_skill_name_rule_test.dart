@@ -6,10 +6,16 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/analysis_severity.dart';
+import 'package:skills_lint/src/models/custom_rule_parameters.dart';
+import 'package:skills_lint/src/models/fix_outcome.dart';
+import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
+import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
+import 'package:skills_lint/src/skill_fixer.dart';
 import 'package:skills_lint/src/skill_name/name_prefix.dart';
+import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 
 import 'test_utils.dart';
@@ -254,6 +260,61 @@ void main() {
       expect(errors, isEmpty);
     });
 
+    test('trims surrounding spaces on a quoted string name', () async {
+      final rule = PublishedSkillNameRule(
+        severity: AnalysisSeverity.error,
+        packageName: 'skills_lint',
+      );
+      final SkillContext padded = createTestSkillContext(
+        directory: Directory(p.join(tempDir.path, 'skills-lint-setup')),
+        name: '"  skills-lint-setup  "',
+      );
+      final SkillContext blank = createTestSkillContext(
+        directory: Directory(p.join(tempDir.path, 'blank')),
+        name: '"   "',
+      );
+
+      expect(await rule.validate(padded), isEmpty);
+      expect(await rule.validate(blank), isEmpty);
+    });
+
+    test('reads numeric names as written in diagnostics and suggestions', () async {
+      final rule = PublishedSkillNameRule(severity: AnalysisSeverity.error, packageName: 'dart');
+
+      for (final (String raw, String suggested) in [('007', 'dart-007'), ('1e3', 'dart-1e3')]) {
+        final SkillContext context = createTestSkillContext(
+          directory: Directory(p.join(tempDir.path, raw)),
+          name: raw,
+        );
+        final List<ValidationError> errors = await rule.validate(context);
+
+        expect(errors, hasLength(1), reason: 'name: $raw');
+        expect(
+          errors.single.message,
+          contains(
+            'Skill "$raw" does not follow the Dart package published skill '
+            'naming convention for package "dart".',
+          ),
+          reason: 'name: $raw',
+        );
+        expect(
+          errors.single.message,
+          contains('Suggested name: "$suggested".'),
+          reason: 'name: $raw',
+        );
+        expect(
+          errors.single.markdownMessage,
+          contains('* **Current:** `$raw`'),
+          reason: 'name: $raw',
+        );
+        expect(
+          errors.single.markdownMessage,
+          contains('* **Suggested:** `$suggested`'),
+          reason: 'name: $raw',
+        );
+      }
+    });
+
     test('caches resolved package name in memory across upward tree walk on instance', () {
       final pkgDir = Directory(p.join(tempDir.path, 'cached_pkg'))..createSync(recursive: true);
       final pubspecFile = File(p.join(pkgDir.path, 'pubspec.yaml'))
@@ -417,6 +478,58 @@ description: Main skill
 
         expect(fixedContent, originalContent);
       });
+
+      test(
+        'rewrites numeric names as written and passes re-validation with invalid-skill-name',
+        () async {
+          final rule = PublishedSkillNameRule(
+            severity: AnalysisSeverity.error,
+            packageName: 'dart',
+          );
+          final validator = Validator(
+            ruleConfigs: {
+              PublishedSkillNameRule.ruleName: RuleConfig(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {
+                  PublishedSkillNameRule.packageNameParameter: 'dart',
+                }),
+              ),
+              NameFormatRule.ruleName: const RuleConfig(severity: AnalysisSeverity.error),
+            },
+          );
+
+          for (final (String raw, String expected) in [('007', 'dart-007'), ('1e3', 'dart-1e3')]) {
+            final String originalContent = buildFrontmatter(name: raw);
+            final String fixedContent = await rule.fix(
+              SkillContext(directory: tempDir, rawContent: originalContent),
+            );
+            expect(fixedContent, contains('name: $expected\n'), reason: 'fix $raw');
+
+            final Directory skillDir = await createDummySkill(
+              tempDir,
+              name: raw,
+              skillContent: originalContent,
+            );
+            final FixOutcome outcome = await SkillFixer(
+              validator: validator,
+              applyIgnores: (_) {},
+              onFixFailed: (ruleName, error) => fail('$ruleName fix threw $error'),
+            ).fix(await validator.validate(skillDir));
+
+            expect(outcome.content, contains('name: $expected\n'), reason: 'outcome $raw');
+            expect(outcome.directoryName, expected, reason: 'outcome $raw');
+            expect(outcome.result.validationErrors, isEmpty, reason: 'outcome $raw');
+
+            final Directory fixedDir = await createDummySkill(
+              tempDir,
+              name: outcome.directoryName,
+              skillContent: outcome.content,
+            );
+            final ValidationResult revalidated = await validator.validate(fixedDir);
+            expect(revalidated.validationErrors, isEmpty, reason: 're-validated $raw');
+          }
+        },
+      );
     });
   });
 }
