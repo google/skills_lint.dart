@@ -412,8 +412,8 @@ Future<Configuration?> _loadConfig(
 /// Each key that names no built-in rule is printed to standard error as a
 /// `Configuration warning:` line.
 /// [printWarnings] controls whether to print validation warnings.
-/// [fastFail] causes validation to stop on the first error. Ignored when
-/// [generateBaseline] is `true`.
+/// [fastFail] causes validation to stop after the first failing skill.
+/// Validation ignores [fastFail] when [generateBaseline] is `true`.
 /// [quiet] suppresses non-error/warning output.
 /// [generateBaseline] writes current errors to a baseline file instead of reporting them.
 /// [ignoreFileOverride] is an optional path to a baseline file to use.

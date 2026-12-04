@@ -70,8 +70,8 @@ class ValidationSession {
   /// * [ignoreFileOverride] specifies a custom file path containing lint ignores to load.
   /// * [customRules] contains programmatically injected custom skill rule checks.
   /// * [printWarnings] controls whether warnings are printed to stdout.
-  /// * [fastFail] controls whether validation stops immediately on the first
-  ///   error. Ignored when [generateBaseline] is `true`.
+  /// * [fastFail] controls whether validation stops after the first failing
+  ///   skill. Validation ignores [fastFail] when [generateBaseline] is `true`.
   /// * [quiet] controls whether success messages and other info logs are silenced.
   /// * [generateBaseline] controls whether the validation should output/update baseline ignores.
   /// * [fix] controls whether to apply fixable rule modifications directly to files.
@@ -161,9 +161,9 @@ class ValidationSession {
   final List<SkillRule> customRules;
   final bool printWarnings;
 
-  /// Whether validation stops on the first error.
+  /// Whether validation stops after the first failing skill.
   ///
-  /// Always `false` when [generateBaseline] is `true`.
+  /// Is always `false` when [generateBaseline] is `true`.
   final bool fastFail;
   final bool quiet;
   final bool generateBaseline;
