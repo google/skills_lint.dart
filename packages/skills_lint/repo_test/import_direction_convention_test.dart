@@ -97,6 +97,14 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'Pattern 1 (Separation of Validation from Orchestration): '
         'files under lib/src/models/ do not directly import validation, rules, reporters, or orchestration',
   ),
+  ForbiddenImportRule(
+    sources: PathMatcher(prefixes: ['lib/src/skill_name/']),
+    forbiddenTargets: PathMatcher(prefixes: ['lib/src/rules/']),
+    scope: ImportScope.direct,
+    architectureRule:
+        'Pattern 12 (Acyclic, One-Way Subsystem Imports): '
+        'a helper that rules share must not depend on a rule',
+  ),
 ];
 
 const List<String> _pureLayerPrefixes = ['lib/src/rules/', 'lib/src/models/'];

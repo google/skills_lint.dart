@@ -14,6 +14,8 @@ import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:test/test.dart';
 
+import 'test_utils.dart';
+
 void main() {
   group('resolveRuleConfigsFromCli - severity overrides', () {
     ArgParser createParser() => createArgParser('help');
@@ -53,11 +55,9 @@ void main() {
     late CheckType mockCheck;
 
     setUpAll(() {
-      mockCheck = const CheckType(
+      mockCheck = mockCheckType(
         name: mockCheckName,
-        defaultSeverity: AnalysisSeverity.disabled,
-        help: 'Mock rule for testing.',
-        parameterSchema: {
+        parameterSchema: const {
           'exclude': RuleParameterType.string,
           'max': RuleParameterType.integer,
           'strict': RuleParameterType.boolean,

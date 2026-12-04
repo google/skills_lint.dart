@@ -9,7 +9,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-import 'feature/yaml/yaml_limits.dart';
+import 'feature/yaml/frontmatter_parser.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/pub_archive.dart';
@@ -214,24 +214,12 @@ class Validator {
     String? activeDirectoryName,
     PubArchive? pubArchive,
   }) {
-    YamlMap? parsedYaml;
-    String? yamlParsingError;
-    try {
-      final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-      if (match == null) {
-        yamlParsingError = 'Missing YAML metadata in ${SkillContext.skillFileName}';
-      } else {
-        final String yamlStr = match.group(1)!;
-        final Object? frontmatter = YamlLimits.loadFrontmatter(yamlStr);
-        if (frontmatter is YamlMap) {
-          parsedYaml = frontmatter;
-        } else {
-          yamlParsingError = 'YAML frontmatter is not a map';
-        }
-      }
-    } on YamlException catch (e) {
-      yamlParsingError = 'Failed to parse YAML: $e';
-    }
+    final (YamlMap? parsedYaml, String? yamlParsingError) = switch (parseFrontmatter(content)) {
+      ParsedFrontmatter(:final YamlMap yaml) => (yaml, null),
+      MissingFrontmatter() => (null, 'Missing YAML metadata in ${SkillContext.skillFileName}'),
+      InvalidFrontmatterYaml(:final YamlException error) => (null, 'Failed to parse YAML: $error'),
+      NonMapFrontmatter() => (null, 'YAML frontmatter is not a map'),
+    };
 
     return SkillContext(
       directory: dir,

@@ -5,8 +5,8 @@
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
-import '../feature/yaml/yaml_limits.dart';
-import '../models/skill_context.dart';
+import '../feature/yaml/frontmatter_parser.dart';
+import '../models/skill_frontmatter.dart';
 import '../path_utils.dart';
 
 /// Whether [skillName] is [prefix] or starts with [prefix] followed by a
@@ -82,24 +82,12 @@ List<String> _tokenize(String input) =>
 /// Unchanged when [rename] returns `null`, or when the frontmatter has no
 /// non-empty scalar `name`.
 String renameSkillInFrontmatter(String rawContent, String? Function(String currentName) rename) {
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(rawContent);
-  if (match == null) {
-    return rawContent;
-  }
-  final String yamlStr = match.group(1)!;
-
-  final Object? yamlObj;
-  try {
-    yamlObj = YamlLimits.loadFrontmatter(yamlStr);
-  } on YamlException {
+  final FrontmatterParseResult parsed = parseFrontmatter(rawContent);
+  if (parsed is! ParsedFrontmatter) {
     return rawContent;
   }
 
-  if (yamlObj is! YamlMap) {
-    return rawContent;
-  }
-
-  final YamlNode? nameNode = yamlObj.nodes['name'];
+  final YamlNode? nameNode = parsed.yaml.nodes[SkillFrontmatter.keyName];
   if (nameNode == null ||
       nameNode is! YamlScalar ||
       nameNode.value == null ||
@@ -112,7 +100,7 @@ String renameSkillInFrontmatter(String rawContent, String? Function(String curre
     return rawContent;
   }
 
-  final int yamlOffset = rawContent.indexOf(yamlStr, match.start);
+  final int yamlOffset = parsed.block.yamlOffset;
   final SourceSpan span = nameNode.span;
   final String before = rawContent.substring(0, yamlOffset + span.start.offset);
   final String after = rawContent.substring(yamlOffset + span.end.offset);

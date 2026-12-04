@@ -202,7 +202,6 @@ jobs:
         with:
           path: packages/skills_lint/coverage/lcov.info
           min_coverage: 73
-          exclude: '**/*.g.dart'
 
   formatting:
     runs-on: ubuntu-latest

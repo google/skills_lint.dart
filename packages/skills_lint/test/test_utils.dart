@@ -9,7 +9,11 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
+import 'package:skills_lint/src/models/check_type.dart';
+import 'package:skills_lint/src/models/custom_rule_parameters.dart';
+import 'package:skills_lint/src/models/parameter_constraint.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
+import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
@@ -245,17 +249,35 @@ class FakePub {
 
 /// A custom rule that finds nothing, for checking how its name is handled.
 class QuietRule extends SkillRule {
-  QuietRule({this.name = 'my-custom-rule'});
+  QuietRule({this.name = 'my-custom-rule', this.severity = AnalysisSeverity.disabled});
 
   @override
   final String name;
 
   @override
-  AnalysisSeverity get severity => AnalysisSeverity.disabled;
+  final AnalysisSeverity severity;
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async => const [];
 }
+
+/// Builds a [CheckType] backed by [QuietRule] for tests that register a mock
+/// check.
+CheckType mockCheckType({
+  required String name,
+  AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled,
+  String help = 'Mock rule for testing.',
+  Map<String, RuleParameterType> parameterSchema = const {},
+  Map<String, ParameterConstraint> parameterConstraints = const {},
+}) => CheckType(
+  name: name,
+  defaultSeverity: defaultSeverity,
+  help: help,
+  parameterSchema: parameterSchema,
+  parameterConstraints: parameterConstraints,
+  create: (AnalysisSeverity severity, CustomRuleParameters _) =>
+      QuietRule(name: name, severity: severity),
+);
 
 /// Matches a message that reports [name] as unknown, in the section labeled
 /// [section], and suggesting [suggestions].

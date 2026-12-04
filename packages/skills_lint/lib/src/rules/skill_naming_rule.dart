@@ -6,8 +6,12 @@ import 'package:yaml/yaml.dart';
 
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/parameter_constraint.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -46,6 +50,28 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     accepts: _isNameLength,
   );
 
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if skill name follows the naming conventions set by its parameters.',
+    parameterSchema: {
+      prefixParameter: RuleParameterType.string,
+      maxLengthParameter: RuleParameterType.integer,
+    },
+    parameterConstraints: {
+      prefixParameter: prefixConstraint,
+      maxLengthParameter: maxLengthConstraint,
+    },
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      SkillNamingRule(
+        severity: severity,
+        prefix: parameters.getString(prefixParameter),
+        maxLength: parameters.getInt(maxLengthParameter),
+      );
+
   @override
   String get name => ruleName;
 
@@ -67,7 +93,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
       return const [];
     }
 
-    final YamlNode? nameNode = yaml.nodes['name'];
+    final YamlNode? nameNode = yaml.nodes[SkillFrontmatter.keyName];
     final String skillName = nameNode?.value?.toString().trim() ?? '';
     if (skillName.isEmpty) {
       return const [];

@@ -23,7 +23,7 @@ const Set<String> _forbiddenOverrideNames = {'==', 'hashCode', 'toString'};
 /// Reports string literals used as map keys or as indices.
 ///
 /// A key typed as a literal can be misspelled in one place and still
-/// compile, so a model that reads and writes the same key can drift apart.
+/// compile, so code that reads and writes the same key can drift apart.
 /// A named constant makes every use refer to one spelling.
 List<ConventionViolation> findStringLiteralKeys(Source source) {
   final List<ConventionViolation> violations = [];
@@ -154,13 +154,12 @@ void expectNoViolations(Iterable<ConventionViolation> violations, {required Stri
 }
 
 /// Parses every Dart file under [directories] into a [Source], sorted by
-/// path, skipping generated `*.g.dart` files.
+/// path.
 List<Source> parseDirectories(List<String> directories) {
-  final skippedSourceFile = RegExp(r'\.g\.dart$');
   final List<Source> sources = [];
   for (final directory in directories) {
     for (final File file in Directory(directory).listSync(recursive: true).whereType<File>()) {
-      if (file.path.endsWith('.dart') && !skippedSourceFile.hasMatch(file.path)) {
+      if (file.path.endsWith('.dart')) {
         final String path = p.posix.joinAll(p.split(p.normalize(file.path)));
         sources.add(Source(path, file.readAsStringSync()));
       }

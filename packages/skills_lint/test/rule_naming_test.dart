@@ -2,31 +2,17 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:skills_lint/skills_lint.dart';
-import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
-import 'package:skills_lint/src/rules/description_length_rule.dart';
-import 'package:skills_lint/src/rules/disallowed_field_rule.dart';
-import 'package:skills_lint/src/rules/name_format_rule.dart';
-import 'package:skills_lint/src/rules/relative_paths_rule.dart';
-import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
+import 'package:skills_lint/src/models/check_type.dart';
+import 'package:skills_lint/src/rule_registry.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('Rule Naming Conventions', () {
-    final List<SkillRule> rules = [
-      AbsolutePathsRule(),
-      DescriptionLengthRule(),
-      DisallowedFieldRule(),
-      NameFormatRule(),
-      RelativePathsRule(),
-      ValidYamlMetadataRule(),
-    ];
-
     final kebabCaseRegex = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
 
-    for (final rule in rules) {
-      test('Rule "${rule.runtimeType}" has valid kebab-case name', () {
-        expect(rule.name, matches(kebabCaseRegex));
+    for (final CheckType check in RuleRegistry.allChecks) {
+      test('Rule "${check.name}" has valid kebab-case name', () {
+        expect(check.name, matches(kebabCaseRegex));
       });
     }
   });

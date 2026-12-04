@@ -8,6 +8,8 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/pub_archive.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
@@ -33,6 +35,16 @@ class PubArchiveIncludesSkillRule extends SkillRule {
 
   static const String ruleName = 'pub-archive-includes-skill';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check that dart pub publish includes each skill in skills/ and the files it links to.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      PubArchiveIncludesSkillRule(severity: severity);
 
   /// The directory, under the package root, that holds published skills.
   static const String skillsDirectoryName = 'skills';

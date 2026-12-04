@@ -16,18 +16,19 @@ import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/skill_naming_rule.dart';
 import 'package:test/test.dart';
 
+import 'test_utils.dart';
+
 // A constraint that no built-in rule uses, so these tests exercise the
 // mechanism rather than one rule's policy.
 const _evenInteger = ParameterConstraint(description: 'an even integer', accepts: _isEven);
 
 bool _isEven(Object value) => value is int && value.isEven;
 
-const _mockCheck = CheckType(
+final CheckType _mockCheck = mockCheckType(
   name: 'mock-rule',
-  defaultSeverity: AnalysisSeverity.disabled,
   help: 'Mock rule.',
-  parameterSchema: {'count': RuleParameterType.integer, 'label': RuleParameterType.string},
-  parameterConstraints: {'count': _evenInteger},
+  parameterSchema: const {'count': RuleParameterType.integer, 'label': RuleParameterType.string},
+  parameterConstraints: const {'count': _evenInteger},
 );
 
 /// A value that each constrained built-in parameter must reject, keyed by
