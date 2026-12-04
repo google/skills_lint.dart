@@ -134,8 +134,7 @@ void _expectNone(Set<String> found, String fix) {
   expect(sorted, isEmpty, reason: '$fix\n${sorted.join('\n')}');
 }
 
-/// Lists the paths below `lib/src/` with `/` separators, excluding
-/// generated files.
+/// Lists the paths below `lib/src/` with `/` separators.
 Set<String> _libSrcFiles() => {
   for (final Source source in parseDirectories([_package.srcRoot]))
     _package.srcRelative(source.path)!,

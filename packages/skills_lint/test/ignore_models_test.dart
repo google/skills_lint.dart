@@ -77,6 +77,40 @@ void main() {
 
     test('negative handling on malformed JSON', () {
       expect(() => IgnoreEntry.fromJson(const {'rule_id': 123}), throwsA(isA<TypeError>()));
+      expect(
+        () => IgnoreEntry.fromJson(const {'rule_id': 'r', 'file_name': 'SKILL.md', 'subject': 7}),
+        throwsA(isA<TypeError>()),
+      );
+    });
+
+    test('tryParse parses valid entries and describes malformed ones', () {
+      final ({IgnoreEntry? entry, String? problem}) valid = IgnoreEntry.tryParse(const {
+        IgnoreEntry.ruleIdKey: 'rule1',
+        IgnoreEntry.fileNameKey: 'SKILL.md',
+        IgnoreEntry.subjectKey: 'a.md',
+      });
+      expect(valid.problem, isNull);
+      expect(valid.entry?.ruleId, equals('rule1'));
+      expect(valid.entry?.fileName, equals('SKILL.md'));
+      expect(valid.entry?.subject, equals('a.md'));
+
+      expect(IgnoreEntry.tryParse('not a map').problem, equals('must be a JSON object.'));
+      expect(
+        IgnoreEntry.tryParse(const {IgnoreEntry.ruleIdKey: 'rule1'}).problem,
+        equals('missing "file_name".'),
+      );
+      expect(
+        IgnoreEntry.tryParse(const {IgnoreEntry.fileNameKey: 3}).problem,
+        equals('missing "rule_id"; "file_name" must be a string.'),
+      );
+      expect(
+        IgnoreEntry.tryParse(const {
+          IgnoreEntry.ruleIdKey: 'rule1',
+          IgnoreEntry.fileNameKey: 'SKILL.md',
+          IgnoreEntry.subjectKey: 42,
+        }).problem,
+        equals('"subject" must be a string.'),
+      );
     });
   });
 
@@ -131,6 +165,20 @@ void main() {
     test('negative handling on malformed JSON', () {
       expect(
         () => SkillsIgnores.fromJson(const {'skills': 'not_a_map'}),
+        throwsA(isA<TypeError>()),
+      );
+      expect(
+        () => SkillsIgnores.fromJson(const {
+          'skills': {'skill-a': 'not_a_list'},
+        }),
+        throwsA(isA<TypeError>()),
+      );
+      expect(
+        () => SkillsIgnores.fromJson(const {
+          'skills': {
+            'skill-a': ['not_a_map'],
+          },
+        }),
         throwsA(isA<TypeError>()),
       );
     });

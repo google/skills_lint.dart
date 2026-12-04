@@ -4,6 +4,9 @@
 
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/models/ignore_entry.dart';
+import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:test/test.dart';
 
@@ -187,6 +190,96 @@ void main() {
       final IgnoresLoad result = await storage.load(file.path);
       expect(result.ignores.skills, isEmpty);
       expect(result.problems, hasLength(1));
+    });
+  });
+
+  group('SkillsIgnoresStorage.save', () {
+    test(
+      'writes two-space indented JSON with key and skill order and no trailing newline',
+      () async {
+        final String path = p.join(tempDir.path, 'saved.json');
+        final ignores = SkillsIgnores(
+          skills: {
+            'skill-b': [
+              IgnoreEntry(ruleId: 'description-too-long', fileName: 'SKILL.md'),
+              IgnoreEntry(
+                ruleId: 'check-relative-paths',
+                fileName: 'SKILL.md',
+                subject: 'docs/missing.md',
+              ),
+            ],
+            'skill-a': [
+              IgnoreEntry(ruleId: 'invalid-skill-name', fileName: 'SKILL.md', used: true),
+            ],
+          },
+        );
+
+        await storage.save(path, ignores);
+        final String written = await File(path).readAsString();
+
+        const expected =
+            '{\n'
+            '  "skills": {\n'
+            '    "skill-b": [\n'
+            '      {\n'
+            '        "rule_id": "description-too-long",\n'
+            '        "file_name": "SKILL.md"\n'
+            '      },\n'
+            '      {\n'
+            '        "rule_id": "check-relative-paths",\n'
+            '        "file_name": "SKILL.md",\n'
+            '        "subject": "docs/missing.md"\n'
+            '      }\n'
+            '    ],\n'
+            '    "skill-a": [\n'
+            '      {\n'
+            '        "rule_id": "invalid-skill-name",\n'
+            '        "file_name": "SKILL.md"\n'
+            '      }\n'
+            '    ]\n'
+            '  }\n'
+            '}';
+        expect(written, equals(expected));
+        expect(written.endsWith('\n'), isFalse);
+      },
+    );
+
+    test('round-trips load, save, and load again without changing skills or entries', () async {
+      final String sourcePath = p.join(tempDir.path, 'source.json');
+      final String savedPath = p.join(tempDir.path, 'round_trip.json');
+      await File(sourcePath).writeAsString('''
+{
+  "skills": {
+    "zeta": [
+      {"rule_id": "check-relative-paths", "file_name": "SKILL.md", "subject": "a.md"},
+      {"rule_id": "description-too-long", "file_name": "SKILL.md"}
+    ],
+    "alpha": [
+      {"rule_id": "invalid-skill-name", "file_name": "SKILL.md"}
+    ]
+  }
+}
+''');
+
+      final IgnoresLoad first = await storage.load(sourcePath);
+      expect(first.problems, isEmpty);
+
+      await storage.save(savedPath, first.ignores);
+      final IgnoresLoad second = await storage.load(savedPath);
+      expect(second.problems, isEmpty);
+
+      expect(second.ignores.skills.keys.toList(), equals(first.ignores.skills.keys.toList()));
+      for (final String skill in first.ignores.skills.keys) {
+        final List<IgnoreEntry> original = first.ignores.skills[skill]!;
+        final List<IgnoreEntry> reloaded = second.ignores.skills[skill]!;
+        expect(reloaded, hasLength(original.length), reason: 'skill $skill entry count');
+        for (var i = 0; i < original.length; i++) {
+          expect(reloaded[i].ruleId, equals(original[i].ruleId), reason: '$skill[$i].ruleId');
+          expect(reloaded[i].fileName, equals(original[i].fileName), reason: '$skill[$i].fileName');
+          expect(reloaded[i].subject, equals(original[i].subject), reason: '$skill[$i].subject');
+          expect(reloaded[i].used, isFalse, reason: '$skill[$i].used');
+        }
+      }
     });
   });
 }

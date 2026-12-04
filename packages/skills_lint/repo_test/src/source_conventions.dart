@@ -129,13 +129,12 @@ void expectNoViolations(Iterable<ConventionViolation> violations, {required Stri
 }
 
 /// Parses every Dart file under [directories] into a [Source], sorted by
-/// path, skipping generated `*.g.dart` files.
+/// path.
 List<Source> parseDirectories(List<String> directories) {
-  final skippedSourceFile = RegExp(r'\.g\.dart$');
   final List<Source> sources = [];
   for (final directory in directories) {
     for (final File file in Directory(directory).listSync(recursive: true).whereType<File>()) {
-      if (file.path.endsWith('.dart') && !skippedSourceFile.hasMatch(file.path)) {
+      if (file.path.endsWith('.dart')) {
         final String path = p.posix.joinAll(p.split(p.normalize(file.path)));
         sources.add(Source(path, file.readAsStringSync()));
       }

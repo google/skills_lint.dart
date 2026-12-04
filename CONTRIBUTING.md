@@ -133,18 +133,13 @@ test would skip the compiled binary.
 
 ### Coverage
 
-CI enforces a minimum line-coverage threshold for `lib/` (currently 73%),
-excluding generated `*.g.dart` files. To reproduce the same number locally:
+CI enforces a minimum line-coverage threshold for `lib/` (currently 73%).
+To reproduce the same number locally:
 
 ```bash
 dart test --coverage=coverage
-dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib --ignore-files='**/*.g.dart'
+dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib
 ```
-
-The `--ignore-files='**/*.g.dart'` flag drops generated files from the report so
-your local total matches the threshold CI enforces (CI applies the same
-exclusion via the `very_good_coverage` action's `exclude` input). Omit the flag
-to include generated files.
 
 CI feeds `coverage/lcov.info` to the
 [`very_good_coverage`](https://github.com/VeryGoodOpenSource/very_good_coverage)
