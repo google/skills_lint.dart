@@ -58,10 +58,13 @@ List<ConventionViolation> findForbiddenOverrides(Source source, {Set<String> all
 }
 
 /// Reports top-level and static constants whose initializer is only the name
-/// of another constant declared in [sources].
+/// of another constant declared in [sources], unless the declaration is
+/// annotated `@Deprecated`.
 ///
 /// An alias gives one value two names, so readers must check that both
-/// still mean the same thing, and a search for one name misses the other.
+/// still mean the same thing, and a search for one name misses the other. A
+/// deprecated alias is allowed because forwarding a deprecated public name
+/// to its replacement lets a constant move without breaking callers.
 List<ConventionViolation> findConstAliases(Iterable<Source> sources) {
   // Enum values are not constant declarations, so
   // `static const Severity defaultSeverity = Severity.error;` passes.
@@ -74,6 +77,9 @@ List<ConventionViolation> findConstAliases(Iterable<Source> sources) {
   final List<ConventionViolation> violations = [];
   for (final source in sources) {
     for (final VariableDeclaration constant in _constDeclarations(source)) {
+      if (_isDeprecatedConst(constant)) {
+        continue;
+      }
       final String? target = _aliasTarget(constant, declared);
       if (target != null) {
         final problem = '${constant.name.lexeme} aliases $target';
@@ -82,6 +88,25 @@ List<ConventionViolation> findConstAliases(Iterable<Source> sources) {
     }
   }
   return violations;
+}
+
+/// Whether the declaration enclosing [constant] carries a `@Deprecated`
+/// annotation.
+bool _isDeprecatedConst(VariableDeclaration constant) {
+  final AstNode? declaration = constant.parent?.parent;
+  if (declaration is! AnnotatedNode) {
+    return false;
+  }
+  return declaration.metadata.any(_isDeprecatedAnnotation);
+}
+
+/// Whether [annotation] is `@Deprecated`.
+bool _isDeprecatedAnnotation(Annotation annotation) {
+  final Identifier identifier = annotation.name;
+  final String name = identifier is PrefixedIdentifier
+      ? identifier.identifier.name
+      : identifier.name;
+  return name == 'Deprecated';
 }
 
 /// The top-level and static `const` variables declared in [source].

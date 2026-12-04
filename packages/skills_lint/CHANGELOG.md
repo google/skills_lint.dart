@@ -24,6 +24,7 @@
 
 - Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 - `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
+- Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey`.
 
 ### Bug fixes
 

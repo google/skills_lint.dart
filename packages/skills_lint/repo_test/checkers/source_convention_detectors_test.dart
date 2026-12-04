@@ -97,6 +97,33 @@ class Other {
       expect(violations.single.problem, '_fileName aliases SkillContext.fileName');
     });
 
+    test('allows @Deprecated aliases on static fields and top-level constants', () {
+      final source = Source.snippet('''
+const int topLevel = 1;
+@Deprecated('Use topLevel')
+const int deprecatedTopLevelAlias = topLevel;
+const int unannotatedTopLevelAlias = topLevel;
+
+class Limits {
+  static const int max = 1024;
+  @Deprecated('Use Limits.max')
+  static const int deprecatedFieldAlias = Limits.max;
+  static const int unannotatedFieldAlias = Limits.max;
+}
+''');
+      expect(_lines(findConstAliases([source])), [4, 10]);
+    });
+
+    test('reports an alias annotated with something other than @Deprecated', () {
+      final source = Source.snippet('''
+const Object tag = Object();
+const int topLevel = 1;
+@tag
+const int taggedAlias = topLevel;
+''');
+      expect(_lines(findConstAliases([source])), [4]);
+    });
+
     test('ignores enum values, literals, expressions, and local consts', () {
       final source = Source.snippet('''
 enum Severity { error }

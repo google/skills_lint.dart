@@ -188,7 +188,7 @@ void main() {
       final Object? yamlObj = patch.toYaml();
       expect(yamlObj, isA<Map<String, Object?>>());
       final Map<String, Object?> map = (yamlObj as Map<String, Object?>?)!;
-      expect(map[ConfigParser.severityKey], equals('error'));
+      expect(map[RuleConfig.keySeverity], equals('error'));
     });
 
     test('a false mayFix without parameters is written as a map, not a severity string', () {
@@ -206,7 +206,7 @@ void main() {
       );
       final Object? patchYaml = patch.toYaml();
       expect(patchYaml, isA<Map<String, Object?>>());
-      expect((patchYaml! as Map<String, Object?>)[ConfigParser.fixKey], isFalse);
+      expect((patchYaml! as Map<String, Object?>)[RuleConfig.keyFix], isFalse);
 
       final config = RuleConfig(
         severity: AnalysisSeverity.error,
@@ -215,7 +215,7 @@ void main() {
       );
       final Object configYaml = config.toYaml();
       expect(configYaml, isA<Map<String, Object?>>());
-      expect((configYaml as Map<String, Object?>)[ConfigParser.fixKey], isFalse);
+      expect((configYaml as Map<String, Object?>)[RuleConfig.keyFix], isFalse);
     });
   });
 }

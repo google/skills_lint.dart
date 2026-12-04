@@ -43,7 +43,7 @@ void main() {
       expectNoViolations(violations, fix: _forbiddenOverrideFix);
     });
 
-    test('no constant in bin/ or lib/ is declared as an alias of another constant', () {
+    test('no constant in bin/ or lib/ aliases another constant unless @Deprecated', () {
       expectNoViolations(findConstAliases(under(shippedDirectories)), fix: _constAliasFix);
     });
 
@@ -86,7 +86,9 @@ final String _forbiddenOverrideFix = () {
 }();
 
 const String _constAliasFix =
-    'Delete the second constant and reference the original constant directly.';
+    'Delete the second constant and reference the original constant directly. '
+    'If the constant is a shipped public name kept as a forwarder to its '
+    'replacement, annotate the declaration with `@Deprecated`.';
 
 const String _skipFix =
     'Pass the reason as the `skip:` string, so the test runner prints it next to '

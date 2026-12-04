@@ -42,8 +42,9 @@ class ConfigParser {
   static const String individualSkillsKey = 'individual_skills';
   static const String pathKey = 'path';
   static const String ignoreFileKey = 'ignore_file';
-  static const String severityKey = 'severity';
-  static const String fixKey = 'fix';
+
+  @Deprecated('Use RuleConfig.keySeverity')
+  static const String severityKey = RuleConfig.keySeverity;
 
   static const Set<String> _allowedTopLevelKeys = {rulesKey, directoriesKey, individualSkillsKey};
   static const Set<String> _allowedDirectoryKeys = {pathKey, rulesKey, ignoreFileKey};
@@ -354,7 +355,7 @@ class ConfigParser {
     final bool? mayFix = _parseFix(value, ruleName, contextLabel, parsingErrors);
 
     final AnalysisSeverity? severity = _parseSeverity(
-      value[severityKey],
+      value[RuleConfig.keySeverity],
       ruleName,
       contextLabel,
       parsingErrors,
@@ -362,7 +363,8 @@ class ConfigParser {
 
     final parameters = <String, Object?>{
       for (final Object? key in value.keys)
-        if (key.toString() != severityKey && key.toString() != fixKey) key.toString(): value[key],
+        if (key.toString() != RuleConfig.keySeverity && key.toString() != RuleConfig.keyFix)
+          key.toString(): value[key],
     };
 
     final CustomRuleParameters? customParams = parameters.isNotEmpty
@@ -541,16 +543,18 @@ class ConfigParser {
     String contextLabel,
     List<String> parsingErrors,
   ) {
-    final Object? fix = value[fixKey];
+    final Object? fix = value[RuleConfig.keyFix];
     if (fix != null && !RuleRegistry.fixableRuleNames.contains(ruleName)) {
-      parsingErrors.add('$contextLabel: rule "$ruleName" has no fix, so "$fixKey" does not apply.');
+      parsingErrors.add(
+        '$contextLabel: rule "$ruleName" has no fix, so "${RuleConfig.keyFix}" does not apply.',
+      );
       return null;
     }
     if (fix == null || fix is bool) {
       return fix as bool?;
     }
     parsingErrors.add(
-      '$contextLabel: "$fixKey" for rule "$ruleName" must be true or false; '
+      '$contextLabel: "${RuleConfig.keyFix}" for rule "$ruleName" must be true or false; '
       'got "$fix" (${fix.runtimeType}). Using the inherited value.',
     );
     return null;

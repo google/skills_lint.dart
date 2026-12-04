@@ -253,7 +253,7 @@ ArgParser createArgParser(String helpFlag) {
 
     if (RuleRegistry.fixableRuleNames.contains(check.name)) {
       parser.addFlag(
-        check.parameterFlag(ConfigParser.fixKey),
+        check.parameterFlag(RuleConfig.keyFix),
         defaultsTo: RuleConfig.defaultMayFix,
         help: "Let --fix change files for rule '${check.name}'.",
       );
@@ -687,7 +687,7 @@ Map<String, bool> _resolveMayFixOverrides(ArgResults results) {
     if (!RuleRegistry.fixableRuleNames.contains(check.name)) {
       continue;
     }
-    final String flag = check.parameterFlag(ConfigParser.fixKey);
+    final String flag = check.parameterFlag(RuleConfig.keyFix);
     if (results.options.contains(flag) && results.wasParsed(flag)) {
       overrides[check.name] = results[flag] as bool;
     }

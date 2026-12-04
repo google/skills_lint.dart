@@ -287,9 +287,9 @@ List<String> _cliArgs(CheckType check, Setting? setting) {
     case null:
       break;
     case true:
-      args.add('--${check.parameterFlag(ConfigParser.fixKey)}');
+      args.add('--${check.parameterFlag(RuleConfig.keyFix)}');
     case false:
-      args.add('--no-${check.parameterFlag(ConfigParser.fixKey)}');
+      args.add('--no-${check.parameterFlag(RuleConfig.keyFix)}');
   }
   for (final MapEntry<String, Object?> parameter in setting?.parameters.entries ?? const []) {
     final flag = '--${check.parameterFlag(parameter.key)}';
