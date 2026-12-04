@@ -293,36 +293,24 @@ class ValidationSession {
       return true;
     }
 
-    final Map<String, RuleConfig> resolvedConfigs = _configResolver.resolveRuleConfigs(
-      normalizedSkillPath,
-    );
     final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
-    final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
-
     final String ignorePath = _resolveIgnorePath(localIgnoreFile, skillDir);
     final SkillsIgnores ignores = await _loadIgnores(
       ignorePath,
       isCustomIgnoreFile: localIgnoreFile != null,
     );
-
-    // The workflow adds no results, so this skill's result lands at
-    // [resultIndex] when it is added below.
-    final int resultIndex = _results.length;
     // Without a configured ignore file, the skill's own ignore file moves
     // with the skill directory when --fix renames it.
     final IgnorePathFor ignorePathFor = localIgnoreFile == null
         ? (Directory dir) => p.join(dir.path, defaultIgnoreFileName)
         : (Directory _) => ignorePath;
-    final ValidationResult finalResult = await _runValidationWorkflow(
+    final (:ValidationResult result, :bool shouldContinue) = await _processSkill(
       skillDir: skillDir,
-      validator: validator,
       ignores: ignores,
       ignorePathFor: ignorePathFor,
-      resultIndex: resultIndex,
     );
-    _results.add(finalResult);
 
-    final Directory effectiveSkillDir = finalResult.context?.directory ?? skillDir;
+    final Directory effectiveSkillDir = result.context?.directory ?? skillDir;
     final String effectiveSkillName = p.basename(effectiveSkillDir.path);
     final String effectiveIgnorePath = ignorePathFor(effectiveSkillDir);
     if (generateBaseline) {
@@ -344,10 +332,7 @@ class ValidationSession {
       }
     }
 
-    if (!finalResult.isValid && fastFail) {
-      return false;
-    }
-    return true;
+    return shouldContinue;
   }
 
   /// Validates every skill directory under a root passed via
@@ -429,12 +414,7 @@ class ValidationSession {
   ) async {
     // [rootDir] is already anchored, so its children are absolute as well.
     final String normalizedSkillPath = p.normalize(entity.path);
-    final Map<String, RuleConfig> resolvedConfigs = _configResolver.resolveRuleConfigs(
-      normalizedSkillPath,
-    );
     final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
-    final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
-
     final String ignorePath = _resolveIgnorePath(localIgnoreFile, rootDir);
     final SkillsIgnores ignores = await _getIgnoresForSkill(
       localIgnoreFile,
@@ -442,22 +422,12 @@ class ValidationSession {
       loadedIgnoresCache,
     );
 
-    // The workflow adds no results, so this skill's result lands at
-    // [resultIndex] when it is added below.
-    final int resultIndex = _results.length;
-    final ValidationResult finalResult = await _runValidationWorkflow(
+    final (:bool shouldContinue, result: _) = await _processSkill(
       skillDir: entity,
-      validator: validator,
       ignores: ignores,
       ignorePathFor: (Directory _) => ignorePath,
-      resultIndex: resultIndex,
     );
-    _results.add(finalResult);
-
-    if (!finalResult.isValid && fastFail) {
-      return false;
-    }
-    return true;
+    return shouldContinue;
   }
 
   Future<SkillsIgnores> _getIgnoresForSkill(
@@ -647,18 +617,27 @@ class ValidationSession {
   static String baselineFileName(String errorFile, Directory skillDir, {p.Context? pathContext}) =>
       ignore_matching.baselineFileName(errorFile, skillDir, pathContext: pathContext);
 
-  /// Validates [skillDir], applies fixes if requested, and (when
-  /// [generateBaseline] is set) updates [ignores] in memory with any new
-  /// baseline entries for this skill. The caller is responsible for
-  /// persisting [ignores] to disk once after all skills are processed —
-  /// see [_saveBaseline].
-  Future<ValidationResult> _runValidationWorkflow({
+  /// Validates [skillDir], applies fixes if requested, records the result in
+  /// [_results] and [_validatedSkills], and updates [ignores] in memory when
+  /// [generateBaseline] is set.
+  ///
+  /// [skillDir] must hold an already-anchored path. [ignorePathFor] locates
+  /// the ignore file for a skill directory, allowing a per-skill default file
+  /// to move with the directory when `--fix` renames it.
+  ///
+  /// The caller persists [ignores] and reports stale entries at the right
+  /// boundary (immediately for an individual skill, or after the loop for a
+  /// root).
+  Future<({ValidationResult result, bool shouldContinue})> _processSkill({
     required Directory skillDir,
-    required Validator validator,
     required SkillsIgnores ignores,
     required IgnorePathFor ignorePathFor,
-    required int resultIndex,
   }) async {
+    final String normalizedSkillPath = p.normalize(skillDir.path);
+    final Map<String, RuleConfig> resolvedConfigs = _configResolver.resolveRuleConfigs(
+      normalizedSkillPath,
+    );
+    final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
     final String skillName = p.basename(skillDir.path);
     final List<IgnoreEntry> skillIgnores = ignores.skills[skillName] ?? [];
 
@@ -677,6 +656,8 @@ class ValidationSession {
       ignorePathFor: ignorePathFor,
     );
 
+    final int resultIndex = _results.length;
+    _results.add(finalResult);
     final Directory effectiveSkillDir = finalResult.context?.directory ?? skillDir;
     final String effectiveName = p.basename(effectiveSkillDir.path);
     final String effectiveIgnorePath = ignorePathFor(effectiveSkillDir);
@@ -702,7 +683,7 @@ class ValidationSession {
       );
     }
 
-    return finalResult;
+    return (result: finalResult, shouldContinue: finalResult.isValid || !fastFail);
   }
 
   /// Validates [skillDir] with [validator] and marks diagnostics covered by
