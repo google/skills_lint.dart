@@ -29,7 +29,7 @@
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
-- `--generate-baseline` (and `generateBaseline: true` in `validateSkills` and `ValidationSession`) ignores `--fast-fail` / `fastFail`, so generating a baseline validates every target, writes all errors to the ignore file, sets `ValidationSession.fastFail` to `false`, and exits `0` for both `-s` and `-d`. [#242](https://github.com/google/skills_lint.dart/issues/242)
+- `--generate-baseline` (and `generateBaseline: true` in `validateSkills` / `ValidationSession`) ignores `--fast-fail`, validating every target and exiting `0` for `-s` and `-d`. [#242](https://github.com/google/skills_lint.dart/issues/242)
 
 ## 0.5.3+1
 
