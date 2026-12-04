@@ -80,4 +80,36 @@ void main() {
       );
     });
   });
+
+  group('onStaleIgnoreFound', () {
+    test('names the skill directory when fullPath is provided', () {
+      final out = StringBuffer();
+      TextReporter(out: out, err: StringBuffer()).onStaleIgnoreFound(
+        ruleId: 'invalid-skill-name',
+        skillName: 'my-skill',
+        fullPath: '/skills/my-skill',
+      );
+
+      expect(
+        out.toString().trim(),
+        "Stale ignore entry found for rule 'invalid-skill-name' in skill "
+        "'my-skill' at '/skills/my-skill'. Consider removing it.",
+      );
+    });
+
+    test('omits the path when fullPath is null', () {
+      final out = StringBuffer();
+      TextReporter(out: out, err: StringBuffer()).onStaleIgnoreFound(
+        ruleId: 'check-relative-paths',
+        skillName: 'removed-skill',
+        subject: '../../RULES.md',
+      );
+
+      expect(
+        out.toString().trim(),
+        "Stale ignore entry found for rule 'check-relative-paths' "
+        "(subject: '../../RULES.md') in skill 'removed-skill'. Consider removing it.",
+      );
+    });
+  });
 }

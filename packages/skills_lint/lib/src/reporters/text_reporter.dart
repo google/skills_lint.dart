@@ -163,13 +163,14 @@ class TextReporter extends Reporter {
   void onStaleIgnoreFound({
     required String ruleId,
     required String skillName,
-    required String fullPath,
+    String? fullPath,
     String? subject,
   }) {
     final subjectClause = subject != null ? " (subject: '$subject')" : '';
+    final locationClause = fullPath != null ? " at '$fullPath'" : '';
     out.writeln(
       "Stale ignore entry found for rule '$ruleId'$subjectClause in skill "
-      "'$skillName' at '$fullPath'. Consider removing it.",
+      "'$skillName'$locationClause. Consider removing it.",
     );
   }
 

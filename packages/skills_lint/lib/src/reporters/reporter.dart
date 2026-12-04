@@ -153,11 +153,17 @@ abstract class Reporter {
     );
   }
 
-  /// Called when an ignore entry was not matched by any finding.
+  /// Called when an ignore entry for [ruleId] in [skillName] was not matched
+  /// by any finding.
+  ///
+  /// [fullPath] is the validated skill directory when one unique directory
+  /// matched [skillName], or `null` when no directory matched or more than one
+  /// matched. [subject] is the entry's subject, or `null` for a whole-file
+  /// entry.
   void onStaleIgnoreFound({
     required String ruleId,
     required String skillName,
-    required String fullPath,
+    String? fullPath,
     String? subject,
   }) {}
 

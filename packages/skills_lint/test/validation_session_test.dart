@@ -521,6 +521,162 @@ void main() {
         expect(await isSuppressedBy(r'references\guide.md'), isTrue);
       });
     });
+
+    group('reportStaleIgnores', () {
+      test('reports stale entries once across targets for direct callers', () async {
+        final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
+        final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
+        await createDummySkill(
+          root1,
+          name: 'skill-a',
+          skillContent: '${buildFrontmatter(name: 'skill-a')}Body\n',
+        );
+        await createDummySkill(
+          root2,
+          name: 'skill-b',
+          skillContent: '${buildFrontmatter(name: 'Skill_B')}Body\n',
+        );
+        final String ignorePath = p.join(tempDir.path, 'shared.json');
+        await File(ignorePath).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'skill-a': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'skill-b': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'missing-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(() async {
+          final ValidationSession session = createTestSession(ignoreFileOverride: ignorePath);
+          await session.processSkillRoot(root1.path);
+          await session.processSkillRoot(root2.path);
+          session.reportStaleIgnores();
+          // Calling reportStaleIgnores again must not emit duplicates.
+          session.reportStaleIgnores();
+        }, stdout: () => out);
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        final String expectedSkillAPath = p.normalize(p.join(root1.path, 'skill-a'));
+        final expectedSkillALine =
+            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'skill-a' "
+            "at '$expectedSkillAPath'. Consider removing it.";
+        const expectedMissingLine =
+            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'missing-skill'. "
+            'Consider removing it.';
+        expect(staleLines, unorderedEquals([expectedSkillALine, expectedMissingLine]));
+      });
+
+      test(
+        'omits path when two validated directories share a skill name and ignore file',
+        () async {
+          final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
+          final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
+          for (final root in [root1, root2]) {
+            await createDummySkill(
+              root,
+              name: 'dup-skill',
+              skillContent: '${buildFrontmatter(name: 'dup-skill')}Body\n',
+            );
+          }
+          final String ignorePath = p.join(tempDir.path, 'shared.json');
+          await File(ignorePath).writeAsString(
+            jsonEncode({
+              SkillsIgnores.skillsKey: {
+                'dup-skill': [
+                  {
+                    IgnoreEntry.ruleIdKey: 'invalid-skill-name',
+                    IgnoreEntry.fileNameKey: 'SKILL.md',
+                  },
+                ],
+              },
+            }),
+          );
+
+          final out = CapturedOutput();
+          await IOOverrides.runZoned(() async {
+            final ValidationSession session = createTestSession(ignoreFileOverride: ignorePath);
+            await session.processSkillRoot(root1.path);
+            await session.processSkillRoot(root2.path);
+            session.reportStaleIgnores();
+          }, stdout: () => out);
+
+          final List<String> staleLines = out.buffer
+              .toString()
+              .split('\n')
+              .where((line) => line.startsWith('Stale ignore entry'))
+              .toList();
+          const expectedDupLine =
+              "Stale ignore entry found for rule 'invalid-skill-name' in skill 'dup-skill'. "
+              'Consider removing it.';
+          expect(staleLines, [expectedDupLine]);
+        },
+      );
+
+      test('after a fast-fail stop, reports stale entries for validated skills only', () async {
+        final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+        await createDummySkill(
+          root,
+          name: 'a-valid',
+          skillContent: '${buildFrontmatter(name: 'a-valid')}Body\n',
+        );
+        await createDummySkill(
+          root,
+          name: 'b-broken',
+          skillContent: '${buildFrontmatter(name: 'Bad_Name')}Body\n',
+        );
+        await createDummySkill(
+          root,
+          name: 'c-unreached',
+          skillContent: '${buildFrontmatter(name: 'Still_Bad')}Body\n',
+        );
+        await File(p.join(root.path, defaultIgnoreFileName)).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'a-valid': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'c-unreached': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(
+          () async {
+            final ValidationSession session = createTestSession(fastFail: true);
+            await session.processSkillRoot(root.path);
+            session.reportStaleIgnores();
+          },
+          stdout: () => out,
+          stderr: CapturedOutput.new,
+        );
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        final String expectedValidPath = p.normalize(p.join(root.path, 'a-valid'));
+        final expectedValidLine =
+            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'a-valid' "
+            "at '$expectedValidPath'. Consider removing it.";
+        expect(staleLines, [expectedValidLine]);
+      });
+    });
   });
 
   group('pub archive', () {

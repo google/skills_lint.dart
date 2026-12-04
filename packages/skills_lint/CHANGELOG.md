@@ -20,6 +20,7 @@
 
 - Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 - `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
+- Added `ValidationSession.reportStaleIgnores()` to report unused ignore entries once across all ignore files loaded in a session. Callers driving `ValidationSession` directly call `reportStaleIgnores()` after processing targets.
 
 ### Bug fixes
 
@@ -29,6 +30,7 @@
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
+- A shared ignore file no longer reports another target's entries as stale. Stale ignore lines now print once at the end of text output and omit the path when no single skill directory matched. [#243](https://github.com/google/skills_lint.dart/issues/243)
 
 ## 0.5.3+1
 

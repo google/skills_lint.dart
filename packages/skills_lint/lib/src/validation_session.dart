@@ -59,7 +59,8 @@ typedef IgnorePathFor = String Function(Directory skillDir);
 /// result never depends on the directory the process started in.
 ///
 /// Callers invoke [processIndividualSkill] for each `--skill` path and
-/// [processSkillRoot] for each `--skills-directory` path, then optionally
+/// [processSkillRoot] for each `--skills-directory` path, then
+/// [revalidateAfterRenames], [reportStaleIgnores], and optionally
 /// [reportNoSkillsValidated] to emit the "no skills found" diagnostics.
 /// The failure state of the session is exposed via [anyFailed] and [anySkillsValidated].
 class ValidationSession {
@@ -170,8 +171,12 @@ class ValidationSession {
 
   final List<ValidationResult> _results = [];
   final List<_ValidatedSkill> _validatedSkills = [];
+  final Map<String, SkillsIgnores> _loadedIgnores = {};
+  final Set<String> _rootIgnorePaths = {};
   final Set<String> _renamedIgnorePaths = {};
   bool _anySkillRenamed = false;
+  bool _stoppedEarly = false;
+  bool _staleIgnoresReported = false;
 
   /// All validation results collected during this session.
   List<ValidationResult> get results => List.unmodifiable(_results);
@@ -275,7 +280,7 @@ class ValidationSession {
     final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
 
     final String ignorePath = _resolveIgnorePath(localIgnoreFile, skillDir);
-    final SkillsIgnores ignores = await _loadIgnores(
+    final SkillsIgnores ignores = await _getIgnores(
       ignorePath,
       isCustomIgnoreFile: localIgnoreFile != null,
     );
@@ -299,30 +304,17 @@ class ValidationSession {
     _results.add(finalResult);
 
     final Directory effectiveSkillDir = finalResult.context?.directory ?? skillDir;
-    final String effectiveSkillName = p.basename(effectiveSkillDir.path);
     final String effectiveIgnorePath = ignorePathFor(effectiveSkillDir);
     if (generateBaseline) {
       await _saveBaseline(effectiveIgnorePath, ignores);
-    } else {
-      if (_renamedIgnorePaths.remove(effectiveIgnorePath)) {
-        await _saveBaseline(effectiveIgnorePath, ignores);
-      }
-      final String fullPath = p.absolute(effectiveSkillDir.path);
-      for (final IgnoreEntry ignore in ignores.skills[effectiveSkillName] ?? const []) {
-        if (!ignore.used) {
-          _reporter.onStaleIgnoreFound(
-            ruleId: ignore.ruleId,
-            skillName: effectiveSkillName,
-            fullPath: fullPath,
-            subject: ignore.subject,
-          );
-        }
-      }
+    } else if (_renamedIgnorePaths.remove(effectiveIgnorePath)) {
+      await _saveBaseline(effectiveIgnorePath, ignores);
     }
 
     if (!finalResult.isValid) {
       _anyFailed = true;
       if (fastFail) {
+        _stoppedEarly = true;
         return false;
       }
     }
@@ -384,10 +376,9 @@ class ValidationSession {
     }
     entities.sort((a, b) => a.path.compareTo(b.path));
 
-    // Keep a cache of loaded ignores to avoid loading/saving the same ignore file multiple times,
-    // and to accumulate ignore usages correctly across all skills.
-    final Map<String, SkillsIgnores> loadedIgnoresCache = {};
-    var stoppedEarly = false;
+    // Track which session-cached ignore files this root touches so baseline
+    // and rename saves write only those files.
+    final Set<String> touchedIgnorePaths = {};
 
     for (final entity in entities) {
       if (entity is! Directory || p.basename(entity.path).startsWith('.')) {
@@ -397,18 +388,22 @@ class ValidationSession {
       final bool shouldContinue = await _processRootSkillEntity(
         entity,
         rootDir,
-        loadedIgnoresCache,
+        touchedIgnorePaths,
       );
       if (!shouldContinue) {
-        stoppedEarly = true;
+        _stoppedEarly = true;
         break;
       }
     }
 
-    await _finalizeIgnoresForRoot(loadedIgnoresCache, rootDir, stoppedEarly: stoppedEarly);
+    await _finalizeIgnoresForRoot(touchedIgnorePaths);
     await revalidateAfterRenames();
 
-    return !(_anyFailed && fastFail);
+    if (_anyFailed && fastFail) {
+      _stoppedEarly = true;
+      return false;
+    }
+    return true;
   }
 
   /// Processes and validates a single skill directory ([entity]) located
@@ -416,7 +411,7 @@ class ValidationSession {
   Future<bool> _processRootSkillEntity(
     Directory entity,
     Directory rootDir,
-    Map<String, SkillsIgnores> loadedIgnoresCache,
+    Set<String> touchedIgnorePaths,
   ) async {
     // [rootDir] is already anchored, so its children are absolute as well.
     final String normalizedSkillPath = p.normalize(entity.path);
@@ -425,11 +420,12 @@ class ValidationSession {
     final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
 
     final String ignorePath = _resolveIgnorePath(localIgnoreFile, rootDir);
-    final SkillsIgnores ignores = await _getIgnoresForSkill(
-      localIgnoreFile,
-      rootDir,
-      loadedIgnoresCache,
+    final SkillsIgnores ignores = await _getIgnores(
+      ignorePath,
+      isCustomIgnoreFile: localIgnoreFile != null,
     );
+    _rootIgnorePaths.add(ignorePath);
+    touchedIgnorePaths.add(ignorePath);
 
     _anySkillsValidated = true;
     // The workflow adds no results, so this skill's result lands at
@@ -453,33 +449,26 @@ class ValidationSession {
     return true;
   }
 
-  Future<SkillsIgnores> _getIgnoresForSkill(
-    String? localIgnoreFile,
-    Directory rootDir,
-    Map<String, SkillsIgnores> loadedIgnoresCache,
-  ) async {
-    final String ignorePath = _resolveIgnorePath(localIgnoreFile, rootDir);
-
-    if (loadedIgnoresCache.containsKey(ignorePath)) {
-      return loadedIgnoresCache[ignorePath]!;
+  Future<SkillsIgnores> _getIgnores(String ignorePath, {required bool isCustomIgnoreFile}) async {
+    final SkillsIgnores? cached = _loadedIgnores[ignorePath];
+    if (cached != null) {
+      return cached;
     }
 
     final SkillsIgnores ignores = await _loadIgnores(
       ignorePath,
-      isCustomIgnoreFile: localIgnoreFile != null,
+      isCustomIgnoreFile: isCustomIgnoreFile,
     );
-    loadedIgnoresCache[ignorePath] = ignores;
+    _loadedIgnores[ignorePath] = ignores;
     return ignores;
   }
 
-  Future<void> _finalizeIgnoresForRoot(
-    Map<String, SkillsIgnores> loadedIgnoresCache,
-    Directory rootDir, {
-    required bool stoppedEarly,
-  }) async {
-    for (final MapEntry<String, SkillsIgnores> entry in loadedIgnoresCache.entries) {
-      final String ignorePath = entry.key;
-      final SkillsIgnores ignores = entry.value;
+  Future<void> _finalizeIgnoresForRoot(Set<String> touchedIgnorePaths) async {
+    for (final ignorePath in touchedIgnorePaths) {
+      final SkillsIgnores? ignores = _loadedIgnores[ignorePath];
+      if (ignores == null) {
+        continue;
+      }
 
       if (generateBaseline) {
         await _saveBaseline(ignorePath, ignores);
@@ -490,20 +479,62 @@ class ValidationSession {
       if (_renamedIgnorePaths.remove(ignorePath)) {
         await _saveBaseline(ignorePath, ignores);
       }
-      // After a fast-fail stop, unused entries may belong to skills this run
-      // did not validate, so they are not known to be stale.
-      if (!stoppedEarly) {
-        _reportStaleIgnores(ignores, rootDir);
-      }
     }
   }
 
-  void _reportStaleIgnores(SkillsIgnores ignores, Directory rootDir) {
+  /// Reports unused ignore entries across all ignore files loaded during this
+  /// session.
+  ///
+  /// Does nothing when [generateBaseline] is true or when stale entries have
+  /// already been reported for this session. Unused entries for skills
+  /// validated in this session are reported with the skill directory path when
+  /// a single unique directory matched the skill name. Unused entries for
+  /// skills not validated in this session are reported without a path only for
+  /// ignore files used by [processSkillRoot] when no target stopped early under
+  /// [fastFail].
+  void reportStaleIgnores() {
+    if (generateBaseline || _staleIgnoresReported) {
+      return;
+    }
+    _staleIgnoresReported = true;
+
+    final Map<String, Map<String, Set<String>>> validatedPathsByIgnore = {};
+    for (final _ValidatedSkill skill in _validatedSkills) {
+      final String skillName = p.basename(skill.skillDir.path);
+      final Map<String, Set<String>> bySkill = validatedPathsByIgnore.putIfAbsent(
+        skill.ignorePath,
+        () => {},
+      );
+      bySkill.putIfAbsent(skillName, () => {}).add(p.normalize(skill.skillDir.path));
+    }
+
+    for (final MapEntry<String, SkillsIgnores> loaded in _loadedIgnores.entries) {
+      final String ignorePath = loaded.key;
+      final SkillsIgnores ignores = loaded.value;
+      _reportStaleIgnoresForFile(
+        ignores,
+        validatedBySkill: validatedPathsByIgnore[ignorePath] ?? const {},
+        reportUnvalidatedSkills: !_stoppedEarly && _rootIgnorePaths.contains(ignorePath),
+      );
+    }
+  }
+
+  void _reportStaleIgnoresForFile(
+    SkillsIgnores ignores, {
+    required Map<String, Set<String>> validatedBySkill,
+    required bool reportUnvalidatedSkills,
+  }) {
     for (final MapEntry<String, List<IgnoreEntry>> skillEntry in ignores.skills.entries) {
       final String skillName = skillEntry.key;
+      final Set<String>? validatedPaths = validatedBySkill[skillName];
+      if (validatedPaths == null && !reportUnvalidatedSkills) {
+        continue;
+      }
+      final String? fullPath = validatedPaths != null && validatedPaths.length == 1
+          ? validatedPaths.single
+          : null;
       for (final IgnoreEntry ignore in skillEntry.value) {
         if (!ignore.used) {
-          final String fullPath = p.normalize(p.join(rootDir.path, skillName));
           _reporter.onStaleIgnoreFound(
             ruleId: ignore.ruleId,
             skillName: skillName,
@@ -1074,6 +1105,15 @@ class ValidationSession {
     final List<IgnoreProblem>? problems = _ignoreFilesWithErrors.remove(oldIgnorePath);
     if (problems != null) {
       _ignoreFilesWithErrors[ignorePath] = problems;
+    }
+    if (oldIgnorePath != ignorePath) {
+      final SkillsIgnores? moved = _loadedIgnores.remove(oldIgnorePath);
+      if (moved != null) {
+        _loadedIgnores[ignorePath] = moved;
+      }
+      if (_rootIgnorePaths.remove(oldIgnorePath)) {
+        _rootIgnorePaths.add(ignorePath);
+      }
     }
     if (ignores.renameSkill(oldName, p.basename(renamedDir.path)) &&
         File(ignorePath).existsSync()) {
