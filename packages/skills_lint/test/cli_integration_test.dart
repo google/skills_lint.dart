@@ -806,6 +806,79 @@ skills_lint:
       await process.shouldExit(1);
     });
 
+    test("--fix --no-<rule>-fix skips only that rule's fix and still reports it", () async {
+      final String other = (await File(p.join(tempDir.path, 'other.md')).create()).path;
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'test-skill',
+        skillContent: '${buildFrontmatter(name: 'test-skill')}See [other]($other). \n',
+      );
+
+      final TestProcess process = await startCli([
+        '-s',
+        skillDir.path,
+        '--check-trailing-whitespace',
+        '--no-check-trailing-whitespace-fix',
+        '--fix',
+      ]);
+
+      final String stderr = (await process.stderr.rest.toList()).join('\n');
+      expect(stderr, contains('trailing space'));
+      await process.shouldExit(1);
+      // The check-absolute-paths fix still runs; the trailing space stays.
+      expect(
+        await File(p.join(skillDir.path, 'SKILL.md')).readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md). \n',
+      );
+    });
+
+    test('fix: false in skills_lint.yaml skips the fix until --<rule>-fix overrides it', () async {
+      final String other = (await File(p.join(tempDir.path, 'other.md')).create()).path;
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'test-skill',
+        skillContent: '${buildFrontmatter(name: 'test-skill')}See [other]($other). \n',
+      );
+      final skillFile = File(p.join(skillDir.path, 'SKILL.md'));
+      const config = Configuration(
+        ruleConfigs: {
+          TrailingWhitespaceRule.ruleName: RuleConfigPatch(
+            severity: AnalysisSeverity.error,
+            mayFix: false,
+          ),
+        },
+      );
+      await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(config.toYamlString());
+
+      // The CLI reads skills_lint.yaml from its working directory.
+      final TestProcess yamlOnly = await startCli([
+        '-s',
+        skillDir.path,
+        '--fix',
+      ], workingDirectory: tempDir.path);
+
+      expect((await yamlOnly.stderr.rest.toList()).join('\n'), contains('trailing space'));
+      await yamlOnly.shouldExit(1);
+      // The check-absolute-paths fix still runs; the trailing space stays.
+      expect(
+        await skillFile.readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md). \n',
+      );
+
+      final TestProcess cliOverride = await startCli([
+        '-s',
+        skillDir.path,
+        '--fix',
+        '--check-trailing-whitespace-fix',
+      ], workingDirectory: tempDir.path);
+
+      await cliOverride.shouldExit(0);
+      expect(
+        await skillFile.readAsString(),
+        '${buildFrontmatter(name: 'test-skill')}See [other](../other.md).\n',
+      );
+    });
+
     test('--fix skips a fix that would add an error', () async {
       // Making the absolute link relative would make it leave the skill, which
       // within-skill reports as an error. The link is a warning as it is.
