@@ -101,47 +101,17 @@ void main() {
       expect(session.anyFailed, isTrue);
     });
 
-    test('ignores fastFail while generating a baseline for skills and roots', () async {
-      final Directory singleSkill = await createDummySkill(
-        tempDir,
-        name: 'a-skill',
-        skillContent: '${buildFrontmatter(name: 'Bad_A', description: 'Invalid name.')}\n# A\n',
+    test('throws ArgumentError when fastFail and generateBaseline are both true', () {
+      expect(
+        () => createTestSession(fastFail: true, generateBaseline: true),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.message,
+            'message',
+            contains('Cannot combine fastFail with generateBaseline'),
+          ),
+        ),
       );
-      final rootDir = Directory(p.join(tempDir.path, 'root'))..createSync();
-      await createDummySkill(
-        rootDir,
-        name: 'b-skill',
-        skillContent: '${buildFrontmatter(name: 'Bad_B', description: 'Invalid name.')}\n# B\n',
-      );
-      await createDummySkill(
-        rootDir,
-        name: 'c-skill',
-        skillContent: '${buildFrontmatter(name: 'Bad_C', description: 'Invalid name.')}\n# C\n',
-      );
-
-      final ValidationSession session = createTestSession(fastFail: true, generateBaseline: true);
-      expect(session.fastFail, isFalse);
-
-      final bool continueAfterSingle = await session.processIndividualSkill(singleSkill.path);
-      final bool continueAfterRoot = await session.processSkillRoot(rootDir.path);
-
-      expect(continueAfterSingle, isTrue);
-      expect(continueAfterRoot, isTrue);
-
-      final String singleRaw = File(
-        p.join(singleSkill.path, defaultIgnoreFileName),
-      ).readAsStringSync();
-      final singleIgnores = SkillsIgnores.fromJson(jsonDecode(singleRaw) as Map<String, dynamic>);
-      expect(singleIgnores.skills.keys, ['a-skill'], reason: singleRaw);
-
-      final String rootRaw = File(p.join(rootDir.path, defaultIgnoreFileName)).readAsStringSync();
-      final rootIgnores = SkillsIgnores.fromJson(jsonDecode(rootRaw) as Map<String, dynamic>);
-      expect(rootIgnores.skills.keys, unorderedEquals(['b-skill', 'c-skill']), reason: rootRaw);
-
-      final ValidationSession recheck = createTestSession();
-      await recheck.processIndividualSkill(singleSkill.path);
-      await recheck.processSkillRoot(rootDir.path);
-      expect(recheck.anyFailed, isFalse, reason: recheck.formatOutput());
     });
 
     test('applies fix to SKILL.md and aligns directory name on disk when fixApply is true', () async {

@@ -71,7 +71,7 @@ class ValidationSession {
   /// * [customRules] contains programmatically injected custom skill rule checks.
   /// * [printWarnings] controls whether warnings are printed to stdout.
   /// * [fastFail] controls whether validation stops after the first failing
-  ///   skill. Validation ignores [fastFail] when [generateBaseline] is `true`.
+  ///   skill.
   /// * [quiet] controls whether success messages and other info logs are silenced.
   /// * [generateBaseline] controls whether the validation should output/update baseline ignores.
   /// * [fix] controls whether to apply fixable rule modifications directly to files.
@@ -82,6 +82,9 @@ class ValidationSession {
   ///   fake process runner.
   /// * [skillWriter] builds the [SkillWriter] that does the `--fix` file I/O.
   ///   Tests pass one that fails in ways the file system can't easily cause.
+  ///
+  /// Throws an [ArgumentError] if both [fastFail] and [generateBaseline] are
+  /// `true`.
   ValidationSession({
     required this.config,
     // TODO(reidbaker): https://github.com/google/skills_lint.dart/issues/75
@@ -91,7 +94,7 @@ class ValidationSession {
     required String? ignoreFileOverride,
     required this.customRules,
     required this.printWarnings,
-    required bool fastFail,
+    required this.fastFail,
     required this.quiet,
     required this.generateBaseline,
     required this.fix,
@@ -100,10 +103,7 @@ class ValidationSession {
     this.format = OutputFormat.text,
     @visibleForTesting PubArchiveLoader? pubArchiveLoader,
     @visibleForTesting SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
-  }) : // A baseline run records every current error and never fails on errors, so
-       // fast-fail has nothing to stop for.
-       fastFail = fastFail && !generateBaseline,
-       _pubArchiveLoader = pubArchiveLoader ?? PubArchiveLoader(),
+  }) : _pubArchiveLoader = pubArchiveLoader ?? PubArchiveLoader(),
        _skillWriterFor = skillWriter,
        _reporter = Reporter.fromFormat(format, quiet: quiet, printWarnings: printWarnings),
        resolvedRuleConfigs = mergeDeprecatedRules(resolvedRules, resolvedRuleConfigs),
@@ -115,7 +115,14 @@ class ValidationSession {
              normalizedIgnoreFile: _ingestOptionalPath(dc.ignoreFile),
              config: dc,
            ),
-       ];
+       ] {
+    if (fastFail && generateBaseline) {
+      throw ArgumentError(
+        'Cannot combine fastFail with generateBaseline: '
+        'generating a baseline must validate every skill.',
+      );
+    }
+  }
 
   /// Anchors an externally supplied [rawPath] to the working directory.
   ///
@@ -160,10 +167,6 @@ class ValidationSession {
   final String? ignoreFileOverride;
   final List<SkillRule> customRules;
   final bool printWarnings;
-
-  /// Whether validation stops after the first failing skill.
-  ///
-  /// Is always `false` when [generateBaseline] is `true`.
   final bool fastFail;
   final bool quiet;
   final bool generateBaseline;

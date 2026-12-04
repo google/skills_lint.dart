@@ -2,12 +2,10 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
-import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
@@ -33,62 +31,45 @@ void main() {
     });
   });
 
-  test('validateSkills with generateBaseline ignores fastFail across -s and -d targets', () async {
-    await withTempDir((tempDir) async {
-      final Directory singleSkill = await createDummySkill(
-        tempDir,
-        name: 'a-skill',
-        skillContent: '${buildFrontmatter(name: 'Bad_A', description: 'Invalid name.')}\n# A\n',
-      );
-      final rootDir = Directory(p.join(tempDir.path, 'root'))..createSync();
-      await createDummySkill(
-        rootDir,
-        name: 'b-skill',
-        skillContent: '${buildFrontmatter(name: 'Bad_B', description: 'Invalid name.')}\n# B\n',
-      );
-      await createDummySkill(
-        rootDir,
-        name: 'c-skill',
-        skillContent: '${buildFrontmatter(name: 'Bad_C', description: 'Invalid name.')}\n# C\n',
-      );
+  test(
+    'validateSkills throws ArgumentError when fastFail and generateBaseline are both true',
+    () async {
+      await withTempDir((tempDir) async {
+        final Directory skillDir = await createDummySkill(
+          tempDir,
+          name: 'a-skill',
+          skillContent: '${buildFrontmatter(name: 'Bad_A', description: 'Invalid name.')}\n# A\n',
+        );
 
-      final bool generated = await validateSkills(
-        individualSkillPaths: [singleSkill.path],
-        skillDirPaths: [rootDir.path],
-        fastFail: true,
-        generateBaseline: true,
-        quiet: true,
-      );
-      expect(generated, isTrue);
+        await expectLater(
+          () => validateSkills(
+            individualSkillPaths: [skillDir.path],
+            fastFail: true,
+            generateBaseline: true,
+            quiet: true,
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.message,
+              'message',
+              contains('Cannot combine fastFail with generateBaseline'),
+            ),
+          ),
+        );
+        expect(
+          File(p.join(skillDir.path, defaultIgnoreFileName)).existsSync(),
+          isFalse,
+          reason: 'No baseline file should be written when arguments are rejected.',
+        );
 
-      final singleIgnoreFile = File(p.join(singleSkill.path, defaultIgnoreFileName));
-      expect(
-        singleIgnoreFile.existsSync(),
-        isTrue,
-        reason: 'Expected baseline at ${singleIgnoreFile.path}',
-      );
-      final String singleRaw = singleIgnoreFile.readAsStringSync();
-      final singleIgnores = SkillsIgnores.fromJson(jsonDecode(singleRaw) as Map<String, dynamic>);
-      expect(singleIgnores.skills.keys, ['a-skill'], reason: singleRaw);
-
-      final rootIgnoreFile = File(p.join(rootDir.path, defaultIgnoreFileName));
-      expect(
-        rootIgnoreFile.existsSync(),
-        isTrue,
-        reason: 'Expected baseline at ${rootIgnoreFile.path}',
-      );
-      final String rootRaw = rootIgnoreFile.readAsStringSync();
-      final rootIgnores = SkillsIgnores.fromJson(jsonDecode(rootRaw) as Map<String, dynamic>);
-      expect(rootIgnores.skills.keys, unorderedEquals(['b-skill', 'c-skill']), reason: rootRaw);
-
-      final bool rechecked = await validateSkills(
-        individualSkillPaths: [singleSkill.path],
-        skillDirPaths: [rootDir.path],
-        quiet: true,
-      );
-      expect(rechecked, isTrue, reason: 'Baselines should suppress every recorded error.');
-    });
-  });
+        // Argument validation fires before target directory discovery.
+        await expectLater(
+          () => validateSkills(fastFail: true, generateBaseline: true, quiet: true),
+          throwsA(isA<ArgumentError>()),
+        );
+      });
+    },
+  );
 
   test('Validator skips disabled rules', () async {
     await withTempDir((tempDir) async {

@@ -516,7 +516,18 @@ void main() {
         );
       });
 
-      Future<void> expectBaselineSkills(Directory baselineDir, List<String> expectedSkills) async {
+      Future<void> expectBaselineCovers({
+        required Directory baselineDir,
+        required List<String> targetArgs,
+        required List<String> expectedSkills,
+      }) async {
+        final TestProcess generate = await startCli([
+          '--ignore-config',
+          ...targetArgs,
+          '--generate-baseline',
+        ], workingDirectory: tempDir.path);
+        await generate.shouldExit(0);
+
         final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
         expect(
           ignoreFile.existsSync(),
@@ -530,22 +541,6 @@ void main() {
           unorderedEquals(expectedSkills),
           reason: 'Baseline at ${ignoreFile.path} should cover $expectedSkills; got:\n$raw',
         );
-      }
-
-      Future<void> expectBaselineCovers({
-        required Directory baselineDir,
-        required List<String> targetArgs,
-        required List<String> generateFlags,
-        required List<String> expectedSkills,
-      }) async {
-        final TestProcess generate = await startCli([
-          '--ignore-config',
-          ...targetArgs,
-          ...generateFlags,
-        ], workingDirectory: tempDir.path);
-        await generate.shouldExit(0);
-
-        await expectBaselineSkills(baselineDir, expectedSkills);
 
         final TestProcess recheck = await startCli([
           '--ignore-config',
@@ -556,32 +551,58 @@ void main() {
         expect(stderr, isEmpty, reason: 'Baseline did not suppress every error:\n$stderr');
       }
 
-      test('-s with --generate-baseline --fast-fail writes the baseline and exits 0', () async {
-        await expectBaselineCovers(
-          baselineDir: aSkillDir,
-          targetArgs: ['-s', aSkillDir.path],
-          generateFlags: ['--generate-baseline', '--fast-fail'],
-          expectedSkills: ['a-skill'],
+      Future<void> expectConflict({
+        required Directory baselineDir,
+        required List<String> args,
+      }) async {
+        final TestProcess process = await startCli(args, workingDirectory: tempDir.path);
+        final String stdout = await process.stdoutStream().join('\n');
+        final String stderr = await process.stderrStream().join('\n');
+        await process.shouldExit(64);
+
+        expect(stdout, isEmpty, reason: 'Expected empty stdout on usage error; got:\n$stdout');
+        expect(
+          stderr,
+          contains('Cannot combine --fast-fail with --generate-baseline'),
+          reason: 'Expected conflict message on stderr; got:\n$stderr',
         );
-      });
+        expect(
+          stderr,
+          contains('generating a baseline must validate every skill'),
+          reason: 'Expected reason for conflict on stderr; got:\n$stderr',
+        );
+        final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Baseline file should not be written when flags conflict: ${ignoreFile.path}',
+        );
+      }
+
+      test(
+        '-s with --generate-baseline --fast-fail exits with code 64 and writes no baseline',
+        () async {
+          await expectConflict(
+            baselineDir: aSkillDir,
+            args: ['--ignore-config', '-s', aSkillDir.path, '--generate-baseline', '--fast-fail'],
+          );
+        },
+      );
 
       test('-s with --generate-baseline writes the baseline and exits 0', () async {
         await expectBaselineCovers(
           baselineDir: aSkillDir,
           targetArgs: ['-s', aSkillDir.path],
-          generateFlags: ['--generate-baseline'],
           expectedSkills: ['a-skill'],
         );
       });
 
       test(
-        '-d with --generate-baseline --fast-fail writes every skill to the baseline and exits 0',
+        '-d with --generate-baseline --fast-fail exits with code 64 and writes no baseline',
         () async {
-          await expectBaselineCovers(
+          await expectConflict(
             baselineDir: rootDir,
-            targetArgs: ['-d', rootDir.path],
-            generateFlags: ['--generate-baseline', '--fast-fail'],
-            expectedSkills: ['a-skill', 'b-skill'],
+            args: ['--ignore-config', '-d', rootDir.path, '--generate-baseline', '--fast-fail'],
           );
         },
       );
@@ -590,40 +611,24 @@ void main() {
         await expectBaselineCovers(
           baselineDir: rootDir,
           targetArgs: ['-d', rootDir.path],
-          generateFlags: ['--generate-baseline'],
           expectedSkills: ['a-skill', 'b-skill'],
         );
       });
 
       test(
-        '-s and -d together with --generate-baseline --fast-fail write both baselines and exit 0',
+        '--generate-baseline --fast-fail with --format=json exits with code 64 and keeps stdout empty',
         () async {
-          final Directory outsideSkillDir = await createDummySkill(
-            tempDir,
-            name: 'c-skill',
-            skillContent:
-                '${buildFrontmatter(name: 'Bad_C', description: 'A skill with an invalid name.')}\n# C\n',
+          await expectConflict(
+            baselineDir: rootDir,
+            args: [
+              '--ignore-config',
+              '-d',
+              rootDir.path,
+              '--generate-baseline',
+              '--fast-fail',
+              '--format=json',
+            ],
           );
-          final List<String> targetArgs = ['-s', outsideSkillDir.path, '-d', rootDir.path];
-
-          final TestProcess generate = await startCli([
-            '--ignore-config',
-            ...targetArgs,
-            '--generate-baseline',
-            '--fast-fail',
-          ], workingDirectory: tempDir.path);
-          await generate.shouldExit(0);
-
-          await expectBaselineSkills(outsideSkillDir, ['c-skill']);
-          await expectBaselineSkills(rootDir, ['a-skill', 'b-skill']);
-
-          final TestProcess recheck = await startCli([
-            '--ignore-config',
-            ...targetArgs,
-          ], workingDirectory: tempDir.path);
-          final String stderr = await recheck.stderrStream().join('\n');
-          await recheck.shouldExit(0);
-          expect(stderr, isEmpty, reason: 'Baselines did not suppress every error:\n$stderr');
         },
       );
     });

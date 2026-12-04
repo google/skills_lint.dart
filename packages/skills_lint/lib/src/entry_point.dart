@@ -100,26 +100,23 @@ void _setupLogger() {
   });
 }
 
-/// Validates that auto-fixing flags are not combined with structured machine formats.
+/// Description of the first incompatible CLI flag combination in [results].
 ///
-/// Emits a usage error and returns  if an invalid combination is detected.
-bool _hasInvalidFixFormatCombination(
-  ArgResults results,
-  OutputFormat format,
-  ArgParser parser,
-  String formatStr,
-) {
+/// Is `null` when the flags in [results] are compatible.
+String? _incompatibleFlagError(ArgResults results, OutputFormat format, String formatStr) {
   final fixFlag = results[_fixFlag] as bool;
   final fixApplyAlias = results[_fixApplyFlag] as bool;
   if (hasInvalidFixFormatCombination(fix: fixFlag || fixApplyAlias, format: format)) {
-    _printUsage(
-      parser,
-      'Cannot combine --$_fixFlag with --$_formatOption=$formatStr: '
-      'applying fixes modifies files described by the report.',
-    );
-    return true;
+    return 'Cannot combine --$_fixFlag with --$_formatOption=$formatStr: '
+        'applying fixes modifies files described by the report.';
   }
-  return false;
+  final fastFail = results[_fastFailFlag] as bool;
+  final generateBaseline = results[_generateBaselineFlag] as bool;
+  if (fastFail && generateBaseline) {
+    return 'Cannot combine --$_fastFailFlag with --$_generateBaselineFlag: '
+        'generating a baseline must validate every skill.';
+  }
+  return null;
 }
 
 /// Main entrypoint execution logic for the CLI tool.
@@ -159,6 +156,13 @@ Future<void> runApp(List<String> args) async {
     return;
   }
 
+  final String? flagConflict = _incompatibleFlagError(results, format, formatStr);
+  if (flagConflict != null) {
+    _printUsage(parser, flagConflict);
+    exitCode = ExitCode.usage.code;
+    return;
+  }
+
   final Configuration? config = await _loadConfig(results, format: format);
   if (config == null) {
     // Errors in a skill exit with 1. Configuration errors exit with 78, so
@@ -180,11 +184,6 @@ Future<void> runApp(List<String> args) async {
   final fixFlag = results[_fixFlag] as bool;
   final dryRun = results[_dryRunFlag] as bool;
   final fixApplyAlias = results[_fixApplyFlag] as bool;
-
-  if (_hasInvalidFixFormatCombination(results, format, parser, formatStr)) {
-    exitCode = ExitCode.usage.code;
-    return;
-  }
 
   if (fixApplyAlias) {
     stderr.writeln(fixApplyDeprecationMsg);
@@ -284,7 +283,7 @@ ArgParser createArgParser(String helpFlag) {
       negatable: false,
       help:
           'Fail immediately on the first skill validation error. '
-          'Ignored with --$_generateBaselineFlag.',
+          'Cannot be combined with --$_generateBaselineFlag.',
     )
     ..addFlag(
       _quietFlag,
@@ -413,7 +412,7 @@ Future<Configuration?> _loadConfig(
 /// `Configuration warning:` line.
 /// [printWarnings] controls whether to print validation warnings.
 /// [fastFail] causes validation to stop after the first failing skill.
-/// Validation ignores [fastFail] when [generateBaseline] is `true`.
+/// Cannot be combined with [generateBaseline].
 /// [quiet] suppresses non-error/warning output.
 /// [generateBaseline] writes current errors to a baseline file instead of reporting them.
 /// [ignoreFileOverride] is an optional path to a baseline file to use.
@@ -426,6 +425,9 @@ Future<Configuration?> _loadConfig(
 /// [Configuration.parsingErrors] is empty.
 /// [customRules] contains programmatically injected custom skill rule checks.
 /// [format] specifies the output format for diagnostics (`text`, `json`, `sarif`).
+///
+/// Throws an [ArgumentError] if both [fastFail] and [generateBaseline] are
+/// `true`.
 ///
 /// Returns a [Future] that resolves to `true` if all skills validated successfully
 /// (or if [generateBaseline] is true), and `false` if any validation failures
@@ -512,6 +514,20 @@ Future<bool> validateSkillsInternal({
     baseDirectory: workingDirectory,
   );
 
+  final session = ValidationSession(
+    config: config ?? const Configuration(),
+    resolvedRuleConfigs: resolvedRuleConfigs,
+    ignoreFileOverride: canonicalIgnoreFileOverride,
+    customRules: customRules,
+    printWarnings: printWarnings,
+    fastFail: fastFail,
+    quiet: quiet,
+    generateBaseline: generateBaseline,
+    fix: fix,
+    fixApply: fixApply,
+    format: format,
+  );
+
   final bool hasCliTargets =
       canonicalSkillDirPaths.isNotEmpty || canonicalIndividualSkillPaths.isNotEmpty;
   final List<ValidationTarget> effectiveIndividualSkills = [
@@ -528,19 +544,6 @@ Future<bool> validateSkillsInternal({
     workingDirectory: workingDirectory,
   );
 
-  final session = ValidationSession(
-    config: config ?? const Configuration(),
-    resolvedRuleConfigs: resolvedRuleConfigs,
-    ignoreFileOverride: canonicalIgnoreFileOverride,
-    customRules: customRules,
-    printWarnings: printWarnings,
-    fastFail: fastFail,
-    quiet: quiet,
-    generateBaseline: generateBaseline,
-    fix: fix,
-    fixApply: fixApply,
-    format: format,
-  );
   _reportConfigurationWarnings(session, enabled: warnOnParsingErrors);
 
   for (final skill in effectiveIndividualSkills) {
@@ -553,7 +556,7 @@ Future<bool> validateSkillsInternal({
       break;
     }
   }
-  if (session.anyFailed && session.fastFail) {
+  if (session.anyFailed && fastFail) {
     if (format != OutputFormat.text) {
       session.emitFormattedOutput();
     }
