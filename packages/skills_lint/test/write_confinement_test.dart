@@ -20,6 +20,7 @@ import 'dart:io';
 
 import 'package:io/io.dart' show ExitCode;
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/skills_lint.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 
@@ -56,11 +57,18 @@ void defineCliTests() {
     return stderr;
   }
 
-  /// Writes `skills_lint.yaml` into [repo] with one entry under
-  /// `directories`, whose lines are [entry].
-  void writeConfig(List<String> entry) => File(
-    p.join(repo.path, 'skills_lint.yaml'),
-  ).writeAsStringSync('skills_lint:\n  directories:\n${entry.map((l) => '    $l\n').join()}');
+  /// Writes `skills_lint.yaml` into [repo] with one `directories` entry.
+  void writeConfig({
+    required String path,
+    String? ignoreFile,
+    List<String> writeAllow = const [],
+  }) => File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync(
+    Configuration(
+      directoryConfigs: [
+        LintTargetConfig(path: path, ignoreFile: ignoreFile, writeAllow: writeAllow),
+      ],
+    ).toYamlString(),
+  );
 
   /// Matches stderr that says skills_lint did not write [path].
   Matcher refused(String path) => allOf(contains('Error: did not '), contains(path));
@@ -146,7 +154,7 @@ void defineCliTests() {
           name: 'foo',
           skillContent: _skillNamed('foo'),
         );
-        writeConfig(['- path: skills', '  ignore_file: sub/created.json']);
+        writeConfig(path: 'skills', ignoreFile: 'sub/created.json');
 
         final String stderr = await run(['--generate-baseline'], exitCode: 1);
 
@@ -176,7 +184,7 @@ void defineCliTests() {
         name: 'foo',
         skillContent: _skillNamed('bar'),
       );
-      writeConfig(['- path: ${_yamlString(skills.path)}']);
+      writeConfig(path: skills.path);
 
       final String stderr = await run(['--fix'], exitCode: 1);
 
@@ -206,7 +214,7 @@ void defineCliTests() {
         name: 'foo',
         skillContent: _skillNamed('bar'),
       );
-      writeConfig(['- path: skills', '  ignore_file: ${_yamlString(victim.path)}']);
+      writeConfig(path: 'skills', ignoreFile: victim.path);
 
       final String stderr = await run(['--generate-baseline'], exitCode: 1);
 
@@ -221,7 +229,7 @@ void defineCliTests() {
         name: 'foo',
         skillContent: _skillNamed('foo'),
       );
-      writeConfig(['- path: skills', '  ignore_file: ${_yamlString(victim)}']);
+      writeConfig(path: 'skills', ignoreFile: victim);
 
       final String stderr = await run([], exitCode: 0);
 
@@ -236,11 +244,16 @@ void defineCliTests() {
           ..writeAsStringSync('${_skillNamed('repo')}Trailing space \n');
         Link(p.join(repo.path, 'SKILL.md')).createSync(victim.path);
         File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync(
-          'skills_lint:\n'
-          '  individual_skills:\n'
-          '    - path: .\n'
-          '      rules:\n'
-          '        check-trailing-whitespace: error\n',
+          Configuration(
+            individualSkillConfigs: [
+              LintTargetConfig(
+                path: '.',
+                ruleConfigs: {
+                  'check-trailing-whitespace': RuleConfigPatch(severity: AnalysisSeverity.error),
+                },
+              ),
+            ],
+          ).toYamlString(),
         );
 
         final String stderr = await run(['--fix'], exitCode: 1);
@@ -279,7 +292,7 @@ void defineCliTests() {
 
     test('--fix refuses a symlinked skill in another folder of the repository', () async {
       final File skillMd = vendoredSkill();
-      writeConfig(['- path: skills']);
+      writeConfig(path: 'skills');
 
       final String stderr = await run(['--fix'], exitCode: 1);
 
@@ -289,7 +302,7 @@ void defineCliTests() {
 
     test('write_allow lets --fix write a symlinked skill in that folder', () async {
       final File skillMd = vendoredSkill();
-      writeConfig(['- path: skills', '  write_allow: [vendor]']);
+      writeConfig(path: 'skills', writeAllow: ['vendor']);
 
       await run(['--fix'], exitCode: 0);
 
@@ -308,7 +321,7 @@ void defineCliTests() {
 
     test('a write_allow directory outside the configuration is a configuration error', () async {
       vendoredSkill();
-      writeConfig(['- path: skills', '  write_allow: [${_yamlString(outside.path)}]']);
+      writeConfig(path: 'skills', writeAllow: [outside.path]);
 
       final String stderr = await run(['--fix'], exitCode: ExitCode.config.code);
 
@@ -326,7 +339,7 @@ void defineCliTests() {
       Link(p.join(repo.path, 'escape')).createSync(skills.path);
       final local = Directory(p.join(repo.path, 'skills'))..createSync();
       Link(p.join(local.path, 'foo')).createSync(skill.path);
-      writeConfig(['- path: skills', '  write_allow: [escape]']);
+      writeConfig(path: 'skills', writeAllow: ['escape']);
 
       final String stderr = await run(['--fix'], exitCode: ExitCode.config.code);
 
@@ -345,7 +358,7 @@ void defineCliTests() {
         name: 'foo',
         skillContent: _skillNamed('bar'),
       );
-      writeConfig(['- path: skills', '  ignore_file: ${_yamlString(ignoreFile)}']);
+      writeConfig(path: 'skills', ignoreFile: ignoreFile);
 
       await run(['--generate-baseline', '--allow-write', outside.path], exitCode: 0);
 
@@ -420,6 +433,3 @@ void defineCliTests() {
     );
   });
 }
-
-/// [path] as a double-quoted YAML string.
-String _yamlString(String path) => '"${path.replaceAll(r'\', r'\\')}"';

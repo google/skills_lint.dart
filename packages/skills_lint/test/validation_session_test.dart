@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/config_parser.dart';
+import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/ignore_entry.dart';
 import 'package:skills_lint/src/models/output_format.dart';
@@ -16,9 +17,12 @@ import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/pub_archive_loader.dart';
+import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
+import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/validation_session.dart';
+import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 
 import 'test_utils.dart';
@@ -183,6 +187,121 @@ void main() {
       await sarifSession.processIndividualSkill(skillDir.path);
       final String sarifOutput = sarifSession.formatOutput();
       expect(sarifOutput, contains('"version": "2.1.0"'));
+    });
+
+    test('reports a rule that throws as a tool error and checks the other skills', () async {
+      final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+      await createDummySkill(
+        rootDir,
+        name: 'broken-skill',
+        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
+      );
+      await createDummySkill(
+        rootDir,
+        name: 'good-skill',
+        skillContent: '${buildFrontmatter(name: 'good-skill')}\n# Skill\n',
+      );
+
+      final ValidationSession session = createTestSession(
+        format: OutputFormat.json,
+        customRules: [_ThrowingRule('broken-skill')],
+      );
+      await session.processSkillRoot(rootDir.path);
+
+      expect(session.anyFailed, isTrue);
+      final String output = session.formatOutput();
+      final List<Map<String, Object?>> results = (jsonDecode(output) as List<Object?>)
+          .cast<Map<String, Object?>>();
+      Map<String, Object?> resultFor(String skillName) =>
+          results.singleWhere((result) => result[ValidationResult.keySkillName] == skillName);
+      expect(resultFor('good-skill')[ValidationResult.keyIsValid], isTrue, reason: output);
+      expect(resultFor('broken-skill')[ValidationResult.keyIsValid], isFalse, reason: output);
+      expect(
+        jsonEncode(resultFor('broken-skill')),
+        allOf(
+          contains(Validator.unexpectedError),
+          contains(Reporter.toolErrorPrefix),
+          contains('boom in broken-skill'),
+          contains('This is a bug in a custom rule'),
+        ),
+      );
+    });
+
+    test('runs the rules after a rule that throws on the same skill', () async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'broken-skill',
+        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
+      );
+
+      final ValidationSession session = createTestSession(
+        format: OutputFormat.json,
+        customRules: [_ThrowingRule('broken-skill'), _ReportingRule()],
+      );
+      await session.processIndividualSkill(skillDir.path);
+
+      final String output = session.formatOutput();
+      final List<Map<String, Object?>> results = (jsonDecode(output) as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(
+        jsonEncode(results.single),
+        allOf(contains(Validator.unexpectedError), contains(_ReportingRule.ruleName)),
+        reason: output,
+      );
+    });
+
+    test('--generate-baseline does not record a rule that throws', () async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'broken-skill',
+        skillContent: '${buildFrontmatter(name: 'broken-skill')}\n# Skill\n',
+      );
+      final String ignorePath = p.join(tempDir.path, 'ignores.json');
+
+      await createTestSession(
+        ignoreFileOverride: ignorePath,
+        generateBaseline: true,
+        customRules: [_ThrowingRule('broken-skill')],
+      ).processIndividualSkill(skillDir.path);
+      final ValidationSession nextRun = createTestSession(
+        ignoreFileOverride: ignorePath,
+        customRules: [_ThrowingRule('broken-skill')],
+      );
+      await nextRun.processIndividualSkill(skillDir.path);
+
+      final String baseline = File(ignorePath).readAsStringSync();
+      expect(baseline, isNot(contains(Validator.unexpectedError)));
+      expect(nextRun.anyFailed, isTrue, reason: baseline);
+    });
+
+    test('--fix reports frontmatter nested too deeply and checks the other skills', () async {
+      final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+      // The trailing spaces give --fix a change to plan, so the fixer reads
+      // the frontmatter again.
+      await createDummySkill(
+        rootDir,
+        name: 'deep-skill',
+        skillContent:
+            '---\nname: deep-skill\ndescription: d\nmetadata:\n  ${'- ' * 20000}x\n---\nBody   \n',
+      );
+      await createDummySkill(
+        rootDir,
+        name: 'good-skill',
+        skillContent: '${buildFrontmatter(name: 'good-skill')}\n# Skill\n',
+      );
+
+      final ValidationSession session = createTestSession(
+        format: OutputFormat.json,
+        fix: true,
+        resolvedRuleConfigs: {
+          TrailingWhitespaceRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+        },
+      );
+      await session.processSkillRoot(rootDir.path);
+
+      final String output = session.formatOutput();
+      expect(output, contains('nests more than ${YamlLimits.maxDepth} levels deep'));
+      expect(output, contains('"skillName": "good-skill"'));
     });
 
     test('records a failure and continues when the skills root cannot be listed', () async {
@@ -503,6 +622,48 @@ class _NestedFileRule extends SkillRule {
       severity: severity,
       file: p.join(context.directory.path, 'references', 'guide.md'),
       message: 'Error in a nested file.',
+    ),
+  ];
+}
+
+/// A rule that throws for the skill named [failingSkill].
+class _ThrowingRule extends SkillRule {
+  _ThrowingRule(this.failingSkill);
+
+  final String failingSkill;
+
+  @override
+  final String name = 'throwing-rule';
+
+  @override
+  final AnalysisSeverity severity = AnalysisSeverity.error;
+
+  @override
+  Future<List<ValidationError>> validate(SkillContext context) async {
+    if (p.basename(context.directory.path) == failingSkill) {
+      throw StateError('boom in $failingSkill');
+    }
+    return const [];
+  }
+}
+
+/// A rule that reports one error on every skill.
+class _ReportingRule extends SkillRule {
+  static const String ruleName = 'reporting-rule';
+
+  @override
+  final String name = ruleName;
+
+  @override
+  final AnalysisSeverity severity = AnalysisSeverity.error;
+
+  @override
+  Future<List<ValidationError>> validate(SkillContext context) async => [
+    ValidationError(
+      ruleId: name,
+      severity: severity,
+      file: p.join(context.directory.path, SkillContext.skillFileName),
+      message: 'Reported after the throwing rule.',
     ),
   ];
 }
