@@ -70,7 +70,8 @@ class ValidationSession {
   /// * [ignoreFileOverride] specifies a custom file path containing lint ignores to load.
   /// * [customRules] contains programmatically injected custom skill rule checks.
   /// * [printWarnings] controls whether warnings are printed to stdout.
-  /// * [fastFail] controls whether validation stops immediately on the first error.
+  /// * [fastFail] controls whether validation stops after the first failing
+  ///   skill.
   /// * [quiet] controls whether success messages and other info logs are silenced.
   /// * [generateBaseline] controls whether the validation should output/update baseline ignores.
   /// * [fix] controls whether to apply fixable rule modifications directly to files.
@@ -81,6 +82,8 @@ class ValidationSession {
   ///   fake process runner.
   /// * [skillWriter] builds the [SkillWriter] that does the `--fix` file I/O.
   ///   Tests pass one that fails in ways the file system can't easily cause.
+  ///
+  /// Throws an [ArgumentError] if flags that are incompatible are used.
   ValidationSession({
     required this.config,
     // TODO(reidbaker): https://github.com/google/skills_lint.dart/issues/75
@@ -111,7 +114,14 @@ class ValidationSession {
              normalizedIgnoreFile: _ingestOptionalPath(dc.ignoreFile),
              config: dc,
            ),
-       ];
+       ] {
+    if (fastFail && generateBaseline) {
+      throw ArgumentError(
+        'Cannot combine fastFail with generateBaseline: '
+        'generating a baseline must validate every skill.',
+      );
+    }
+  }
 
   /// Anchors an externally supplied [rawPath] to the working directory.
   ///

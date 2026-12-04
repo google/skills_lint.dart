@@ -101,6 +101,19 @@ void main() {
       expect(session.anyFailed, isTrue);
     });
 
+    test('throws ArgumentError when fastFail and generateBaseline are both true', () {
+      expect(
+        () => createTestSession(fastFail: true, generateBaseline: true),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.message,
+            'message',
+            contains('Cannot combine fastFail with generateBaseline'),
+          ),
+        ),
+      );
+    });
+
     test('applies fix to SKILL.md and aligns directory name on disk when fixApply is true', () async {
       final pkgDir = Directory(p.join(tempDir.path, 'test_pkg'))..createSync(recursive: true);
       File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
