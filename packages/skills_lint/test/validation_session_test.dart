@@ -9,7 +9,6 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
-import 'package:skills_lint/src/models/ignore_entry.dart';
 import 'package:skills_lint/src/models/output_format.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
@@ -415,11 +414,6 @@ void main() {
         ];
       }
 
-      const Map<String, String> wholeFile = {
-        IgnoreEntry.ruleIdKey: _TwoSubjectsRule.ruleName,
-        IgnoreEntry.fileNameKey: 'SKILL.md',
-      };
-
       test('are written to a baseline with each subject', () async {
         await unsuppressedSubjects(generateBaseline: true);
 
@@ -428,20 +422,6 @@ void main() {
               as Map<String, dynamic>,
         );
         expect(ignores.skills['my-skill']!.map((entry) => entry.subject), ['first', 'second']);
-      });
-
-      test('with a subject suppress only the error about it', () async {
-        final List<String?> left = await unsuppressedSubjects(
-          ignoring: [
-            {...wholeFile, IgnoreEntry.subjectKey: 'first'},
-          ],
-        );
-
-        expect(left, ['second']);
-      });
-
-      test('without a subject suppress every error of the rule in the file', () async {
-        expect(await unsuppressedSubjects(ignoring: [wholeFile]), isEmpty);
       });
     });
 
@@ -457,29 +437,6 @@ void main() {
       });
 
       String ignorePath() => p.join(skillDir.path, defaultIgnoreFileName);
-
-      /// Validates the skill with [_NestedFileRule], ignoring its error with
-      /// an entry whose `file_name` is [fileName], and returns whether the
-      /// error is suppressed.
-      Future<bool> isSuppressedBy(String fileName) async {
-        File(ignorePath()).writeAsStringSync(
-          jsonEncode({
-            SkillsIgnores.skillsKey: {
-              'my-skill': [
-                {
-                  IgnoreEntry.ruleIdKey: _NestedFileRule.ruleName,
-                  IgnoreEntry.fileNameKey: fileName,
-                },
-              ],
-            },
-          }),
-        );
-        final ValidationSession session = createTestSession(customRules: [_NestedFileRule()]);
-        await session.processIndividualSkill(skillDir.path);
-        return session.results.single.validationErrors
-            .singleWhere((error) => error.ruleId == _NestedFileRule.ruleName)
-            .isIgnored;
-      }
 
       test('are written to a baseline with forward slashes', () async {
         final ValidationSession session = createTestSession(
@@ -511,14 +468,6 @@ void main() {
           ),
           '.',
         );
-      });
-
-      test('match when written with forward slashes', () async {
-        expect(await isSuppressedBy('references/guide.md'), isTrue);
-      });
-
-      test('match when written with backslashes on Windows', () async {
-        expect(await isSuppressedBy(r'references\guide.md'), isTrue);
       });
     });
   });

@@ -2,7 +2,6 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:meta/meta.dart';
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
@@ -13,11 +12,10 @@ import '../models/analysis_severity.dart';
 import '../models/check_type.dart';
 import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
-import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
-import '../path_utils.dart';
+import '../skill_name/skill_name.dart';
 
 /// Enforces constraints on the skill name field.
 class NameFormatRule extends SkillRule implements FixableRule {
@@ -42,8 +40,6 @@ class NameFormatRule extends SkillRule implements FixableRule {
   @override
   final AnalysisSeverity severity;
 
-  static const maxNameLength = 64;
-  static final _allowedCharactersRegex = RegExp(r'^[a-z0-9-]+$');
   static const _nameFieldUrl = 'https://agentskills.io/specification#name-field';
 
   @override
@@ -63,7 +59,7 @@ class NameFormatRule extends SkillRule implements FixableRule {
     }
 
     final SourceRegion? region = context.yamlNodeToRegion(nameNode);
-    final String suggestion = suggestNormalizedName(skillName);
+    final String suggestion = normalizeSkillNameToken(skillName);
     final String directoryName = context.activeDirectoryName;
 
     if (skillName != directoryName) {
@@ -76,29 +72,29 @@ class NameFormatRule extends SkillRule implements FixableRule {
       );
     }
 
-    for (final _FormatProblem problem in _formatProblems(skillName)) {
+    for (final SkillNameProblem problem in skillNameProblems(skillName)) {
       errors.add(switch (problem) {
-        _FormatProblem.uppercase => _suggestionError(
+        SkillNameProblem.uppercase => _suggestionError(
           problem: 'must be lowercase',
           skillName: skillName,
           suggestion: suggestion,
           region: region,
         ),
-        _FormatProblem.tooLong => _buildMaxLengthError(skillName: skillName, region: region),
-        _FormatProblem.invalidCharacters => _suggestionError(
+        SkillNameProblem.tooLong => _buildMaxLengthError(skillName: skillName, region: region),
+        SkillNameProblem.invalidCharacters => _suggestionError(
           problem: 'contains invalid characters',
           detail: 'Only lowercase letters, digits, and hyphens are allowed.',
           skillName: skillName,
           suggestion: suggestion,
           region: region,
         ),
-        _FormatProblem.edgeHyphen => _suggestionError(
+        SkillNameProblem.edgeHyphen => _suggestionError(
           problem: 'has leading or trailing hyphens',
           skillName: skillName,
           suggestion: suggestion,
           region: region,
         ),
-        _FormatProblem.consecutiveHyphens => _suggestionError(
+        SkillNameProblem.consecutiveHyphens => _suggestionError(
           problem: 'has consecutive hyphens',
           skillName: skillName,
           suggestion: suggestion,
@@ -140,18 +136,18 @@ class NameFormatRule extends SkillRule implements FixableRule {
   }
 
   ValidationError _buildMaxLengthError({required String skillName, required SourceRegion? region}) {
-    final int excess = skillName.length - maxNameLength;
+    final int excess = skillName.length - maxSkillNameLength;
     return ValidationError(
       ruleId: name,
       severity: severity,
       file: SkillContext.skillFileName,
       message:
           'Frontmatter `name` is ${skillName.length} characters; '
-          'maximum is $maxNameLength. '
+          'maximum is $maxSkillNameLength. '
           'Shorten the `name:` field in SKILL.md. (see $_nameFieldUrl)',
       markdownMessage:
           '**Frontmatter `name` exceeds maximum allowed length.**\n\n'
-          '**${skillName.length}** characters (**$excess** characters over the **$maxNameLength** limit).\n\n'
+          '**${skillName.length}** characters (**$excess** characters over the **$maxSkillNameLength** limit).\n\n'
           '**How to fix:**\n'
           'Shorten the `name:` field in `SKILL.md`.\n\n'
           '*(See [Agent Skills Specification]($_nameFieldUrl))*',
@@ -234,72 +230,4 @@ class NameFormatRule extends SkillRule implements FixableRule {
       fixedFrontmatter,
     );
   }
-
-  /// Returns the value node of the `name` key in [yaml], or `null` if there
-  /// is none.
-  static YamlNode? getNameNode(YamlMap yaml) {
-    for (final MapEntry<dynamic, YamlNode> entry in yaml.nodes.entries) {
-      if (entry.key is YamlNode && (entry.key as YamlNode).value == SkillFrontmatter.keyName) {
-        return entry.value;
-      }
-    }
-    return null;
-  }
-
-  /// Gets the skill name from [nameNode], the value of the `name` key, as
-  /// text, or `null` if there is no name, as in `name:`.
-  ///
-  /// Compare names with this rather than with `nameNode.value`: for
-  /// `name: 1e3` it gives `1e3`, where `nameNode.value` is the number
-  /// `1000.0`.
-  static String? skillNameOf(YamlNode? nameNode) => switch (nameNode) {
-    YamlScalar(value: final String skillName) => skillName,
-    YamlScalar(value: null) => null,
-    // The spec defines a name as text, so read a number or boolean from the
-    // source as written. A scalar that ends the document spans its trailing
-    // spaces, hence the trim.
-    YamlScalar(:final SourceSpan span) => span.text.trim(),
-    _ => nameNode?.value?.toString(),
-  };
-
-  /// Returns the value node of the `name` key in the frontmatter of the
-  /// SKILL.md [content], or `null` if [content] has no frontmatter, the
-  /// frontmatter is not a valid YAML map, or it has no `name`.
-  static YamlNode? nameNodeOf(String content) => switch (parseFrontmatter(content)) {
-    ParsedFrontmatter(:final YamlMap yaml) => getNameNode(yaml),
-    _ => null,
-  };
-
-  /// Whether [skillName] is a valid skill name: lowercase ASCII letters,
-  /// digits and hyphens, from 1 to [maxNameLength] characters, with no
-  /// leading, trailing or consecutive hyphens.
-  static bool isValidSkillName(String skillName) =>
-      skillName.isNotEmpty && _formatProblems(skillName).isEmpty;
-
-  /// The format rules that [skillName] breaks, in the order [validate]
-  /// reports them.
-  static List<_FormatProblem> _formatProblems(String skillName) {
-    final String lowercased = skillName.toLowerCase();
-    return [
-      if (skillName != lowercased) _FormatProblem.uppercase,
-      if (skillName.length > maxNameLength) _FormatProblem.tooLong,
-      // Checked in lowercase so that uppercase letters, already reported,
-      // are not reported again as invalid characters.
-      if (!_allowedCharactersRegex.hasMatch(lowercased)) _FormatProblem.invalidCharacters,
-      if (skillName.startsWith('-') || skillName.endsWith('-')) _FormatProblem.edgeHyphen,
-      if (skillName.contains('--')) _FormatProblem.consecutiveHyphens,
-    ];
-  }
-
-  /// Returns a best-effort normalization of [input] that conforms to the
-  /// skill name format: lowercase, hyphens only, no consecutive/leading/
-  /// trailing hyphens, truncated to [maxNameLength].
-  ///
-  /// This is intentionally a *suggestion* — the author still picks the final
-  /// name. The output is not guaranteed to match a directory name.
-  @visibleForTesting
-  static String suggestNormalizedName(String input) => normalizeSkillNameToken(input);
 }
-
-/// A format rule of the spec that a skill name breaks.
-enum _FormatProblem { uppercase, tooLong, invalidCharacters, edgeHyphen, consecutiveHyphens }

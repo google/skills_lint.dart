@@ -13,6 +13,7 @@ import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
+import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:test/test.dart';
 
 import 'test_utils.dart';
@@ -303,7 +304,7 @@ void main() {
       'foo-',
       'a--b',
       '---',
-      'a' * (NameFormatRule.maxNameLength + 1),
+      'a' * (maxSkillNameLength + 1),
       '1e3',
       '0x1f',
       'false',

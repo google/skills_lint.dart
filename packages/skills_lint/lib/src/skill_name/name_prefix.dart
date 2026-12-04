@@ -7,7 +7,7 @@ import 'package:yaml/yaml.dart';
 
 import '../feature/yaml/frontmatter_parser.dart';
 import '../models/skill_frontmatter.dart';
-import '../path_utils.dart';
+import 'skill_name.dart';
 
 /// Whether [skillName] is [prefix] or starts with [prefix] followed by a
 /// hyphen.

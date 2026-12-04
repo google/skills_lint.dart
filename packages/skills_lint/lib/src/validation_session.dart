@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import 'config_parser.dart';
 import 'git_executable.dart';
+import 'ignore_matching.dart' as ignore_matching;
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
@@ -708,55 +709,6 @@ class ValidationSession {
     return SkillsIgnores(skills: {});
   }
 
-  /// Marks the errors in [result] that [ignores] covers.
-  ///
-  /// [skillDir] is the anchored directory of the skill under validation, and
-  /// gives each error a portable name to compare against.
-  void _applyIgnores(ValidationResult result, List<IgnoreEntry> ignores, Directory skillDir) {
-    final List<({IgnoreEntry entry, String normalizedFileName})> preNormalizedIgnores = [
-      for (final ignore in ignores)
-        (entry: ignore, normalizedFileName: p.normalize(ignore.fileName)),
-    ];
-
-    for (final ValidationError error in result.validationErrors) {
-      if (error.isIgnored) {
-        continue;
-      }
-      final IgnoreEntry? entry = _entryFor(error, preNormalizedIgnores, skillDir);
-      if (entry != null) {
-        error.isIgnored = true;
-        entry.used = true;
-      }
-    }
-  }
-
-  /// The entry in [ignores] that suppresses [error], or `null` if none does.
-  ///
-  /// An entry whose subject matches is used before a whole-file entry, so the
-  /// order of entries in the ignore file doesn't change which one is reported
-  /// stale.
-  static IgnoreEntry? _entryFor(
-    ValidationError error,
-    List<({IgnoreEntry entry, String normalizedFileName})> ignores,
-    Directory skillDir,
-  ) {
-    final String portableName = baselineFileName(error.file, skillDir);
-    final String absoluteName = _absoluteErrorFile(error.file, skillDir);
-    IgnoreEntry? wholeFile;
-    for (final (:entry, :normalizedFileName) in ignores) {
-      if (entry.ruleId != error.ruleId ||
-          !_ignoreCovers(normalizedFileName, portableName, absoluteName)) {
-        continue;
-      }
-      if (entry.subject == null) {
-        wholeFile ??= entry;
-      } else if (entry.subject == error.subject) {
-        return entry;
-      }
-    }
-    return wholeFile;
-  }
-
   /// The `file_name` a baseline entry stores for an error that a rule reported
   /// on [errorFile] while validating [skillDir].
   ///
@@ -766,66 +718,8 @@ class ValidationSession {
   ///
   /// [pathContext] defaults to the host's.
   @visibleForTesting
-  static String baselineFileName(String errorFile, Directory skillDir, {p.Context? pathContext}) {
-    // Writing and matching both use this single source of truth, so they
-    // agree on the in-repo form of a path. Using `/` lets a baseline match on
-    // any machine and OS.
-    final p.Context context = pathContext ?? p.context;
-    final String normalized = context.normalize(errorFile);
-    final String skillPath = context.normalize(skillDir.path);
-    final bool atOrWithin =
-        context.equals(skillPath, normalized) || context.isWithin(skillPath, normalized);
-    if (context.isAbsolute(normalized) && atOrWithin) {
-      return p.posix.joinAll(context.split(context.relative(normalized, from: skillPath)));
-    }
-    return normalized;
-  }
-
-  /// The portable form of a relative ignore entry name [fileName], with `/`
-  /// between segments, so that an entry written with `\` on Windows still
-  /// matches on any host.
-  static String _portableIgnoreFileName(String fileName) =>
-      p.posix.normalize(fileName.replaceAll(r'\', '/'));
-
-  /// Where an error reported on [errorFile] sits on disk.
-  static String _absoluteErrorFile(String errorFile, Directory skillDir) {
-    final String normalized = p.normalize(errorFile);
-    if (p.isAbsolute(normalized)) {
-      return normalized;
-    }
-    return p.normalize(p.join(skillDir.path, normalized));
-  }
-
-  /// Whether [ignoreFileName] covers an error named [portableName].
-  ///
-  /// Baselines written before names were stored relative to the skill
-  /// directory hold the path as it was spelled on the command line. Those
-  /// entries keep matching while [absoluteName] ends with them.
-  static bool _ignoreCovers(String ignoreFileName, String portableName, String absoluteName) {
-    if (ignoreFileName == portableName ||
-        (!p.isAbsolute(ignoreFileName) &&
-            _portableIgnoreFileName(ignoreFileName) == portableName) ||
-        p.equals(ignoreFileName, absoluteName)) {
-      return true;
-    }
-    return _isPathSuffix(ignoreFileName, absoluteName);
-  }
-
-  /// Whether [candidate] names the trailing segments of [full].
-  static bool _isPathSuffix(String candidate, String full) {
-    final List<String> candidateSegments = p.split(candidate);
-    final List<String> fullSegments = p.split(full);
-    if (candidateSegments.isEmpty || candidateSegments.length >= fullSegments.length) {
-      return false;
-    }
-    final int offset = fullSegments.length - candidateSegments.length;
-    for (var i = 0; i < candidateSegments.length; i++) {
-      if (candidateSegments[i] != fullSegments[offset + i]) {
-        return false;
-      }
-    }
-    return true;
-  }
+  static String baselineFileName(String errorFile, Directory skillDir, {p.Context? pathContext}) =>
+      ignore_matching.baselineFileName(errorFile, skillDir, pathContext: pathContext);
 
   /// Validates [skillDir], applies fixes if requested, and (when
   /// [generateBaseline] is set) updates [ignores] in memory with any new
@@ -874,7 +768,12 @@ class ValidationSession {
     }
 
     if (generateBaseline) {
-      _updateBaselineForSkill(ignores, finalResult, effectiveName, effectiveSkillDir);
+      ignore_matching.updateBaselineForSkill(
+        ignores,
+        finalResult,
+        effectiveName,
+        effectiveSkillDir,
+      );
     }
 
     return finalResult;
@@ -891,7 +790,7 @@ class ValidationSession {
       skillDir,
       pubArchive: await _pubArchiveFor(skillDir, validator),
     );
-    _applyIgnores(result, skillIgnores, skillDir);
+    ignore_matching.applyIgnores(result, skillIgnores, skillDir);
     // With --fix, the result that counts is the one after the fixes are done.
     if (!fixApply) {
       _reporter.onSkillValidationComplete(result);
@@ -1048,7 +947,7 @@ class ValidationSession {
       dir,
       pubArchive: await _pubArchiveFor(dir, validator),
     );
-    _applyIgnores(newResult, fixedIgnores, dir);
+    ignore_matching.applyIgnores(newResult, fixedIgnores, dir);
     _reporter.onFixedSkillValidationComplete(newResult);
     return newResult;
   }
@@ -1090,7 +989,7 @@ class ValidationSession {
       validator: validator,
       mayFix: validator.mayFix,
       applyIgnores: (ValidationResult candidate) =>
-          _applyIgnores(candidate, skillIgnores, skillDir),
+          ignore_matching.applyIgnores(candidate, skillIgnores, skillDir),
       // A broken fixer throws on every pass and in every plan. Report it
       // once per skill.
       onFixFailed: (String ruleName, Object error) {
@@ -1117,51 +1016,6 @@ class ValidationSession {
         if (skipped.needsRename) skipped.withReason(blocked.reason) else skipped,
     ]);
   }
-
-  /// Mutates [ignores] in place to add baseline entries for the non-ignored
-  /// errors in [result] that [_belongsInBaseline] allows, under the
-  /// [skillName] key. Pure in-memory operation
-  /// — pair with [_saveBaseline] to persist changes.
-  void _updateBaselineForSkill(
-    SkillsIgnores ignores,
-    ValidationResult result,
-    String skillName,
-    Directory skillDir,
-  ) {
-    final List<IgnoreEntry> entries = ignores.skills[skillName] ?? [];
-    final Iterable<ValidationError> unsuppressed = result.validationErrors.where(
-      (error) => !error.isIgnored && _belongsInBaseline(error),
-    );
-    for (final error in unsuppressed) {
-      final newEntry = IgnoreEntry(
-        ruleId: error.ruleId,
-        fileName: baselineFileName(error.file, skillDir),
-        subject: error.subject,
-      );
-      final bool alreadyListed = entries.any((entry) => _coverSameFindings(entry, newEntry));
-      if (!alreadyListed) {
-        entries.add(newEntry);
-      }
-    }
-
-    if (entries.isNotEmpty) {
-      ignores.skills[skillName] = entries;
-    } else {
-      ignores.skills.remove(skillName);
-    }
-  }
-
-  /// Whether a baseline may record [error].
-  ///
-  /// A rule that throws is a tool failure, not a finding about the skill, so
-  /// the baseline leaves [Validator.unexpectedError] out and the next run
-  /// reports it again.
-  static bool _belongsInBaseline(ValidationError error) =>
-      error.ruleId != Validator.unexpectedError;
-
-  /// Whether [a] and [b] suppress the same findings.
-  static bool _coverSameFindings(IgnoreEntry a, IgnoreEntry b) =>
-      a.ruleId == b.ruleId && a.fileName == b.fileName && a.subject == b.subject;
 
   /// Writes [ignores] to [ignorePath]. Write failures are logged at warning
   /// level and otherwise swallowed so a single I/O error does not abort the
@@ -1284,11 +1138,11 @@ class ValidationSession {
         entry.skillDir,
         pubArchive: await _pubArchiveFor(entry.skillDir, entry.validator),
       );
-      _applyIgnores(fresh, skillIgnores, entry.skillDir);
+      ignore_matching.applyIgnores(fresh, skillIgnores, entry.skillDir);
       _results[entry.resultIndex] = fresh;
 
       if (generateBaseline) {
-        _updateBaselineForSkill(entry.ignores, fresh, skillName, entry.skillDir);
+        ignore_matching.updateBaselineForSkill(entry.ignores, fresh, skillName, entry.skillDir);
         baselinesToSave[entry.ignorePath] = entry.ignores;
       }
 

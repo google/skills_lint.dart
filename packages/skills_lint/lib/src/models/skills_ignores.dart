@@ -49,10 +49,10 @@ class SkillsIgnores {
     // An entry with a different subject covers different findings, so it
     // stays.
     final seen = <(String, String, String?)>{
-      for (final IgnoreEntry entry in existing) (entry.ruleId, entry.fileName, entry.subject),
+      for (final IgnoreEntry entry in existing) entry.identity,
     };
     for (final IgnoreEntry entry in moved) {
-      if (seen.add((entry.ruleId, entry.fileName, entry.subject))) {
+      if (seen.add(entry.identity)) {
         existing.add(entry);
       }
     }
