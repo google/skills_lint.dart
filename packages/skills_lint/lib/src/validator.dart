@@ -27,6 +27,34 @@ export 'models/validation_result.dart';
 
 final _log = Logger('skills_lint');
 
+/// Parses the YAML frontmatter of [content] into a [SkillContext] for [dir].
+///
+/// Sets [SkillContext.activeDirectoryName] to [activeDirectoryName] and
+/// [SkillContext.pubArchive] to [pubArchive] when provided.
+@internal
+SkillContext parseSkillContext(
+  Directory dir,
+  String content, {
+  String? activeDirectoryName,
+  PubArchive? pubArchive,
+}) {
+  final (YamlMap? parsedYaml, String? yamlParsingError) = switch (parseFrontmatter(content)) {
+    ParsedFrontmatter(:final YamlMap yaml) => (yaml, null),
+    MissingFrontmatter() => (null, 'Missing YAML metadata in ${SkillContext.skillFileName}'),
+    InvalidFrontmatterYaml(:final YamlException error) => (null, 'Failed to parse YAML: $error'),
+    NonMapFrontmatter() => (null, 'YAML frontmatter is not a map'),
+  };
+
+  return SkillContext(
+    directory: dir,
+    rawContent: content,
+    parsedYaml: parsedYaml,
+    yamlParsingError: yamlParsingError,
+    activeDirectoryName: activeDirectoryName,
+    pubArchive: pubArchive,
+  );
+}
+
 /// Validates agent skill directories against the Agent Skills specification.
 class Validator {
   /// Creates a validator with optional rule configurations and custom rules.
@@ -133,7 +161,7 @@ class Validator {
     String content, {
     String? activeDirectoryName,
   }) {
-    final SkillContext context = _parseContext(
+    final SkillContext context = parseSkillContext(
       current.directory,
       content,
       activeDirectoryName: activeDirectoryName ?? current.activeDirectoryName,
@@ -204,31 +232,7 @@ class Validator {
       return null;
     }
 
-    return _parseContext(dir, content, pubArchive: pubArchive);
-  }
-
-  /// Parses the YAML frontmatter of [content] into a [SkillContext] for [dir].
-  SkillContext _parseContext(
-    Directory dir,
-    String content, {
-    String? activeDirectoryName,
-    PubArchive? pubArchive,
-  }) {
-    final (YamlMap? parsedYaml, String? yamlParsingError) = switch (parseFrontmatter(content)) {
-      ParsedFrontmatter(:final YamlMap yaml) => (yaml, null),
-      MissingFrontmatter() => (null, 'Missing YAML metadata in ${SkillContext.skillFileName}'),
-      InvalidFrontmatterYaml(:final YamlException error) => (null, 'Failed to parse YAML: $error'),
-      NonMapFrontmatter() => (null, 'YAML frontmatter is not a map'),
-    };
-
-    return SkillContext(
-      directory: dir,
-      rawContent: content,
-      parsedYaml: parsedYaml,
-      yamlParsingError: yamlParsingError,
-      activeDirectoryName: activeDirectoryName,
-      pubArchive: pubArchive,
-    );
+    return parseSkillContext(dir, content, pubArchive: pubArchive);
   }
 
   void _checkSeverityWarnings(SkillRule rule, List<ValidationError> errors) {

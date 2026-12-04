@@ -12,6 +12,7 @@ import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
 import 'package:skills_lint/src/models/parameter_constraint.dart';
+import 'package:skills_lint/src/models/pub_archive.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
@@ -22,7 +23,6 @@ import 'package:skills_lint/src/validator.dart';
 import 'package:tar/tar.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 /// Asserts that [instance] serializes via [toJson] to [expectedJson] (or matching map),
 /// and that deserializing via [fromJson] yields an object whose [toJson] output matches [expectedJson]
@@ -174,37 +174,33 @@ Future<ValidationResult> validateFrontmatter(Directory skillDir, String frontmat
   return Validator().validate(skillDir);
 }
 
-/// Constructs an in-memory [SkillContext] data object for unit testing [SkillRule]s.
+/// Builds a [SkillContext] for [directory] by parsing [rawContent] with the
+/// production frontmatter parser.
+///
+/// When [rawContent] is omitted, builds frontmatter from [name] (defaulting to
+/// the basename of [directory]), [description], and optional [compatibility].
+/// Passes [activeDirectoryName] and [pubArchive] through to [parseSkillContext].
 SkillContext createTestSkillContext({
   required Directory directory,
   String? name,
   String description = 'Test',
   String? compatibility,
   String? rawContent,
-  YamlMap? parsedYaml,
-  String? yamlParsingError,
+  String? activeDirectoryName,
+  PubArchive? pubArchive,
 }) {
-  if (yamlParsingError != null) {
-    return SkillContext(
-      directory: directory,
-      rawContent: rawContent ?? '',
-      yamlParsingError: yamlParsingError,
-    );
-  }
-  if (rawContent != null && parsedYaml != null) {
-    return SkillContext(directory: directory, rawContent: rawContent, parsedYaml: parsedYaml);
-  }
-  final String effectiveName = name ?? p.basename(directory.path);
-  final String effectiveRawContent =
+  final String content =
       rawContent ??
-      buildFrontmatter(name: effectiveName, description: description, compatibility: compatibility);
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(effectiveRawContent);
-  final YamlMap effectiveParsedYaml =
-      parsedYaml ?? (match != null ? loadYaml(match.group(1)!) as YamlMap : YamlMap());
-  return SkillContext(
-    directory: directory,
-    rawContent: effectiveRawContent,
-    parsedYaml: effectiveParsedYaml,
+      buildFrontmatter(
+        name: name ?? p.basename(directory.path),
+        description: description,
+        compatibility: compatibility,
+      );
+  return parseSkillContext(
+    directory,
+    content,
+    activeDirectoryName: activeDirectoryName,
+    pubArchive: pubArchive,
   );
 }
 

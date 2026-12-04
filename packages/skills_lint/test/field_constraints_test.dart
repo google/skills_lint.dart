@@ -11,7 +11,6 @@ import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -208,12 +207,9 @@ void main() {
         final Directory skillDir = await Directory('${tempDir.path}/empty-name').create();
         const content = '---\nname:\ndescription: A test skill\n---\nBody\n';
         final rule = NameFormatRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -230,12 +226,9 @@ void main() {
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = NameFormatRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -297,12 +290,9 @@ void main() {
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = DescriptionLengthRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -356,12 +346,9 @@ Body''');
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = ValidYamlMetadataRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);

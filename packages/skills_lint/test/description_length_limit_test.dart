@@ -22,7 +22,6 @@ import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/path_does_not_exist_rule.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -30,15 +29,10 @@ const _specUrl = 'https://agentskills.io/specification#description-field';
 const String _param = DescriptionLengthRule.maxLengthParameter;
 const String _flag = '--description-too-long-$_param';
 
-SkillContext _contextWithDescription(String description) {
-  final content = '${buildFrontmatter(name: 'skill-name', description: description)}Body\n';
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-  return SkillContext(
-    directory: Directory('skill-name'),
-    rawContent: content,
-    parsedYaml: loadYaml(match!.group(1)!) as YamlMap?,
-  );
-}
+SkillContext _contextWithDescription(String description) => createTestSkillContext(
+  directory: Directory('skill-name'),
+  rawContent: '${buildFrontmatter(name: 'skill-name', description: description)}Body\n',
+);
 
 Future<List<ValidationError>> _validate(DescriptionLengthRule rule, int length) {
   return rule.validate(_contextWithDescription('a' * length));

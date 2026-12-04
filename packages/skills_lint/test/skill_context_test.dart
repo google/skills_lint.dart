@@ -4,10 +4,14 @@
 
 import 'dart:io';
 
+import 'package:skills_lint/src/models/pub_archive.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
+import 'package:skills_lint/src/models/skill_frontmatter.dart';
 import 'package:skills_lint/src/models/source_region.dart';
+import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
+
+import 'test_utils.dart';
 
 void main() {
   group('SkillContext offsetToLine', () {
@@ -46,20 +50,19 @@ void main() {
           '---\n'
           'Body\n';
 
-      final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-      final parsedYaml = loadYaml(match!.group(1)!) as YamlMap;
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory.current,
         rawContent: content,
-        parsedYaml: parsedYaml,
       );
 
-      final SourceRegion? nameRegion = context.yamlNodeToRegion(parsedYaml.nodes['name']);
+      final SourceRegion? nameRegion = context.yamlNodeToRegion(context.parsedYaml!.nodes['name']);
       expect(nameRegion, isNotNull);
       expect(nameRegion!.startLine, equals(2));
       expect(nameRegion.startColumn, equals(7));
 
-      final SourceRegion? descRegion = context.yamlNodeToRegion(parsedYaml.nodes['description']);
+      final SourceRegion? descRegion = context.yamlNodeToRegion(
+        context.parsedYaml!.nodes['description'],
+      );
       expect(descRegion, isNotNull);
       expect(descRegion!.startLine, equals(3));
       expect(descRegion.startColumn, equals(14));
@@ -78,6 +81,55 @@ void main() {
       final String captured = match!.group(1)!;
       expect(captured.endsWith('\r'), isFalse);
       expect(captured, contains('name: test-skill'));
+    });
+  });
+
+  group('parseSkillContext', () {
+    final dir = Directory('demo');
+
+    test('parses valid frontmatter and forwards optional fields', () {
+      const content = '---\nname: demo\ndescription: A skill.\n---\n# Body\n';
+      const archive = PubArchiveNotApplicable(packageRoot: 'pkg');
+      final SkillContext context = parseSkillContext(
+        dir,
+        content,
+        activeDirectoryName: 'renamed-demo',
+        pubArchive: archive,
+      );
+
+      expect(context.directory, same(dir));
+      expect(context.rawContent, equals(content));
+      expect(context.yamlParsingError, isNull);
+      expect(context.parsedYaml?[SkillFrontmatter.keyName], equals('demo'));
+      expect(context.activeDirectoryName, equals('renamed-demo'));
+      expect(context.pubArchive, same(archive));
+    });
+
+    test('records a missing-metadata error when content has no frontmatter', () {
+      final SkillContext context = parseSkillContext(dir, '# No frontmatter\n');
+
+      expect(context.parsedYaml, isNull);
+      expect(context.yamlParsingError, equals('Missing YAML metadata in SKILL.md'));
+    });
+
+    test('records a non-map error when frontmatter is not a YAML mapping', () {
+      final SkillContext context = parseSkillContext(dir, '---\n- one\n- two\n---\n');
+
+      expect(context.parsedYaml, isNull);
+      expect(context.yamlParsingError, equals('YAML frontmatter is not a map'));
+    });
+
+    test('records a YAML parse error when frontmatter fails syntax or YamlLimits checks', () {
+      final SkillContext syntaxContext = parseSkillContext(dir, '---\nname: [unclosed\n---\n');
+      expect(syntaxContext.parsedYaml, isNull);
+      expect(syntaxContext.yamlParsingError, startsWith('Failed to parse YAML: '));
+
+      final SkillContext anchorContext = parseSkillContext(
+        dir,
+        '---\nname: &a demo\ndescription: *a\n---\n',
+      );
+      expect(anchorContext.parsedYaml, isNull);
+      expect(anchorContext.yamlParsingError, contains('anchor'));
     });
   });
 }

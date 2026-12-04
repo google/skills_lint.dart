@@ -220,7 +220,6 @@ void main() {
       final SkillContext context = createTestSkillContext(
         directory: tempDir,
         rawContent: '---\ninvalid: yaml : error\n---\n',
-        yamlParsingError: 'Syntax error',
       );
 
       final List<ValidationError> errors = await rule.validate(context);
