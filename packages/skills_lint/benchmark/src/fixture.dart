@@ -27,11 +27,17 @@ const String skillsDirectoryName = 'skills';
 /// Directory of the sample skills, relative to `packages/skills_lint`.
 final String sampleSkillsDirectory = p.join('benchmark', 'sample_skills');
 
-/// Package name written to `pubspec.yaml` and passed to `published-skill-name`.
+/// Synthetic package name for the benchmark's generated `pubspec.yaml`.
+///
+/// The benchmark enables `published-skill-name`, which needs a package name to
+/// validate skills against.
 const String fixturePackageName = 'skill';
 
-/// Prefix passed to `skill-naming` and prepended to each valid generated skill
-/// name.
+/// Prefix configured for `skill-naming` in the benchmark's `skills_lint.yaml`.
+///
+/// Valid generated skills start with this prefix so they pass both
+/// `skill-naming` and `published-skill-name`, while invalid ones omit it to
+/// trigger violations.
 const String fixtureSkillPrefix = 'skill';
 
 /// Contents of the `pubspec.yaml` written at the fixture root, so the

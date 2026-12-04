@@ -76,17 +76,11 @@ String suggestPrefixedName({required String currentName, required String prefix}
 List<String> _tokenize(String input) =>
     input.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((token) => token.isNotEmpty).toList();
 
-/// Replaces the frontmatter `name` in [rawContent] using [rename].
+/// A copy of [rawContent] with the frontmatter `name` replaced by the value
+/// returned by [rename] for the trimmed current name.
 ///
-/// Calls [rename] with the trimmed current `name` value.
-///
-/// Returns:
-/// * A copy of [rawContent] with only the `name` scalar's span replaced by the
-///   string returned by [rename] (preserving all other formatting and
-///   comments).
-/// * [rawContent] unchanged if [rename] returns `null`, if [rawContent] has no
-///   valid YAML frontmatter map, or if `name` is missing, empty, or not a
-///   scalar.
+/// Unchanged when [rename] returns `null`, or when the frontmatter has no
+/// non-empty scalar `name`.
 String renameSkillInFrontmatter(String rawContent, String? Function(String currentName) rename) {
   final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(rawContent);
   if (match == null) {
