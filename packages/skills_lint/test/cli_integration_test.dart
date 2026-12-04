@@ -29,7 +29,9 @@ import 'package:test_process/test_process.dart';
 import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
-void main() {
+void main() => defineCliTests();
+
+void defineCliTests() {
   group('CLI Integration', () {
     late Directory tempDir;
 

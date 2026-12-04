@@ -9,15 +9,29 @@ import 'src/models/convention_violation.dart';
 import 'src/models/source.dart';
 import 'src/source_conventions.dart';
 
-/// Checks that every `defineCliTests()` in `test/` runs in both passes: from
-/// its own file's `main`, and from `compiled_test/cli_test.dart` against the
-/// compiled binary. Also checks that every `defineCliTests()` call in
+/// Checks that every test file under `test/` calling `startCli` declares
+/// `defineCliTests()`, and that every `defineCliTests()` runs in both passes:
+/// from its own file's `main`, and from `compiled_test/cli_test.dart` against
+/// the compiled binary. Also checks that every `defineCliTests()` call in
 /// `compiled_test/cli_test.dart` names a file that declares it.
 ///
 /// `src/cli_test_wiring.dart` says why the rule exists, and
 /// `checkers/cli_test_wiring_test.dart` pins what it reports.
 void main() {
   final List<Source> testSources = parseDirectories(['test']);
+
+  test('every test file that calls startCli declares defineCliTests()', () {
+    final List<ConventionViolation> violations = [
+      for (final Source source in testSources) ...findStartCliWithoutCliTests(source),
+    ];
+    expectNoViolations(
+      violations,
+      fix:
+          'Put the CLI tests in a top-level `void defineCliTests()` function, '
+          'call `defineCliTests()` from `main()`, and wire it into '
+          'compiled_test/cli_test.dart.',
+    );
+  });
 
   test('every test file that declares defineCliTests() calls it from main', () {
     final List<ConventionViolation> violations = [

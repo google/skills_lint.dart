@@ -25,12 +25,48 @@ import 'models/source.dart';
 /// The name of the function that holds a test file's CLI tests.
 const String cliTestsFunction = 'defineCliTests';
 
+/// The name of the helper that starts the skills_lint CLI in tests.
+const String startCliFunction = 'startCli';
+
 /// The description of the group in `compiled_test/cli_test.dart` whose
 /// setup runs the CLI tests against the compiled binary.
 const String compiledGroup = 'compiled CLI';
 
 /// Whether [source] declares a top-level function named [cliTestsFunction].
 bool declaresCliTests(Source source) => _topLevelFunction(source, cliTestsFunction) != null;
+
+/// Reports [source] if it directly calls [startCliFunction] without declaring
+/// [cliTestsFunction], so those CLI tests never run against the compiled binary.
+///
+/// A file that declares a top-level [startCliFunction] is exempt. Sees direct
+/// calls to [startCliFunction] in [source] only; a test that reaches
+/// [startCliFunction] through a helper in another file is not detected here.
+List<ConventionViolation> findStartCliWithoutCliTests(Source source) {
+  if (_topLevelFunction(source, startCliFunction) != null || declaresCliTests(source)) {
+    return const [];
+  }
+  final MethodInvocation? call = _firstDirectStartCliCall(source);
+  if (call == null) {
+    return const [];
+  }
+  return [
+    source.violationAt(
+      call.offset,
+      'calls $startCliFunction() without declaring $cliTestsFunction(), so these CLI tests '
+      'never run against the compiled binary',
+    ),
+  ];
+}
+
+MethodInvocation? _firstDirectStartCliCall(Source source) {
+  for (final MethodInvocation call in source.nodes.whereType<MethodInvocation>()) {
+    if (call.methodName.name == startCliFunction &&
+        (call.target == null || call.target is SimpleIdentifier)) {
+      return call;
+    }
+  }
+  return null;
+}
 
 /// Reports [source] if it declares [cliTestsFunction] but its top-level
 /// `main` does not call it, so the tests never run from source.

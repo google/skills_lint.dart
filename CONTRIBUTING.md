@@ -123,13 +123,15 @@ once from source with `dart test`, and once against the compiled binary with
 A CLI test starts the CLI with `startCli` from `test/test_utils.dart`. It runs
 `dart bin/skills_lint.dart`, except in `compiled_test/cli_test.dart`, which
 compiles the binary in its setup, fails if compiling fails, and then calls the
-shared tests. A test file whose tests all start the CLI is called through its
-`main()`. A file that mixes CLI tests with other tests puts the CLI tests in a
-`defineCliTests()` function, which both its `main()` and `compiled_test/` call.
+shared tests. Every test file under `test/` that calls `startCli` puts its CLI
+tests in a top-level `defineCliTests()` function, which both its `main()` and
+`compiled_test/cli_test.dart` call.
 
 `repo_test/dart_test_process_convention_test.dart` fails if a test starts the
-Dart VM with `TestProcess.start` instead of calling `startCli`, because such a
-test would skip the compiled binary.
+Dart VM with `TestProcess.start` instead of calling `startCli`, and
+`repo_test/cli_test_wiring_convention_test.dart` fails if a file calling
+`startCli` omits `defineCliTests()` or is not wired into both `main()` and
+`compiled_test/cli_test.dart`.
 
 ### Coverage
 
