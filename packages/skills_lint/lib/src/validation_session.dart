@@ -70,7 +70,8 @@ class ValidationSession {
   /// * [ignoreFileOverride] specifies a custom file path containing lint ignores to load.
   /// * [customRules] contains programmatically injected custom skill rule checks.
   /// * [printWarnings] controls whether warnings are printed to stdout.
-  /// * [fastFail] controls whether validation stops immediately on the first error.
+  /// * [fastFail] controls whether validation stops immediately on the first
+  ///   error. Ignored when [generateBaseline] is `true`.
   /// * [quiet] controls whether success messages and other info logs are silenced.
   /// * [generateBaseline] controls whether the validation should output/update baseline ignores.
   /// * [fix] controls whether to apply fixable rule modifications directly to files.
@@ -90,7 +91,7 @@ class ValidationSession {
     required String? ignoreFileOverride,
     required this.customRules,
     required this.printWarnings,
-    required this.fastFail,
+    required bool fastFail,
     required this.quiet,
     required this.generateBaseline,
     required this.fix,
@@ -99,7 +100,10 @@ class ValidationSession {
     this.format = OutputFormat.text,
     @visibleForTesting PubArchiveLoader? pubArchiveLoader,
     @visibleForTesting SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
-  }) : _pubArchiveLoader = pubArchiveLoader ?? PubArchiveLoader(),
+  }) : // A baseline run records every current error and never fails on errors, so
+       // fast-fail has nothing to stop for.
+       fastFail = fastFail && !generateBaseline,
+       _pubArchiveLoader = pubArchiveLoader ?? PubArchiveLoader(),
        _skillWriterFor = skillWriter,
        _reporter = Reporter.fromFormat(format, quiet: quiet, printWarnings: printWarnings),
        resolvedRuleConfigs = mergeDeprecatedRules(resolvedRules, resolvedRuleConfigs),
@@ -156,6 +160,10 @@ class ValidationSession {
   final String? ignoreFileOverride;
   final List<SkillRule> customRules;
   final bool printWarnings;
+
+  /// Whether validation stops on the first error.
+  ///
+  /// Always `false` when [generateBaseline] is `true`.
   final bool fastFail;
   final bool quiet;
   final bool generateBaseline;

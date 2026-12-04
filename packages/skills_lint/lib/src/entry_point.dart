@@ -282,7 +282,9 @@ ArgParser createArgParser(String helpFlag) {
     ..addFlag(
       _fastFailFlag,
       negatable: false,
-      help: 'Fail immediately on the first skill validation error.',
+      help:
+          'Fail immediately on the first skill validation error. '
+          'Ignored with --$_generateBaselineFlag.',
     )
     ..addFlag(
       _quietFlag,
@@ -410,7 +412,8 @@ Future<Configuration?> _loadConfig(
 /// Each key that names no built-in rule is printed to standard error as a
 /// `Configuration warning:` line.
 /// [printWarnings] controls whether to print validation warnings.
-/// [fastFail] causes validation to stop on the first error.
+/// [fastFail] causes validation to stop on the first error. Ignored when
+/// [generateBaseline] is `true`.
 /// [quiet] suppresses non-error/warning output.
 /// [generateBaseline] writes current errors to a baseline file instead of reporting them.
 /// [ignoreFileOverride] is an optional path to a baseline file to use.
@@ -550,7 +553,7 @@ Future<bool> validateSkillsInternal({
       break;
     }
   }
-  if (session.anyFailed && fastFail) {
+  if (session.anyFailed && session.fastFail) {
     if (format != OutputFormat.text) {
       session.emitFormattedOutput();
     }
