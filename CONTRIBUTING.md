@@ -87,8 +87,9 @@ The package has three test roots, side by side in `packages/skills_lint/`:
 | `repo_test/checkers/` | Unit tests of the checker code in `repo_test/src/`, run on inline snippets or temporary directories instead of the real repository. | `repo_test/src/` |
 | `repo_test/src/` | Checker code shared by `repo_test/` and `repo_test/checkers/`. Not tests. | n/a |
 
-Test helpers live in `test/test_utils.dart`, and tests in all three roots
-import them from there instead of writing their own copy. Code in `test/`
+Focused shared test helpers go in `test/src/` (alongside existing helpers in
+`test/test_utils.dart`), and tests in all three roots import them from there
+instead of writing their own copy. Code in `test/`
 never imports from `repo_test/`, because convention code stays separate from
 the tests of the package's correctness.
 

@@ -2,24 +2,97 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// Covers the link parsing that check-relative-paths and
-// pub-archive-includes-skill share.
+// Covers the skill-level link helpers shared by check-absolute-paths,
+// check-relative-paths, and pub-archive-includes-skill.
 
+import 'dart:io';
+
+import 'package:skills_lint/src/feature/markdown/markdown_links.dart';
+import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/skill_links.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('linkTargetOf drops a title and surrounding spaces', () {
-    expect(linkTargetOf(' references/a.md "A guide" '), 'references/a.md');
+  _defineRewriteAndHelperTests();
+}
+
+void _defineRewriteAndHelperTests() {
+  group('bodyLinksOf', () {
+    test('ignores link syntax inside YAML frontmatter and handles an empty body', () {
+      const frontmatterOnly =
+          '---\n'
+          'name: test-skill\n'
+          'description: See [ignored](/abs/in_frontmatter.md)\n'
+          '---\n';
+      final emptyBodyContext = SkillContext(
+        directory: Directory('test-skill'),
+        rawContent: frontmatterOnly,
+      );
+      expect(bodyLinksOf(emptyBodyContext), isEmpty);
+
+      const withBody = '$frontmatterOnly[real](/abs/in_body.md)\n';
+      final context = SkillContext(directory: Directory('test-skill'), rawContent: withBody);
+      final List<SkillLink> links = bodyLinksOf(context);
+      expect(
+        [for (final SkillLink l in links) (l.written, l.region.startLine)],
+        [('/abs/in_body.md', 5)],
+      );
+      expect(
+        replaceLinkDestinations(withBody, {links.single.link.destination: 'relative.md'}),
+        '$frontmatterOnly[real](relative.md)\n',
+      );
+    });
   });
 
-  test('isUrlOrAnchor accepts schemes and anchors, not relative paths', () {
+  group('SkillLink.of', () {
+    SkillLink classify(String destination) =>
+        SkillLink.of(markdownLinksIn('[a]($destination)\n').single);
+
+    test('classifies Windows paths as absolute even when an escape hides the drive', () {
+      for (final destination in [
+        r'C:\_dir\file.md',
+        r'C:\Users\x.md',
+        r'C:\Users\_dir\file.md',
+        '/abs/p.md',
+      ]) {
+        final SkillLink link = classify(destination);
+        expect(link, isA<AbsoluteSkillLink>(), reason: destination);
+        expect(link.written, destination);
+      }
+    });
+
+    test('tries the decoded path, then the path as written, for an absolute link', () {
+      expect((classify(r'C:\Users\_dir\file.md') as AbsoluteSkillLink).candidatePaths, [
+        r'C:\Users_dir\file.md',
+        r'C:\Users\_dir\file.md',
+      ]);
+      expect((classify('/abs/p.md') as AbsoluteSkillLink).candidatePaths, ['/abs/p.md']);
+    });
+
+    test('decodes escapes and normalizes separators in relative paths', () {
+      expect(
+        {
+          for (final destination in [r'my\_file.md', r'..\up.md', 'a/./b%20c.md'])
+            destination: (classify(destination) as RelativeSkillLink).filePath,
+        },
+        {r'my\_file.md': 'my_file.md', r'..\up.md': '../up.md', 'a/./b%20c.md': 'a/b c.md'},
+      );
+    });
+
+    test('classifies URLs, anchors and empty links as external', () {
+      for (final destination in ['https://dart.dev', '#steps', '']) {
+        expect(classify(destination), isA<ExternalSkillLink>(), reason: destination);
+      }
+    });
+  });
+
+  test('isUrlOrAnchor accepts empty self-links, schemes and anchors, not relative paths', () {
     expect(
       {
-        for (final link in ['https://dart.dev', 'mailto:a@b.c', '#steps', 'a.md'])
+        for (final link in ['', 'https://dart.dev', 'mailto:a@b.c', '#steps', 'a.md'])
           link: isUrlOrAnchor(link),
       },
-      {'https://dart.dev': true, 'mailto:a@b.c': true, '#steps': true, 'a.md': false},
+      {'': true, 'https://dart.dev': true, 'mailto:a@b.c': true, '#steps': true, 'a.md': false},
     );
   });
 

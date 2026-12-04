@@ -2,15 +2,89 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-/// The link target in [linkDestination], the text between the parentheses of
-/// a Markdown link, without an optional title such as `"Guide"`.
-String linkTargetOf(String linkDestination) => linkDestination.trim().split(RegExp(r'\s+')).first;
+import 'feature/markdown/markdown_links.dart';
+import 'models/skill_context.dart';
+import 'models/source_region.dart';
 
-/// Whether the link target [path] is a URL with a scheme, such as `https:` or
-/// `mailto:`, or an anchor in this file.
+/// The links and images in the Markdown body of [context], after any YAML
+/// frontmatter, each classified once as absolute, external or relative.
+///
+/// Spans are in [SkillContext.rawContent].
+List<SkillLink> bodyLinksOf(SkillContext context) {
+  final String rawContent = context.rawContent;
+  final int bodyStart = SkillContext.skillStartRegex.firstMatch(rawContent)?.end ?? 0;
+  return [
+    for (final MarkdownLink link in markdownLinksIn(rawContent, start: bodyStart))
+      SkillLink.of(link),
+  ];
+}
+
+/// A link in `SKILL.md`, classified by what it points to.
+///
+/// Rules switch on the subtype, so no rule reads Markdown escapes or Windows
+/// path forms itself.
+@immutable
+sealed class SkillLink {
+  const SkillLink(this.link);
+
+  /// The link classified from its destination as written and as decoded, so
+  /// an escape such as the `\_` in `C:\_dir\file.md` cannot hide an absolute
+  /// path.
+  factory SkillLink.of(MarkdownLink link) {
+    final String written = link.destination.written;
+    final String decoded = link.target;
+    if (isAbsoluteLink(written) || isAbsoluteLink(decoded)) {
+      return AbsoluteSkillLink(link);
+    }
+    if (isUrlOrAnchor(decoded)) {
+      return ExternalSkillLink(link);
+    }
+    return RelativeSkillLink(link, filePath: p.posix.normalize(linkFilePath(decoded)));
+  }
+
+  /// The Markdown link.
+  final MarkdownLink link;
+
+  /// The destination as the author wrote it, which is the ignore subject.
+  String get written => link.destination.written;
+
+  /// Where the link is, for diagnostics.
+  SourceRegion get region => link.region;
+}
+
+/// A link to an absolute file system path, such as `/docs/a.md` or
+/// `C:\docs\a.md`.
+final class AbsoluteSkillLink extends SkillLink {
+  const AbsoluteSkillLink(super.link);
+
+  /// The paths the link can name: decoded first, then as written, without
+  /// repeats.
+  List<String> get candidatePaths => {link.target, written}.toList();
+}
+
+/// A link to a URL with a scheme, an anchor, or the current file.
+final class ExternalSkillLink extends SkillLink {
+  const ExternalSkillLink(super.link);
+}
+
+/// A link to a path relative to `SKILL.md`.
+final class RelativeSkillLink extends SkillLink {
+  const RelativeSkillLink(super.link, {required this.filePath});
+
+  /// The relative file path, with `/` separators, escapes decoded, and `.`
+  /// and `..` segments normalized.
+  final String filePath;
+}
+
+/// Whether the link target [path] is an empty self-link, a URL with a scheme
+/// (such as `https:` or `mailto:`), or an anchor in the current file.
 bool isUrlOrAnchor(String path) {
+  if (path.isEmpty) {
+    return true;
+  }
   final Uri? uri = Uri.tryParse(path);
   return uri != null && (uri.hasScheme || path.startsWith('#'));
 }
