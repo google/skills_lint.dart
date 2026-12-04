@@ -9,12 +9,12 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'feature/yaml/frontmatter_parser.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/pub_archive.dart';
 import 'models/rule_config.dart';
 import 'models/skill_context.dart';
-import 'models/skill_frontmatter.dart';
 import 'models/skill_rule.dart';
 import 'models/validation_error.dart';
 import 'models/validation_result.dart';
@@ -214,9 +214,7 @@ class Validator {
     String? activeDirectoryName,
     PubArchive? pubArchive,
   }) {
-    final (YamlMap? parsedYaml, String? yamlParsingError) = switch (SkillFrontmatter.parse(
-      content,
-    )) {
+    final (YamlMap? parsedYaml, String? yamlParsingError) = switch (parseFrontmatter(content)) {
       ParsedFrontmatter(:final YamlMap yaml) => (yaml, null),
       MissingFrontmatter() => (null, 'Missing YAML metadata in ${SkillContext.skillFileName}'),
       InvalidFrontmatterYaml(:final YamlException error) => (null, 'Failed to parse YAML: $error'),

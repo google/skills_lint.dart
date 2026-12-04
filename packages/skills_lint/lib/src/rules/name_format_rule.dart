@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
+import '../feature/yaml/frontmatter_parser.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
@@ -197,7 +198,7 @@ class NameFormatRule extends SkillRule implements FixableRule {
       return currentContent;
     }
 
-    final FrontmatterParseResult parsed = SkillFrontmatter.parse(currentContent);
+    final FrontmatterParseResult parsed = parseFrontmatter(currentContent);
     // Missing or malformed frontmatter has no name node to rewrite. The
     // validator reports the YAML error, so leave the content unchanged.
     if (parsed is! ParsedFrontmatter) {
@@ -264,7 +265,7 @@ class NameFormatRule extends SkillRule implements FixableRule {
   /// Returns the value node of the `name` key in the frontmatter of the
   /// SKILL.md [content], or `null` if [content] has no frontmatter, the
   /// frontmatter is not a valid YAML map, or it has no `name`.
-  static YamlNode? nameNodeOf(String content) => switch (SkillFrontmatter.parse(content)) {
+  static YamlNode? nameNodeOf(String content) => switch (parseFrontmatter(content)) {
     ParsedFrontmatter(:final YamlMap yaml) => getNameNode(yaml),
     _ => null,
   };

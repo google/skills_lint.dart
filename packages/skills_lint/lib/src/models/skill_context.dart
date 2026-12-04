@@ -36,7 +36,9 @@ class SkillContext {
 
   /// Regex to match the YAML frontmatter in SKILL.md.
   static final RegExp skillStartRegex = RegExp(
-    r'^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)',
+    r'^'
+    '${SkillFrontmatter.openingDelimiterPattern}'
+    '${SkillFrontmatter.bodyAndClosingDelimiterPattern}',
     dotAll: true,
   );
 

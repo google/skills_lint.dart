@@ -6,6 +6,7 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
+import '../../models/skill_context.dart';
 import 'yaml_anchor_scanner.dart';
 
 /// Size and structure limits on the YAML that skills_lint reads.
@@ -62,10 +63,8 @@ abstract final class YamlLimits {
     final YamlAnchorToken? found = YamlAnchorScanner.firstAnchorOrAlias(yaml);
     if (found != null) {
       final kind = found.token.startsWith('&') ? 'anchor' : 'alias';
-      // Uses the literal file name to avoid an import cycle through
-      // SkillContext -> SkillFrontmatter -> YamlLimits.
       throw YamlException(
-        '`${found.token}` is a YAML $kind. SKILL.md frontmatter '
+        '`${found.token}` is a YAML $kind. ${SkillContext.skillFileName} frontmatter '
         "doesn't support anchors (`&`) or aliases (`*`). Write the value out in full, or quote it.",
         found.span,
       );

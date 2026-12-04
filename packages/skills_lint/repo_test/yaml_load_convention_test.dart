@@ -42,5 +42,5 @@ const Map<String, String> _allowed = {
 
 const String _fix =
     'Parse with YamlLimits.loadYaml from lib/src/feature/yaml/yaml_limits.dart, '
-    'SkillFrontmatter.parse from lib/src/models/skill_frontmatter.dart for SKILL.md frontmatter, '
+    'parseFrontmatter from lib/src/feature/yaml/frontmatter_parser.dart for SKILL.md frontmatter, '
     'or YamlLimits.loadPubspec for pubspec.yaml.';

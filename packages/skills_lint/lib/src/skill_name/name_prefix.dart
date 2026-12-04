@@ -5,6 +5,7 @@
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
+import '../feature/yaml/frontmatter_parser.dart';
 import '../models/skill_frontmatter.dart';
 import '../path_utils.dart';
 
@@ -81,7 +82,7 @@ List<String> _tokenize(String input) =>
 /// Unchanged when [rename] returns `null`, or when the frontmatter has no
 /// non-empty scalar `name`.
 String renameSkillInFrontmatter(String rawContent, String? Function(String currentName) rename) {
-  final FrontmatterParseResult parsed = SkillFrontmatter.parse(rawContent);
+  final FrontmatterParseResult parsed = parseFrontmatter(rawContent);
   if (parsed is! ParsedFrontmatter) {
     return rawContent;
   }

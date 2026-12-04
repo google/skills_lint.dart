@@ -3,6 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:skills_lint/skills_lint.dart';
+import 'package:skills_lint/src/feature/yaml/frontmatter_parser.dart';
 import 'package:skills_lint/src/models/skill_frontmatter.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -86,6 +87,20 @@ void main() {
       expect(block.bodyOffset, equals(content.length));
     });
 
+    test('SkillContext.skillStartRegex keeps its exact pattern, flags, and group 1', () {
+      final RegExp regex = SkillContext.skillStartRegex;
+      expect(regex.pattern, equals(r'^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)'));
+      expect(regex.isDotAll, isTrue);
+      expect(regex.isMultiLine, isFalse);
+      expect(regex.isCaseSensitive, isTrue);
+      expect(regex.isUnicode, isFalse);
+
+      final RegExpMatch? match = regex.firstMatch('---\nname: demo\ndescription: A skill.\n---\n');
+      expect(match, isNotNull);
+      expect(match!.groupCount, equals(1));
+      expect(match.group(1), equals('name: demo\ndescription: A skill.'));
+    });
+
     test('matches the same frontmatter text and end offset as SkillContext.skillStartRegex', () {
       const samples = [
         '---\nname: demo\n---\nBody\n',
@@ -109,10 +124,10 @@ void main() {
     });
   });
 
-  group('SkillFrontmatter.parse', () {
+  group('parseFrontmatter', () {
     test('returns ParsedFrontmatter with map and offsets for valid frontmatter', () {
       const content = '---\r\nname: demo\r\ndescription: A skill.\r\n---\r\n# Body\r\n';
-      final FrontmatterParseResult result = SkillFrontmatter.parse(content);
+      final FrontmatterParseResult result = parseFrontmatter(content);
 
       expect(result, isA<ParsedFrontmatter>());
       final parsed = result as ParsedFrontmatter;
@@ -123,26 +138,24 @@ void main() {
     });
 
     test('returns MissingFrontmatter when there is no frontmatter', () {
-      expect(SkillFrontmatter.parse('# No frontmatter\n'), isA<MissingFrontmatter>());
+      expect(parseFrontmatter('# No frontmatter\n'), isA<MissingFrontmatter>());
     });
 
     test('returns NonMapFrontmatter for an empty frontmatter block', () {
-      expect(SkillFrontmatter.parse('---\n\n---\n# Body\n'), isA<NonMapFrontmatter>());
+      expect(parseFrontmatter('---\n\n---\n# Body\n'), isA<NonMapFrontmatter>());
     });
 
     test('returns NonMapFrontmatter for YAML that is not a map', () {
-      expect(SkillFrontmatter.parse('---\n- item1\n- item2\n---\n'), isA<NonMapFrontmatter>());
-      expect(SkillFrontmatter.parse('---\njust a string\n---\n'), isA<NonMapFrontmatter>());
+      expect(parseFrontmatter('---\n- item1\n- item2\n---\n'), isA<NonMapFrontmatter>());
+      expect(parseFrontmatter('---\njust a string\n---\n'), isA<NonMapFrontmatter>());
     });
 
     test('returns InvalidFrontmatterYaml with the YamlException when YAML does not parse', () {
-      final FrontmatterParseResult syntaxResult = SkillFrontmatter.parse(
-        '---\nname: [unclosed\n---\n',
-      );
+      final FrontmatterParseResult syntaxResult = parseFrontmatter('---\nname: [unclosed\n---\n');
       expect(syntaxResult, isA<InvalidFrontmatterYaml>());
       expect((syntaxResult as InvalidFrontmatterYaml).error, isA<YamlException>());
 
-      final FrontmatterParseResult anchorResult = SkillFrontmatter.parse(
+      final FrontmatterParseResult anchorResult = parseFrontmatter(
         '---\nname: &a demo\ndescription: *a\n---\n',
       );
       expect(anchorResult, isA<InvalidFrontmatterYaml>());
