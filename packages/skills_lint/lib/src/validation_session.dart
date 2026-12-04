@@ -292,7 +292,7 @@ class ValidationSession {
     // Without a configured ignore file, the skill's own ignore file moves
     // with the skill directory when --fix renames it.
     final IgnorePathFor ignorePathFor = localIgnoreFile == null
-        ? (Directory dir) => p.join(dir.path, defaultIgnoreFileName)
+        ? (Directory dir) => _resolveIgnorePath(null, dir)
         : (Directory _) => ignorePath;
     final ValidationResult finalResult = await _runValidationWorkflow(
       skillDir: skillDir,
@@ -489,10 +489,11 @@ class ValidationSession {
   /// already been reported for this session. For each loaded ignore file,
   /// unused entries for a skill validated with that ignore file are reported
   /// with the skill directory path when a single directory matched the skill
-  /// name, and without a path when more than one directory matched. Unused
-  /// entries for a skill not validated with that ignore file are reported
-  /// without a path only when [processSkillRoot] used that ignore file and no
-  /// target stopped early under [fastFail].
+  /// name, and without a path when more than one directory matched. After a
+  /// [fastFail] stop, only unused entries of skills validated with that ignore
+  /// file are reported; otherwise, unused entries for skills not validated with
+  /// that ignore file are also reported without a path when [processSkillRoot]
+  /// used that ignore file.
   void reportStaleIgnores() {
     if (generateBaseline || _staleIgnoresReported) {
       return;
@@ -699,7 +700,25 @@ class ValidationSession {
   String _resolveIgnorePath(String? localIgnoreFile, Directory rootDir) {
     // [localIgnoreFile] arrives anchored from [resolveIgnoreFile] or from
     // [ignoreFileOverride], both of which pass through [_ingestPath].
-    return localIgnoreFile ?? p.join(rootDir.path, defaultIgnoreFileName);
+    final String path = localIgnoreFile ?? p.join(rootDir.path, defaultIgnoreFileName);
+    if (_loadedIgnores.containsKey(path)) {
+      return path;
+    }
+    if (File(path).existsSync()) {
+      for (final String existingPath in _loadedIgnores.keys) {
+        if (!File(existingPath).existsSync()) {
+          continue;
+        }
+        try {
+          if (FileSystemEntity.identicalSync(path, existingPath)) {
+            return existingPath;
+          }
+        } on FileSystemException {
+          // Treat unreadable or vanished paths as distinct files.
+        }
+      }
+    }
+    return path;
   }
 
   /// Loads the ignore JSON from [ignorePath], returning the parsed [SkillsIgnores].

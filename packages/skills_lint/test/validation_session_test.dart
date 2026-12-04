@@ -569,13 +569,17 @@ void main() {
             .where((line) => line.startsWith('Stale ignore entry'))
             .toList();
         final String expectedSkillAPath = p.normalize(p.join(root1.path, 'skill-a'));
-        final expectedSkillALine =
-            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'skill-a' "
-            "at '$expectedSkillAPath'. Consider removing it.";
-        const expectedMissingLine =
-            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'missing-skill'. "
-            'Consider removing it.';
-        expect(staleLines, unorderedEquals([expectedSkillALine, expectedMissingLine]));
+        expect(
+          staleLines,
+          unorderedEquals([
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'skill-a',
+              fullPath: expectedSkillAPath,
+            ),
+            reportsStaleIgnore(ruleId: 'invalid-skill-name', skillName: 'missing-skill'),
+          ]),
+        );
       });
 
       test(
@@ -617,10 +621,9 @@ void main() {
               .split('\n')
               .where((line) => line.startsWith('Stale ignore entry'))
               .toList();
-          const expectedDupLine =
-              "Stale ignore entry found for rule 'invalid-skill-name' in skill 'dup-skill'. "
-              'Consider removing it.';
-          expect(staleLines, [expectedDupLine]);
+          expect(staleLines, [
+            reportsStaleIgnore(ruleId: 'invalid-skill-name', skillName: 'dup-skill'),
+          ]);
         },
       );
 
@@ -671,10 +674,13 @@ void main() {
             .where((line) => line.startsWith('Stale ignore entry'))
             .toList();
         final String expectedValidPath = p.normalize(p.join(root.path, 'a-valid'));
-        final expectedValidLine =
-            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'a-valid' "
-            "at '$expectedValidPath'. Consider removing it.";
-        expect(staleLines, [expectedValidLine]);
+        expect(staleLines, [
+          reportsStaleIgnore(
+            ruleId: 'invalid-skill-name',
+            skillName: 'a-valid',
+            fullPath: expectedValidPath,
+          ),
+        ]);
       });
 
       test('emits nothing when generateBaseline is true', () async {
@@ -749,11 +755,67 @@ void main() {
             .split('\n')
             .where((line) => line.startsWith('Stale ignore entry'))
             .toList();
-        const expectedMissingLine =
-            "Stale ignore entry found for rule 'invalid-skill-name' in skill 'skill-a'. "
-            'Consider removing it.';
-        expect(staleLines, [expectedMissingLine]);
+        expect(staleLines, [
+          reportsStaleIgnore(ruleId: 'invalid-skill-name', skillName: 'skill-a'),
+        ]);
       });
+
+      test(
+        'reports stale entries under the renamed path when --fix moves a skill ignore file',
+        () async {
+          final pkgDir = Directory(p.join(tempDir.path, 'test_pkg'))..createSync(recursive: true);
+          File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
+          final skillsDir = Directory(p.join(pkgDir.path, 'skills'))..createSync(recursive: true);
+          final Directory skillDir = await createDummySkill(
+            skillsDir,
+            name: 'dart-test-pkg-setup',
+            skillContent:
+                '${buildFrontmatter(name: 'dart-test-pkg-setup', description: 'Setup skill.')}\n'
+                '# Setup\n',
+          );
+          await File(p.join(skillDir.path, defaultIgnoreFileName)).writeAsString(
+            jsonEncode({
+              SkillsIgnores.skillsKey: {
+                'dart-test-pkg-setup': [
+                  {
+                    IgnoreEntry.ruleIdKey: 'check-relative-paths',
+                    IgnoreEntry.fileNameKey: 'SKILL.md',
+                  },
+                ],
+              },
+            }),
+          );
+
+          final out = CapturedOutput();
+          await IOOverrides.runZoned(() async {
+            final ValidationSession session = createTestSession(
+              fix: true,
+              fixApply: true,
+              resolvedRuleConfigs: {
+                PublishedSkillNameRule.ruleName: const RuleConfigPatch(
+                  severity: AnalysisSeverity.error,
+                ),
+              },
+            );
+            await session.processIndividualSkill(skillDir.path);
+            session.reportStaleIgnores();
+          }, stdout: () => out);
+
+          final List<String> staleLines = out.buffer
+              .toString()
+              .split('\n')
+              .where((line) => line.startsWith('Stale ignore entry'))
+              .toList();
+          final String expectedRenamedPath = p.normalize(p.join(skillsDir.path, 'test-pkg-setup'));
+          expect(staleLines, [
+            reportsStaleIgnore(
+              ruleId: 'check-relative-paths',
+              skillName: 'test-pkg-setup',
+              fullPath: expectedRenamedPath,
+            ),
+          ]);
+        },
+      );
     });
   });
 
