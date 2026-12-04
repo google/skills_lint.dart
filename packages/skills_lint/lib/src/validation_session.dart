@@ -14,7 +14,6 @@ import 'git_executable.dart';
 import 'ignore_matching.dart' as ignore_matching;
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
-import 'models/check_type.dart';
 import 'models/fix_outcome.dart';
 import 'models/ignore_entry.dart';
 import 'models/output_format.dart';
@@ -29,6 +28,7 @@ import 'models/validation_error.dart';
 import 'path_utils.dart';
 import 'pub_archive_loader.dart';
 import 'reporters/reporters.dart';
+import 'rule_config_resolver.dart';
 import 'rule_registry.dart';
 import 'rules/pub_archive_includes_skill_rule.dart';
 import 'skill_fixer.dart';
@@ -105,15 +105,24 @@ class ValidationSession {
        _skillWriterFor = skillWriter,
        _reporter = createReporter(format, quiet: quiet, printWarnings: printWarnings),
        resolvedRuleConfigs = mergeDeprecatedRules(resolvedRules, resolvedRuleConfigs),
-       ignoreFileOverride = _ingestOptionalPath(ignoreFileOverride),
-       _normalizedDirectoryConfigs = [
-         for (final dc in [...config.directoryConfigs, ...config.individualSkillConfigs])
-           (
-             normalizedPath: _ingestPath(dc.path),
-             normalizedIgnoreFile: _ingestOptionalPath(dc.ignoreFile),
-             config: dc,
-           ),
-       ];
+       ignoreFileOverride = _ingestOptionalPath(ignoreFileOverride) {
+    _configResolver = RuleConfigResolver(
+      globalRuleConfigs: config.ruleConfigs,
+      targets: [
+        for (final LintTargetConfig target in [
+          ...config.directoryConfigs,
+          ...config.individualSkillConfigs,
+        ])
+          AnchoredLintTarget(
+            path: _ingestPath(target.path),
+            ignoreFile: _ingestOptionalPath(target.ignoreFile),
+            ruleConfigs: target.ruleConfigs,
+          ),
+      ],
+      overrides: this.resolvedRuleConfigs,
+      ignoreFileOverride: this.ignoreFileOverride,
+    );
+  }
 
   /// Anchors an externally supplied [rawPath] to the working directory.
   ///
@@ -178,13 +187,9 @@ class ValidationSession {
   /// All validation results collected during this session.
   List<ValidationResult> get results => List.unmodifiable(_results);
 
-  /// [config]'s targets with each `path` and `ignore_file` anchored once.
-  ///
-  /// `config` is static for the lifetime of a session, so the anchoring cost is
-  /// paid up front instead of once per skill in [resolveRuleConfigsForPath] and
-  /// [resolveIgnoreFile].
-  final List<({String normalizedPath, String? normalizedIgnoreFile, LintTargetConfig config})>
-  _normalizedDirectoryConfigs;
+  /// Resolves rule configurations and ignore files from [config]'s anchored
+  /// targets and caller overrides.
+  late final RuleConfigResolver _configResolver;
 
   bool _anyFailed = false;
 
@@ -272,8 +277,10 @@ class ValidationSession {
       return true;
     }
 
-    final Map<String, RuleConfig> resolvedConfigs = resolveRuleConfigsForPath(normalizedSkillPath);
-    final String? localIgnoreFile = resolveIgnoreFile(normalizedSkillPath);
+    final Map<String, RuleConfig> resolvedConfigs = _configResolver.resolveRuleConfigs(
+      normalizedSkillPath,
+    );
+    final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
     final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
 
     final String ignorePath = _resolveIgnorePath(localIgnoreFile, skillDir);
@@ -422,8 +429,10 @@ class ValidationSession {
   ) async {
     // [rootDir] is already anchored, so its children are absolute as well.
     final String normalizedSkillPath = p.normalize(entity.path);
-    final Map<String, RuleConfig> resolvedConfigs = resolveRuleConfigsForPath(normalizedSkillPath);
-    final String? localIgnoreFile = resolveIgnoreFile(normalizedSkillPath);
+    final Map<String, RuleConfig> resolvedConfigs = _configResolver.resolveRuleConfigs(
+      normalizedSkillPath,
+    );
+    final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
     final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
 
     final String ignorePath = _resolveIgnorePath(localIgnoreFile, rootDir);
@@ -604,67 +613,11 @@ class ValidationSession {
   }
 
   @visibleForTesting
-  Map<String, RuleConfig> resolveRuleConfigsForPath(String path) {
-    final String normalizedPath = _ingestPath(path);
-    final resolvedConfigs = <String, RuleConfig>{};
-
-    // Initialize with all checks defaults
-    for (final CheckType check in RuleRegistry.allChecks) {
-      resolvedConfigs[check.name] = RuleConfig(severity: check.defaultSeverity);
-    }
-
-    void applyPatchMap(Map<String, RuleConfigPatch> patches) {
-      for (final MapEntry<String, RuleConfigPatch> entry in patches.entries) {
-        final String ruleName = entry.key;
-        final RuleConfigPatch patch = entry.value;
-
-        final RuleConfig base =
-            resolvedConfigs[ruleName] ?? const RuleConfig(severity: AnalysisSeverity.disabled);
-        resolvedConfigs[ruleName] = patch.applyTo(base);
-      }
-    }
-
-    // 1. Global Config (from YAML)
-    applyPatchMap(config.ruleConfigs);
-
-    // 2. Path-Specific Config (from YAML)
-    for (final ({String normalizedPath, String? normalizedIgnoreFile, LintTargetConfig config})
-        entry
-        in _normalizedDirectoryConfigs) {
-      if (_targetCovers(entry.normalizedPath, normalizedPath)) {
-        applyPatchMap(entry.config.ruleConfigs);
-      }
-    }
-
-    // 3. Overrides (CLI flags or API caller) take highest precedence
-    applyPatchMap(resolvedRuleConfigs);
-
-    return resolvedConfigs;
-  }
+  Map<String, RuleConfig> resolveRuleConfigsForPath(String path) =>
+      _configResolver.resolveRuleConfigs(_ingestPath(path));
 
   @visibleForTesting
-  String? resolveIgnoreFile(String path) {
-    final String normalizedPath = _ingestPath(path);
-    if (ignoreFileOverride != null) {
-      return ignoreFileOverride;
-    }
-    String? resolvedIgnoreFile;
-    for (final ({String normalizedPath, String? normalizedIgnoreFile, LintTargetConfig config})
-        entry
-        in _normalizedDirectoryConfigs) {
-      if (_targetCovers(entry.normalizedPath, normalizedPath)) {
-        resolvedIgnoreFile = entry.normalizedIgnoreFile ?? resolvedIgnoreFile;
-      }
-    }
-    return resolvedIgnoreFile;
-  }
-
-  /// Whether a configuration target at [targetPath] applies to [skillPath].
-  ///
-  /// Both arguments are absolute, so the comparison is a pure path operation
-  /// that never consults the working directory.
-  static bool _targetCovers(String targetPath, String skillPath) =>
-      isAtOrWithin(targetPath, skillPath);
+  String? resolveIgnoreFile(String path) => _configResolver.resolveIgnoreFile(_ingestPath(path));
 
   String _resolveIgnorePath(String? localIgnoreFile, Directory rootDir) {
     // [localIgnoreFile] arrives anchored from [resolveIgnoreFile] or from
