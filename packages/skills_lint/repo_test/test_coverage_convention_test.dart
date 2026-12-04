@@ -28,8 +28,6 @@ const Set<String> trivialDataClasses = {
   'models/sarif/models/models.dart',
   // One string constant.
   'models/sarif/sarif_constants.dart',
-  // Frontmatter key constants.
-  'models/skill_frontmatter.dart',
   // One URL constant.
   'specification_urls.dart',
 };

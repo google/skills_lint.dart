@@ -197,27 +197,16 @@ class NameFormatRule extends SkillRule implements FixableRule {
       return currentContent;
     }
 
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(currentContent);
-    if (match == null) {
+    final FrontmatterParseResult parsed = SkillFrontmatter.parse(currentContent);
+    // Missing or malformed frontmatter has no name node to rewrite. The
+    // validator reports the YAML error, so leave the content unchanged.
+    if (parsed is! ParsedFrontmatter) {
       return currentContent;
     }
-
-    final String frontmatter = match.group(1)!;
-
-    final Object? yaml;
-    try {
-      yaml = YamlLimits.loadFrontmatter(frontmatter);
-    } on YamlException {
-      // Malformed frontmatter has no name node to rewrite. The validator
-      // reports the YAML error, so leave the content unchanged.
-      return currentContent;
-    }
-    if (yaml is! YamlMap) {
-      return currentContent;
-    }
+    final String frontmatter = parsed.block.yaml;
 
     // Replace the name node span while preserving comments and formatting precisely
-    final YamlNode? nameNode = getNameNode(yaml);
+    final YamlNode? nameNode = getNameNode(parsed.yaml);
     if (nameNode == null ||
         nameNode is! YamlScalar ||
         nameNode.value == null ||
@@ -238,10 +227,9 @@ class NameFormatRule extends SkillRule implements FixableRule {
       _ => YamlLimits.loadYaml(directoryName) == directoryName ? '' : '"',
     };
     final fixedFrontmatter = '$beforeNameNode$quote$directoryName$quote$afterNameNode';
-    final int yamlOffset = currentContent.indexOf(frontmatter, match.start);
     return currentContent.replaceRange(
-      yamlOffset,
-      yamlOffset + frontmatter.length,
+      parsed.block.yamlOffset,
+      parsed.block.yamlOffset + frontmatter.length,
       fixedFrontmatter,
     );
   }
@@ -276,19 +264,10 @@ class NameFormatRule extends SkillRule implements FixableRule {
   /// Returns the value node of the `name` key in the frontmatter of the
   /// SKILL.md [content], or `null` if [content] has no frontmatter, the
   /// frontmatter is not a valid YAML map, or it has no `name`.
-  static YamlNode? nameNodeOf(String content) {
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-    if (match == null) {
-      return null;
-    }
-    final Object? yaml;
-    try {
-      yaml = YamlLimits.loadFrontmatter(match.group(1)!);
-    } on YamlException {
-      return null;
-    }
-    return yaml is YamlMap ? getNameNode(yaml) : null;
-  }
+  static YamlNode? nameNodeOf(String content) => switch (SkillFrontmatter.parse(content)) {
+    ParsedFrontmatter(:final YamlMap yaml) => getNameNode(yaml),
+    _ => null,
+  };
 
   /// Whether [skillName] is a valid skill name: lowercase ASCII letters,
   /// digits and hyphens, from 1 to [maxNameLength] characters, with no
