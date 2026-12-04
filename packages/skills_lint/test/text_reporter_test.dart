@@ -82,33 +82,35 @@ void main() {
   });
 
   group('onStaleIgnoreFound', () {
-    test('names the skill directory when fullPath is provided', () {
+    test('names the rule, skill, and ignore file path', () {
       final out = StringBuffer();
       TextReporter(out: out, err: StringBuffer()).onStaleIgnoreFound(
         ruleId: 'invalid-skill-name',
         skillName: 'my-skill',
-        fullPath: '/skills/my-skill',
+        ignorePath: '/skills/skills_lint_ignore.json',
       );
 
       expect(
         out.toString().trim(),
-        "Stale ignore entry found for rule 'invalid-skill-name' in skill "
-        "'my-skill' at '/skills/my-skill'. Consider removing it.",
+        "Stale ignore entry found for rule 'invalid-skill-name' for skill "
+        "'my-skill' in '/skills/skills_lint_ignore.json'. Consider removing it.",
       );
     });
 
-    test('omits the path when fullPath is null', () {
+    test('includes the subject alongside the ignore file path when provided', () {
       final out = StringBuffer();
       TextReporter(out: out, err: StringBuffer()).onStaleIgnoreFound(
         ruleId: 'check-relative-paths',
         skillName: 'removed-skill',
+        ignorePath: '/repo/shared.json',
         subject: '../../RULES.md',
       );
 
       expect(
         out.toString().trim(),
         "Stale ignore entry found for rule 'check-relative-paths' "
-        "(subject: '../../RULES.md') in skill 'removed-skill'. Consider removing it.",
+        "(subject: '../../RULES.md') for skill 'removed-skill' in "
+        "'/repo/shared.json'. Consider removing it.",
       );
     });
   });

@@ -34,7 +34,7 @@
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
-- A shared ignore file no longer reports another target's entries as stale. Stale ignore lines now print once at the end of text output and omit the path when no single skill directory matched. [#243](https://github.com/google/skills_lint.dart/issues/243)
+- A shared ignore file no longer reports another target's entries as stale. Stale ignore lines now print once at the end of text output and name the ignore file path. [#243](https://github.com/google/skills_lint.dart/issues/243)
 
 ## 0.5.3+1
 

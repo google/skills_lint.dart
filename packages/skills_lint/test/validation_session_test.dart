@@ -568,22 +568,26 @@ void main() {
             .split('\n')
             .where((line) => line.startsWith('Stale ignore entry'))
             .toList();
-        final String expectedSkillAPath = p.normalize(p.join(root1.path, 'skill-a'));
+        final String expectedIgnorePath = p.normalize(ignorePath);
         expect(
           staleLines,
           unorderedEquals([
             reportsStaleIgnore(
               ruleId: 'invalid-skill-name',
               skillName: 'skill-a',
-              fullPath: expectedSkillAPath,
+              ignorePath: expectedIgnorePath,
             ),
-            reportsStaleIgnore(ruleId: 'invalid-skill-name', skillName: 'missing-skill'),
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'missing-skill',
+              ignorePath: expectedIgnorePath,
+            ),
           ]),
         );
       });
 
       test(
-        'omits path when two validated directories share a skill name and ignore file',
+        'reports one stale line naming the ignore file when two roots share a skill name',
         () async {
           final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
           final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
@@ -622,7 +626,11 @@ void main() {
               .where((line) => line.startsWith('Stale ignore entry'))
               .toList();
           expect(staleLines, [
-            reportsStaleIgnore(ruleId: 'invalid-skill-name', skillName: 'dup-skill'),
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'dup-skill',
+              ignorePath: p.normalize(ignorePath),
+            ),
           ]);
         },
       );
@@ -644,7 +652,8 @@ void main() {
           name: 'c-unreached',
           skillContent: '${buildFrontmatter(name: 'Still_Bad')}Body\n',
         );
-        await File(p.join(root.path, defaultIgnoreFileName)).writeAsString(
+        final String rootIgnorePath = p.join(root.path, defaultIgnoreFileName);
+        await File(rootIgnorePath).writeAsString(
           jsonEncode({
             SkillsIgnores.skillsKey: {
               'a-valid': [
@@ -673,12 +682,11 @@ void main() {
             .split('\n')
             .where((line) => line.startsWith('Stale ignore entry'))
             .toList();
-        final String expectedValidPath = p.normalize(p.join(root.path, 'a-valid'));
         expect(staleLines, [
           reportsStaleIgnore(
             ruleId: 'invalid-skill-name',
             skillName: 'a-valid',
-            fullPath: expectedValidPath,
+            ignorePath: p.normalize(rootIgnorePath),
           ),
         ]);
       });
@@ -732,7 +740,8 @@ void main() {
           skillContent: '${buildFrontmatter(name: 'skill-b')}Body\n',
         );
         // root2's ignore file references skill-a, which was only validated with root1's file.
-        await File(p.join(root2.path, defaultIgnoreFileName)).writeAsString(
+        final String root2IgnorePath = p.join(root2.path, defaultIgnoreFileName);
+        await File(root2IgnorePath).writeAsString(
           jsonEncode({
             SkillsIgnores.skillsKey: {
               'skill-a': [
@@ -756,12 +765,16 @@ void main() {
             .where((line) => line.startsWith('Stale ignore entry'))
             .toList();
         expect(staleLines, [
-          reportsStaleIgnore(ruleId: 'invalid-skill-name', skillName: 'skill-a'),
+          reportsStaleIgnore(
+            ruleId: 'invalid-skill-name',
+            skillName: 'skill-a',
+            ignorePath: p.normalize(root2IgnorePath),
+          ),
         ]);
       });
 
       test(
-        'reports stale entries under the renamed path when --fix moves a skill ignore file',
+        'reports stale entries under the renamed ignore file path when --fix moves a skill ignore file',
         () async {
           final pkgDir = Directory(p.join(tempDir.path, 'test_pkg'))..createSync(recursive: true);
           File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
@@ -806,12 +819,14 @@ void main() {
               .split('\n')
               .where((line) => line.startsWith('Stale ignore entry'))
               .toList();
-          final String expectedRenamedPath = p.normalize(p.join(skillsDir.path, 'test-pkg-setup'));
+          final String expectedRenamedIgnorePath = p.normalize(
+            p.join(skillsDir.path, 'test-pkg-setup', defaultIgnoreFileName),
+          );
           expect(staleLines, [
             reportsStaleIgnore(
               ruleId: 'check-relative-paths',
               skillName: 'test-pkg-setup',
-              fullPath: expectedRenamedPath,
+              ignorePath: expectedRenamedIgnorePath,
             ),
           ]);
         },

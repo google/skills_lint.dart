@@ -270,15 +270,18 @@ Matcher reportsUnknownRule(String name, {String? section, List<String> suggestio
       if (suggestions.isEmpty) contains('newer skills_lint'),
     ]);
 
-/// Matches a stale ignore line for [ruleId] in [skillName], asserting the path
-/// [fullPath] when provided or the absence of a path when `null`.
-Matcher reportsStaleIgnore({required String ruleId, required String skillName, String? fullPath}) =>
-    allOf([
-      startsWith('Stale ignore entry'),
-      contains("'$ruleId'"),
-      contains("'$skillName'"),
-      if (fullPath != null) contains("at '$fullPath'") else isNot(contains(' at ')),
-    ]);
+/// Matches a stale ignore line for [ruleId] and [skillName] naming
+/// [ignorePath].
+Matcher reportsStaleIgnore({
+  required String ruleId,
+  required String skillName,
+  required String ignorePath,
+}) => allOf([
+  startsWith('Stale ignore entry'),
+  contains("'$ruleId'"),
+  contains("'$skillName'"),
+  contains("in '$ignorePath'"),
+]);
 
 /// Matches a [ValidationResult] that is valid and has neither [ValidationResult.errors]
 /// nor [ValidationResult.warnings].

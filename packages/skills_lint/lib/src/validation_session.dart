@@ -172,6 +172,7 @@ class ValidationSession {
   final List<ValidationResult> _results = [];
   final List<_ValidatedSkill> _validatedSkills = [];
   final Map<String, SkillsIgnores> _loadedIgnores = {};
+  final Map<String, String> _resolvedIgnorePaths = {};
   final Set<String> _rootIgnorePaths = {};
   final Set<String> _renamedIgnorePaths = {};
   bool _anySkillRenamed = false;
@@ -460,6 +461,7 @@ class ValidationSession {
       isCustomIgnoreFile: isCustomIgnoreFile,
     );
     _loadedIgnores[ignorePath] = ignores;
+    _recordResolvedIgnorePath(ignorePath);
     return ignores;
   }
 
@@ -482,32 +484,25 @@ class ValidationSession {
     }
   }
 
-  /// Reports unused ignore entries across all ignore files loaded during this
+  /// Reports unused ignore entries across all ignore files loaded during the
   /// session.
   ///
   /// Does nothing when [generateBaseline] is `true` or when stale entries have
-  /// already been reported for this session. For each loaded ignore file,
-  /// unused entries for a skill validated with that ignore file are reported
-  /// with the skill directory path when a single directory matched the skill
-  /// name, and without a path when more than one directory matched. After a
-  /// [fastFail] stop, only unused entries of skills validated with that ignore
-  /// file are reported; otherwise, unused entries for skills not validated with
-  /// that ignore file are also reported without a path when [processSkillRoot]
-  /// used that ignore file.
+  /// already been reported for the session. After a [fastFail] stop, only
+  /// unused entries of skills validated with each ignore file are reported;
+  /// otherwise, unused entries for skills not validated with an ignore file are
+  /// also reported when [processSkillRoot] used that ignore file.
   void reportStaleIgnores() {
     if (generateBaseline || _staleIgnoresReported) {
       return;
     }
     _staleIgnoresReported = true;
 
-    final Map<String, Map<String, Set<String>>> validatedPathsByIgnore = {};
+    final Map<String, Set<String>> validatedSkillsByIgnore = {};
     for (final _ValidatedSkill skill in _validatedSkills) {
-      final String skillName = p.basename(skill.skillDir.path);
-      final Map<String, Set<String>> bySkill = validatedPathsByIgnore.putIfAbsent(
-        skill.ignorePath,
-        () => {},
-      );
-      bySkill.putIfAbsent(skillName, () => {}).add(p.normalize(skill.skillDir.path));
+      validatedSkillsByIgnore
+          .putIfAbsent(skill.ignorePath, () => {})
+          .add(p.basename(skill.skillDir.path));
     }
 
     for (final MapEntry<String, SkillsIgnores> loaded in _loadedIgnores.entries) {
@@ -515,7 +510,8 @@ class ValidationSession {
       final SkillsIgnores ignores = loaded.value;
       _reportStaleIgnoresForFile(
         ignores,
-        validatedBySkill: validatedPathsByIgnore[ignorePath] ?? const {},
+        ignorePath: ignorePath,
+        validatedSkills: validatedSkillsByIgnore[ignorePath] ?? const {},
         reportUnvalidatedSkills: !_stoppedEarly && _rootIgnorePaths.contains(ignorePath),
       );
     }
@@ -523,24 +519,21 @@ class ValidationSession {
 
   void _reportStaleIgnoresForFile(
     SkillsIgnores ignores, {
-    required Map<String, Set<String>> validatedBySkill,
+    required String ignorePath,
+    required Set<String> validatedSkills,
     required bool reportUnvalidatedSkills,
   }) {
     for (final MapEntry<String, List<IgnoreEntry>> skillEntry in ignores.skills.entries) {
       final String skillName = skillEntry.key;
-      final Set<String>? validatedPaths = validatedBySkill[skillName];
-      if (validatedPaths == null && !reportUnvalidatedSkills) {
+      if (!validatedSkills.contains(skillName) && !reportUnvalidatedSkills) {
         continue;
       }
-      final String? fullPath = validatedPaths != null && validatedPaths.length == 1
-          ? validatedPaths.single
-          : null;
       for (final IgnoreEntry ignore in skillEntry.value) {
         if (!ignore.used) {
           _reporter.onStaleIgnoreFound(
             ruleId: ignore.ruleId,
             skillName: skillName,
-            fullPath: fullPath,
+            ignorePath: ignorePath,
             subject: ignore.subject,
           );
         }
@@ -704,21 +697,26 @@ class ValidationSession {
     if (_loadedIgnores.containsKey(path)) {
       return path;
     }
-    if (File(path).existsSync()) {
-      for (final String existingPath in _loadedIgnores.keys) {
-        if (!File(existingPath).existsSync()) {
-          continue;
-        }
-        try {
-          if (FileSystemEntity.identicalSync(path, existingPath)) {
-            return existingPath;
-          }
-        } on FileSystemException {
-          // Treat unreadable or vanished paths as distinct files.
-        }
-      }
+    final String? resolved = _tryResolveLinks(path);
+    if (resolved != null) {
+      return _resolvedIgnorePaths[resolved] ?? path;
     }
     return path;
+  }
+
+  void _recordResolvedIgnorePath(String ignorePath) {
+    final String? resolved = _tryResolveLinks(ignorePath);
+    if (resolved != null) {
+      _resolvedIgnorePaths.putIfAbsent(resolved, () => ignorePath);
+    }
+  }
+
+  static String? _tryResolveLinks(String path) {
+    try {
+      return File(path).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return null;
+    }
   }
 
   /// Loads the ignore JSON from [ignorePath], returning the parsed [SkillsIgnores].
@@ -1131,6 +1129,8 @@ class ValidationSession {
       if (moved != null) {
         _loadedIgnores[ignorePath] = moved;
       }
+      _resolvedIgnorePaths.removeWhere((_, String key) => key == oldIgnorePath);
+      _recordResolvedIgnorePath(ignorePath);
       if (_rootIgnorePaths.remove(oldIgnorePath)) {
         _rootIgnorePaths.add(ignorePath);
       }
@@ -1241,6 +1241,7 @@ class ValidationSession {
     }
     try {
       await SkillsIgnoresStorage().save(ignorePath, ignores);
+      _recordResolvedIgnorePath(ignorePath);
     } on FileSystemException catch (e) {
       _reporter.onBaselineFailed(ignorePath, e);
     }
