@@ -393,12 +393,7 @@ Future<Configuration?> _loadConfig(
     } else if (format == OutputFormat.json) {
       _writeConfigErrorsJson(
         configProblemsOf(config),
-        // The same absolute path that ConfigParser.loadConfig reads and puts
-        // in the location of every other problem.
-        fallbackFile: canonicalizePath(
-          results[_configOption] as String? ?? 'skills_lint.yaml',
-          baseDirectory: Directory.current.path,
-        ),
+        fallbackFile: ConfigParser.resolveConfigPath(path: results[_configOption] as String?),
       );
       return null;
     } else {
@@ -409,7 +404,7 @@ Future<Configuration?> _loadConfig(
   return config;
 }
 
-/// Writes one [invalidConfigurationRuleId] error per problem in [problems] to
+/// Writes one [_invalidConfigurationRuleId] error per problem in [problems] to
 /// standard output as `--format=json` results, so JSON consumers see why
 /// `skills_lint` exited 78 without reading standard error.
 ///
@@ -419,7 +414,7 @@ void _writeConfigErrorsJson(List<ConfigProblem> problems, {required String fallb
     validationErrors: [
       for (final problem in problems)
         ValidationError(
-          ruleId: invalidConfigurationRuleId,
+          ruleId: _invalidConfigurationRuleId,
           file: problem.location?.file ?? fallbackFile,
           message: problem.message,
           severity: AnalysisSeverity.error,
@@ -439,7 +434,7 @@ void _writeConfigErrorsJson(List<ConfigProblem> problems, {required String fallb
 /// The `ruleId` of each `--format=json` result for a configuration error.
 ///
 /// It names no rule, so it can't be disabled or ignored.
-const String invalidConfigurationRuleId = 'invalid-configuration';
+const String _invalidConfigurationRuleId = 'invalid-configuration';
 
 /// Validates skills based on the provided configuration.
 ///

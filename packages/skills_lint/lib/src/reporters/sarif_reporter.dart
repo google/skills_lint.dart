@@ -11,8 +11,9 @@ import '../models/sarif/sarif_serializer.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/validation_error.dart';
+import '../models/validation_result.dart';
 import '../rule_registry.dart';
-import '../validator.dart';
+import '../rules/path_does_not_exist_rule.dart';
 import 'reporter.dart';
 import 'text_reporter.dart';
 
@@ -73,8 +74,8 @@ class SarifReporter extends Reporter {
   /// Missing-target and directory-listing results have a `null`
   /// [ValidationResult.context] and are already reported as they happen via
   /// [onNoSkillsFound], [onIndividualSkillHint], or [onDirectoryError] under
-  /// [Validator.pathDoesNotExist]. Unreadable skill files
-  /// ([Validator.skillFileInaccessible]) also have a `null` context, so their
+  /// [PathDoesNotExistRule.ruleName]. Unreadable skill files
+  /// (`skill-file-inaccessible`) also have a `null` context, so their
   /// skill name is derived from the parent directory of the `SKILL.md` path.
   void _writeFindingsSummary(List<ValidationResult> results) {
     for (final result in results) {
@@ -97,7 +98,7 @@ class SarifReporter extends Reporter {
       return p.basename(context.directory.path);
     }
     for (final ValidationError error in result.validationErrors) {
-      if (error.ruleId != Validator.pathDoesNotExist) {
+      if (error.ruleId != PathDoesNotExistRule.ruleName) {
         return p.basename(p.dirname(error.file));
       }
     }

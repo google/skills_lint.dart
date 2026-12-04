@@ -224,6 +224,11 @@ class ConfigParser {
     return p.normalize(p.absolute(cwd));
   }
 
+  /// Resolves [path], or the default `skills_lint.yaml`, to a canonical path
+  /// anchored to the current working directory.
+  static String resolveConfigPath({String? path}) =>
+      canonicalizePath(path ?? 'skills_lint.yaml', baseDirectory: Directory.current.path);
+
   /// Loads the configuration from the specified [path], or from the default
   /// `skills_lint.yaml` relative to the current working directory if no path is provided.
   ///
@@ -234,10 +239,7 @@ class ConfigParser {
   /// a [FileSystemException]. If no path is provided and the default `skills_lint.yaml`
   /// file does not exist in the current working directory, an empty [Configuration] is returned.
   static Future<Configuration> loadConfig({String? path}) async {
-    final String resolvedPath = canonicalizePath(
-      path ?? 'skills_lint.yaml',
-      baseDirectory: Directory.current.path,
-    );
+    final String resolvedPath = resolveConfigPath(path: path);
     final configFile = File(resolvedPath);
 
     if (!configFile.existsSync()) {
