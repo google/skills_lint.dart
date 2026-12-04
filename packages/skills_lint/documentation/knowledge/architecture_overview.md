@@ -140,6 +140,9 @@ The codebase applies the [SOLID principles](https://en.wikipedia.org/wiki/SOLID)
 11. **Public API Listed by Name**  
     [`lib/skills_lint.dart`](../../lib/skills_lint.dart) is the package's public API, and every `export` in it has a `show` list. A top-level declaration is public only when that file names it, so a declaration added to an exported file stays internal, and each change to the public API is a line a reviewer sees. [`repo_test/public_api_export_convention_test.dart`](../../repo_test/public_api_export_convention_test.dart) fails when an `export` in that file has no `show` list or has a `hide` list.
 
+12. **Acyclic, One-Way Subsystem Imports**  
+    Libraries under `lib/` and `bin/` form an acyclic dependency graph where no file under `lib/src/models/` directly imports `entry_point.dart`, `validation_session.dart`, `validator.dart`, `rule_registry.dart`, `rules/`, or `reporters/`; the validation engine and fixer stay decoupled from CLI orchestration and reporters across their import closure; and rules stay decoupled from CLI orchestration, configuration loading, reporters, file writing, and ignore storage across their import closure. Neither rules nor models reference `Process`, `Platform.environment`, `stdout`, `stderr`, `exit`, or `exitCode`. Enforcing these boundaries prevents circular dependencies and keeps pure analysis layers isolated from process and terminal state. [`repo_test/import_direction_convention_test.dart`](../../repo_test/import_direction_convention_test.dart) fails when an import or export cycle appears, when a library breaks a forbidden-edge rule, or when a file under `lib/src/rules/` or `lib/src/models/` references process or terminal APIs.
+
 ---
 
 ## 🚫 Rejected Architectural Anti-Patterns

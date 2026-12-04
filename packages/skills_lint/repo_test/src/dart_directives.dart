@@ -45,11 +45,15 @@ class DartPackage {
     return p.normalize(p.join(p.dirname(from), uri));
   }
 
-  /// Lists the paths named by the `import` and `export` directives in
-  /// [source], or only by its `export` directives if [exportsOnly] is true.
+  /// Lists each `import` and `export` directive in [source] with its resolved
+  /// path, or only `export` directives when [exportsOnly] is true.
+  ///
   /// URIs that [resolve] drops are left out.
-  List<String> directiveTargets(Source source, {bool exportsOnly = false}) {
-    final targets = <String>[];
+  List<({NamespaceDirective directive, String target})> resolveDirectives(
+    Source source, {
+    bool exportsOnly = false,
+  }) {
+    final resolved = <({NamespaceDirective directive, String target})>[];
     for (final NamespaceDirective directive
         in source.unit.directives.whereType<NamespaceDirective>()) {
       final String? uri = directive.uri.stringValue;
@@ -58,11 +62,18 @@ class DartPackage {
       }
       final String? target = resolve(uri, from: source.path);
       if (target != null) {
-        targets.add(target);
+        resolved.add((directive: directive, target: target));
       }
     }
-    return targets;
+    return resolved;
   }
+
+  /// Lists the paths named by the `import` and `export` directives in
+  /// [source], or only by its `export` directives if [exportsOnly] is true.
+  /// URIs that [resolve] drops are left out.
+  List<String> directiveTargets(Source source, {bool exportsOnly = false}) => [
+    for (final entry in resolveDirectives(source, exportsOnly: exportsOnly)) entry.target,
+  ];
 
   /// Collects [library] and every file reachable from it through `export`
   /// directives, following re-exports. Exports with `show` or `hide` count.

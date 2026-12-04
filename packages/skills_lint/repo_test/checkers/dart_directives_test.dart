@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../src/dart_directives.dart';
+import '../src/models/source.dart';
 import '../src/source_conventions.dart';
 
 void main() {
@@ -117,6 +118,23 @@ void main() {
       final String other = write('lib/other.dart', 'class O {}\n');
       expect(package.exportedFiles(a), {a, other});
       expect(package.srcRelative(other), isNull);
+    });
+  });
+
+  group('resolveDirectives', () {
+    test('returns each directive with its resolved target and AST offset', () {
+      write(
+        'lib/src/a.dart',
+        "import 'dart:io';\nimport 'b.dart';\nexport 'package:pkg/src/c.dart';\n",
+      );
+      final Source source = parseDirectories([p.join(root.path, 'lib', 'src')]).single;
+      expect(
+        package.resolveDirectives(source).map((entry) => (entry.target, entry.directive.offset)),
+        [(libPath('src/b.dart'), 18), (libPath('src/c.dart'), 35)],
+      );
+      expect(package.resolveDirectives(source, exportsOnly: true).map((entry) => entry.target), [
+        libPath('src/c.dart'),
+      ]);
     });
   });
 }
