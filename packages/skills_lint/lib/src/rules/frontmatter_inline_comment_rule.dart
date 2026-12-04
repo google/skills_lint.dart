@@ -27,100 +27,106 @@ class FrontmatterInlineCommentRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
+  /// Matches horizontal whitespace followed by a `#` comment through the end
+  /// of the line (excluding `\r` and `\n`).
+  ///
+  /// Group 1 is the leading whitespace before `#`; group 2 is the `#...`
+  /// comment text.
   static final RegExp _trailingCommentRegex = RegExp(r'([ \t]+)(#[^\r\n]*)');
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final YamlMap? yaml = context.parsedYaml;
-    if (yaml == null) {
-      return const [];
-    }
-
     final ({String content, int offset})? frontmatter = context.frontmatterSlice;
-    if (frontmatter == null) {
+    if (yaml == null || frontmatter == null) {
       return const [];
     }
 
-    final errors = <ValidationError>[];
-    _checkNode(yaml, frontmatter.content, frontmatter.offset, context, errors);
-    return errors;
+    return [
+      for (final YamlScalar scalar in _plainScalars(yaml))
+        if (_findInlineCommentRegion(scalar, context, frontmatter) case final SourceRegion region)
+          _buildError(region),
+    ];
   }
 
-  void _checkNode(
-    YamlNode node,
-    String yamlStr,
-    int yamlOffset,
-    SkillContext context,
-    List<ValidationError> errors,
-  ) {
-    if (node is YamlMap) {
-      for (final YamlNode value in node.nodes.values) {
-        _checkNode(value, yamlStr, yamlOffset, context, errors);
-      }
-      return;
-    }
-    if (node is YamlList) {
-      for (final YamlNode item in node.nodes) {
-        _checkNode(item, yamlStr, yamlOffset, context, errors);
-      }
-      return;
-    }
-    if (node is YamlScalar && node.style == ScalarStyle.PLAIN) {
-      _checkPlainScalar(node, yamlStr, yamlOffset, context, errors);
+  /// Yields every unquoted ([ScalarStyle.PLAIN]) scalar value inside [node].
+  static Iterable<YamlScalar> _plainScalars(YamlNode node) sync* {
+    switch (node) {
+      case YamlMap():
+        for (final YamlNode value in node.nodes.values) {
+          yield* _plainScalars(value);
+        }
+      case YamlList():
+        for (final YamlNode item in node.nodes) {
+          yield* _plainScalars(item);
+        }
+      case YamlScalar(style: ScalarStyle.PLAIN):
+        yield node;
+      case YamlScalar():
+        break;
     }
   }
 
-  void _checkPlainScalar(
-    YamlScalar node,
-    String yamlStr,
-    int yamlOffset,
+  /// Finds the 1-based [SourceRegion] of an inline `#` comment immediately
+  /// following [scalar] on the same line, or `null` if none is present.
+  static SourceRegion? _findInlineCommentRegion(
+    YamlScalar scalar,
     SkillContext context,
-    List<ValidationError> errors,
+    ({String content, int offset}) frontmatter,
   ) {
-    int scanOffset = node.span.end.offset;
-    int scanColumn = node.span.end.column;
-    if (scanOffset < 0 || scanOffset >= yamlStr.length) {
-      return;
+    final String yamlContent = frontmatter.content;
+    int scanOffset = scalar.span.end.offset;
+    int scanColumn = scalar.span.end.column;
+    if (scanOffset < 0 || scanOffset >= yamlContent.length) {
+      return null;
     }
-    // For an empty scalar after `:` or `-` (for example `description: #123`),
-    // package:yaml places the zero-length span on the `:` or `-` itself.
-    if (node.span.length == 0 && (yamlStr[scanOffset] == ':' || yamlStr[scanOffset] == '-')) {
+
+    // For an empty scalar after a mapping colon (`description: #123`) or
+    // sequence dash (`- # note`), package:yaml places the zero-length span on
+    // the `:` or `-` itself, so step past it before matching whitespace + `#`.
+    if (scalar.span.length == 0 &&
+        (yamlContent[scanOffset] == ':' || yamlContent[scanOffset] == '-')) {
       scanOffset += 1;
       scanColumn += 1;
-      if (scanOffset >= yamlStr.length) {
-        return;
+      if (scanOffset >= yamlContent.length) {
+        return null;
       }
     }
-    final Match? commentMatch = _trailingCommentRegex.matchAsPrefix(yamlStr, scanOffset);
+
+    final Match? commentMatch = _trailingCommentRegex.matchAsPrefix(yamlContent, scanOffset);
     if (commentMatch == null) {
-      return;
+      return null;
     }
+
     final String leadingSpace = commentMatch.group(1)!;
     final String comment = commentMatch.group(2)!;
-    final int commentOffset = scanOffset + leadingSpace.length;
-    final int line = context.offsetToLine(yamlOffset + commentOffset);
+    final int commentOffsetInYaml = scanOffset + leadingSpace.length;
+
+    // Convert frontmatter-relative 0-based coordinates to 1-based SKILL.md
+    // line and column numbers.
+    final int line = context.offsetToLine(frontmatter.offset + commentOffsetInYaml);
     final int startColumn = scanColumn + leadingSpace.length + 1;
     final int endColumn = startColumn + comment.length;
 
-    errors.add(
-      ValidationError(
-        ruleId: name,
-        severity: severity,
-        file: SkillContext.skillFileName,
-        message:
-            "Inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.",
-        markdownMessage:
-            '**Inline YAML comment on unquoted frontmatter value**\n\n'
-            '**How to fix:**\n'
-            '- Move the comment to its own line above the field.\n'
-            '- Or wrap the value in quotes if `#` is literal text.',
-        region: SourceRegion(
-          startLine: line,
-          startColumn: startColumn,
-          endLine: line,
-          endColumn: endColumn,
-        ),
-      ),
+    return SourceRegion(
+      startLine: line,
+      startColumn: startColumn,
+      endLine: line,
+      endColumn: endColumn,
     );
   }
+
+  ValidationError _buildError(SourceRegion region) => ValidationError(
+    ruleId: name,
+    severity: severity,
+    file: SkillContext.skillFileName,
+    message:
+        "Inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.",
+    markdownMessage:
+        '**Inline YAML comment on unquoted frontmatter value**\n\n'
+        '**How to fix:**\n'
+        '- Move the comment to its own line above the field.\n'
+        '- Or wrap the value in quotes if `#` is literal text.',
+    region: region,
+  );
 }
