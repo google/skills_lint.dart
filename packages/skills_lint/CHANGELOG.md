@@ -12,6 +12,8 @@
 
 - `check-relative-paths` accepts links to directories that exist. It used to report them as missing files.
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
+- `--fix` and `--generate-baseline` write only inside the scanned directories. A write that would land anywhere else, for example through a symlinked skill directory, fails the run with an `Error:`. To write an `ignore_file` outside the directory of `skills_lint.yaml`, pass `--allow-write <dir>`.
+- Only `--generate-baseline` creates a missing ignore file. A lint run treats a missing `ignore_file` or `--ignore-file` as empty and writes nothing.
 - `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` also validate reference-style links (`[text][ref]`, `[ref][]`, and `[ref]`), and `check-absolute-paths --fix` rewrites `[ref]:` definitions in place.
 - `valid-yaml-metadata` fails on YAML that previously would exhaust memory or overflow the stack and stop the run. See [valid-yaml-metadata](RULES.md#valid-yaml-metadata) for the limits.
 - YAML over 64 KiB is rejected before parsing, so a huge file can't exhaust memory: `valid-yaml-metadata` reports such `SKILL.md` frontmatter, and such a `skills_lint.yaml` or `pubspec.yaml` fails to load. See [valid-yaml-metadata](RULES.md#valid-yaml-metadata).
@@ -22,6 +24,7 @@
 
 ### New features
 
+- `write_allow:` on a `directories` or `individual_skills` entry, and `--allow-write`, add directories that `--fix` and `--generate-baseline` may write in beyond the default.
 - Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 - `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
 
