@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 
 import '../../benchmark/src/fixture.dart';
 import '../../benchmark/src/timings.dart';
-import '../test_utils.dart';
+import '../src/raw_config_yaml.dart';
 
 void main() {
   _timedRuleConfigsTests();

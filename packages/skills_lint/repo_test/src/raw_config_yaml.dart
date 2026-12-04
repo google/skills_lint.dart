@@ -9,7 +9,7 @@
 /// configuration YAML should build a `Configuration` and call
 /// `toYamlString()`. Literals that intentionally pass malformed YAML or invalid
 /// types to test parser error handling should be wrapped in
-/// `rawConfigYaml(..., reason: '...')` from `test/test_utils.dart`.
+/// `rawConfigYaml(..., reason: '...')` from `test/src/raw_config_yaml.dart`.
 library;
 
 import 'package:analyzer/dart/ast/ast.dart';

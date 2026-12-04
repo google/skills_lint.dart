@@ -11,6 +11,7 @@ import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:test/test.dart';
 
+import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
 void main() {

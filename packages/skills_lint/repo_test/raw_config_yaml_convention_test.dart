@@ -9,7 +9,7 @@
 /// Raw YAML strings silently drift when the configuration schema changes and
 /// bypass compile-time checks on keys and types. Literals that intentionally
 /// pass malformed YAML or invalid types to test parser error handling are
-/// wrapped in `rawConfigYaml(..., reason: '...')` from `test/test_utils.dart`.
+/// wrapped in `rawConfigYaml(..., reason: '...')` from `test/src/raw_config_yaml.dart`.
 ///
 /// This rule would change only if `Configuration` stopped being the canonical
 /// serializer for `skills_lint.yaml`.
@@ -42,7 +42,7 @@ void main() {
           'Build a Configuration and call .toYamlString() instead of writing raw '
           'skills_lint: YAML. If the test intentionally exercises malformed YAML or '
           'unrecognized keys that Configuration cannot serialize, wrap the literal '
-          'in rawConfigYaml(..., reason: "...") from test/test_utils.dart.',
+          'in rawConfigYaml(..., reason: "...") from test/src/raw_config_yaml.dart.',
     );
   });
 }

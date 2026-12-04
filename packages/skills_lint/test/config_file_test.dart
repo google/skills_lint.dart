@@ -22,6 +22,7 @@ import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 import 'package:yaml/yaml.dart';
 
+import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
 /// Creates a subpackage under [parent] holding one skill and a configuration

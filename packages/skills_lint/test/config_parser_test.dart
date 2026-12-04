@@ -11,7 +11,7 @@ import 'package:skills_lint/src/models/target_declaration.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
-import 'test_utils.dart';
+import 'src/raw_config_yaml.dart';
 
 /// Builds a configuration document declaring [directories] and
 /// [individualSkills] as authored by a user.
