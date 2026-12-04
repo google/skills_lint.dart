@@ -244,7 +244,7 @@ void defineCliTests() {
           ..writeAsStringSync('${_skillNamed('repo')}Trailing space \n');
         Link(p.join(repo.path, 'SKILL.md')).createSync(victim.path);
         File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync(
-          Configuration(
+          const Configuration(
             individualSkillConfigs: [
               LintTargetConfig(
                 path: '.',
