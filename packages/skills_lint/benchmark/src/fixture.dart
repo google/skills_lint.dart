@@ -19,6 +19,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/skills_lint.dart';
 import 'package:yaml/yaml.dart';
 
 /// Name of the directory under the fixture root that holds the skills.
@@ -46,27 +47,27 @@ const String fixturePubspec = 'name: $fixturePackageName\n';
 
 /// Contents of the `skills_lint.yaml` written at the fixture root. It turns
 /// on every built-in rule.
-const String fixtureConfig =
-    '''
-skills_lint:
-  rules:
-    check-relative-paths: error
-    check-absolute-paths: error
-    check-trailing-whitespace: error
-    disallowed-field: error
-    prevent-skills-sh-publishing: error
-    pub-archive-includes-skill: error
-    published-skill-name:
-      severity: error
-      # Without package_name, the rule looks for a pubspec.yaml above each
-      # skill, so its result would depend on where the fixture is written.
-      package_name: $fixturePackageName
-    skill-naming:
-      severity: error
-      prefix: $fixtureSkillPrefix
-  directories:
-    - path: "$skillsDirectoryName"
-''';
+final String fixtureConfig = Configuration(
+  ruleConfigs: {
+    'check-relative-paths': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'check-absolute-paths': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'check-trailing-whitespace': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'disallowed-field': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'prevent-skills-sh-publishing': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'pub-archive-includes-skill': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'published-skill-name': RuleConfigPatch(
+      severity: AnalysisSeverity.error,
+      // Without package_name, the rule looks for a pubspec.yaml above each
+      // skill, so its result would depend on where the fixture is written.
+      parameters: CustomRuleParameters(const {'package_name': fixturePackageName}),
+    ),
+    'skill-naming': RuleConfigPatch(
+      severity: AnalysisSeverity.error,
+      parameters: CustomRuleParameters(const {'prefix': fixtureSkillPrefix}),
+    ),
+  },
+  directoryConfigs: const [LintTargetConfig(path: skillsDirectoryName)],
+).toYamlString();
 
 /// Every [invalidEvery]th skill, starting with the first, has violations.
 const int invalidEvery = 10;

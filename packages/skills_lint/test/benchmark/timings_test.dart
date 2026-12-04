@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import '../../benchmark/src/fixture.dart';
 import '../../benchmark/src/timings.dart';
+import '../src/raw_config_yaml.dart';
 
 void main() {
   _timedRuleConfigsTests();
@@ -41,7 +42,12 @@ void _timedRuleConfigsTests() {
     });
 
     test('throws on a configuration that does not parse', () {
-      expect(() => timedRuleConfigs('skills_lint: [1, 2]'), throwsStateError);
+      expect(
+        () => timedRuleConfigs(
+          rawConfigYaml('skills_lint: [1, 2]', reason: 'Tests non-map skills_lint: error.'),
+        ),
+        throwsStateError,
+      );
     });
   });
 }

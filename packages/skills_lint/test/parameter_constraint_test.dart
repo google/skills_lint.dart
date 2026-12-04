@@ -9,6 +9,7 @@ import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
 import 'package:skills_lint/src/models/parameter_constraint.dart';
+import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
 import 'package:skills_lint/src/rules/description_length_rule.dart';
@@ -115,12 +116,13 @@ void main() {
         final label = '$ruleName $param: $rejected';
 
         test('$label is a skills_lint.yaml configuration error', () {
-          final Configuration config = ConfigParser.parse('''
-skills_lint:
-  rules:
-    $ruleName:
-      $param: $rejected
-''');
+          final Configuration config = ConfigParser.parse(
+            Configuration(
+              ruleConfigs: {
+                ruleName: RuleConfigPatch(parameters: _params({param: rejected})),
+              },
+            ).toYamlString(),
+          );
 
           expect(config.parsingErrors, [contains('"$param"')]);
         });
