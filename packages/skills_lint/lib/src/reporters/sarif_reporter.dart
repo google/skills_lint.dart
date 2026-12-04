@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import '../git_executable.dart';
 import '../models/sarif/models/models.dart';
 import '../models/sarif/sarif_serializer.dart';
 import '../models/skill_rule.dart';
@@ -22,8 +23,9 @@ class SarifReporter extends Reporter {
   void onSessionComplete(List<ValidationResult> results, {List<SkillRule> customRules = const []}) {
     final SarifLog sarif = SarifSerializer.toSarifLog(
       results,
-      toolVersion: toolVersion,
       checkTypes: RuleRegistry.allChecks,
+      rootDirectory: resolveDefaultRootDirectory(),
+      toolVersion: toolVersion,
       customRules: customRules,
     );
     final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();

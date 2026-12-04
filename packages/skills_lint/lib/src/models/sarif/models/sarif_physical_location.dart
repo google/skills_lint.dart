@@ -4,8 +4,8 @@
 
 import 'package:meta/meta.dart';
 
+import '../../source_region.dart';
 import 'sarif_artifact_location.dart';
-import 'sarif_region.dart';
 
 /// The physical artifact and region coordinates of a diagnostic finding.
 @immutable
@@ -19,7 +19,7 @@ class SarifPhysicalLocation {
         json[keyArtifactLocation]! as Map<String, Object?>,
       ),
       region: json[keyRegion] != null
-          ? SarifRegion.fromJson(json[keyRegion]! as Map<String, Object?>)
+          ? SourceRegion.fromJson(json[keyRegion]! as Map<String, Object?>)
           : null,
     );
   }
@@ -36,7 +36,7 @@ class SarifPhysicalLocation {
   /// The specific coordinate span within the artifact.
   ///
   /// When `null`, the finding applies to the entire artifact.
-  final SarifRegion? region;
+  final SourceRegion? region;
 
   /// Converts this physical location to a JSON map.
   Map<String, Object?> toJson() => {

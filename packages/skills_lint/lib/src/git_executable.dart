@@ -50,6 +50,38 @@ String? resolveGitExecutable({
   return null;
 }
 
+/// The directory that SARIF `%SRCROOT%` and relative artifact URIs resolve
+/// against by default.
+///
+/// Runs `git rev-parse --show-toplevel` and falls back to [Directory.current]
+/// when `git` is unavailable or the working directory is outside a git
+/// repository.
+String resolveDefaultRootDirectory() => _findGitRoot() ?? Directory.current.path;
+
+String? _findGitRoot() {
+  final String? git = resolveGitExecutable();
+  if (git == null) {
+    // No `git.exe` outside the current directory on Windows.
+    return null;
+  }
+  final ProcessResult result;
+  try {
+    result = Process.runSync(git, ['rev-parse', '--show-toplevel']);
+  } on ProcessException {
+    // `git` is not installed or not on PATH.
+    return null;
+  } on FormatException {
+    // Process.runSync decodes output with `systemEncoding`, which is UTF-8
+    // on macOS and Linux (Windows uses the code page instead). If the
+    // repository path or git's output is not valid UTF-8, decoding throws.
+    return null;
+  }
+  if (result.exitCode != 0) {
+    return null;
+  }
+  return result.stdout.toString().trim();
+}
+
 /// The value of `PATH` in [environment], whose keys are case-insensitive on
 /// Windows.
 String? _windowsPath(Map<String, String> environment) {

@@ -4,8 +4,6 @@
 
 import 'package:meta/meta.dart';
 
-import 'sarif/sarif_constants.dart';
-
 /// A 1-based span within a source file.
 ///
 /// All coordinates are 1-based, matching the SARIF 2.1.0 `region` object
@@ -14,7 +12,7 @@ import 'sarif/sarif_constants.dart';
 @immutable
 class SourceRegion {
   const SourceRegion({required this.startLine, this.startColumn, this.endLine, this.endColumn})
-    : assert(startLine >= 1, SarifConstants.invalidStartLineMessage);
+    : assert(startLine >= 1, 'SARIF 2.1.0 requires startLine >= 1');
 
   /// Constructs a [SourceRegion] from a JSON map.
   factory SourceRegion.fromJson(Map<String, Object?> json) => SourceRegion(

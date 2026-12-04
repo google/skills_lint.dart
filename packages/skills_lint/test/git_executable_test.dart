@@ -2,6 +2,9 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/git_executable.dart';
 import 'package:test/test.dart';
 
@@ -86,4 +89,34 @@ void main() {
       });
     });
   });
+
+  group('resolveDefaultRootDirectory', () {
+    test('returns the git repository root when inside one, otherwise cwd', () {
+      final String root = Directory(resolveDefaultRootDirectory()).resolveSymbolicLinksSync();
+      final String cwd = Directory.current.resolveSymbolicLinksSync();
+      final String? expectedGitRoot = _nearestGitAncestor(cwd);
+      final String expected = expectedGitRoot ?? cwd;
+      expect(
+        p.equals(root, expected),
+        isTrue,
+        reason: 'expected default root $expected (cwd=$cwd), got $root',
+      );
+    });
+  });
+}
+
+/// The nearest ancestor of [directory] (including [directory]) that holds a
+/// `.git` entry, or `null` if none does.
+String? _nearestGitAncestor(String directory) {
+  String current = p.normalize(directory);
+  while (true) {
+    if (FileSystemEntity.typeSync(p.join(current, '.git')) != FileSystemEntityType.notFound) {
+      return current;
+    }
+    final String parent = p.dirname(current);
+    if (parent == current) {
+      return null;
+    }
+    current = parent;
+  }
 }

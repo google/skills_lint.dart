@@ -26,8 +26,6 @@ import 'src/source_conventions.dart';
 const Set<String> trivialDataClasses = {
   // A barrel of `export` directives with no code.
   'models/sarif/models/models.dart',
-  // One string constant.
-  'models/sarif/sarif_constants.dart',
   // One URL constant.
   'specification_urls.dart',
 };
@@ -46,7 +44,6 @@ const Map<String, String> coveredByIntegrationTests = {
   'models/sarif/models/sarif_log.dart': 'test/sarif_format_test.dart',
   'models/sarif/models/sarif_message.dart': 'test/sarif_format_test.dart',
   'models/sarif/models/sarif_physical_location.dart': 'test/sarif_format_test.dart',
-  'models/sarif/models/sarif_region.dart': 'test/sarif_format_test.dart',
   'models/sarif/models/sarif_reporting_configuration.dart': 'test/sarif_format_test.dart',
   'models/sarif/models/sarif_result.dart': 'test/sarif_format_test.dart',
   'models/sarif/models/sarif_rule.dart': 'test/sarif_format_test.dart',

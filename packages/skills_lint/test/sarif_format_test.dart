@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
 import 'package:skills_lint/src/models/sarif/sarif.dart';
+import 'package:skills_lint/src/rule_registry.dart';
 import 'package:test/test.dart';
 import 'test_utils.dart';
 
@@ -45,7 +46,7 @@ void main() {
                   SarifLocation(
                     physicalLocation: SarifPhysicalLocation(
                       artifactLocation: SarifArtifactLocation(uri: 'skills/my-skill/SKILL.md'),
-                      region: SarifRegion(startLine: 1, startColumn: 1, endLine: 2, endColumn: 5),
+                      region: SourceRegion(startLine: 1, startColumn: 1, endLine: 2, endColumn: 5),
                     ),
                   ),
                 ],
@@ -96,7 +97,11 @@ void main() {
     });
 
     test('SarifSerializer builds empty results for clean run', () {
-      final SarifLog sarif = SarifSerializer.toSarifLog([]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+      );
       expect(sarif.runs.length, equals(1));
       expect(sarif.runs.first.results, isEmpty);
       expect(sarif.runs.first.tool.driver.rules, isNotEmpty);
@@ -133,7 +138,11 @@ void main() {
         ],
       );
 
-      final SarifLog sarif = SarifSerializer.toSarifLog([result]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [result],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+      );
       expect(sarif.runs.first.results.length, equals(3));
 
       final SarifResult first = sarif.runs.first.results[0];
@@ -177,7 +186,11 @@ void main() {
         ],
       );
 
-      final SarifLog sarif = SarifSerializer.toSarifLog([result]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [result],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+      );
       expect(sarif.runs.first.results.length, equals(1));
       expect(sarif.runs.first.results.first.ruleId, equals('invalid-skill-name'));
     });
@@ -225,11 +238,11 @@ void main() {
           ],
         );
 
-        final SarifLog sarif = SarifSerializer.toSarifLog([
-          insideResult,
-          externalResult,
-          rootDirResult,
-        ], rootDirectory: rootDir);
+        final SarifLog sarif = SarifSerializer.toSarifLog(
+          [insideResult, externalResult, rootDirResult],
+          checkTypes: RuleRegistry.allChecks,
+          rootDirectory: rootDir,
+        );
 
         expect(sarif.runs.first.results.length, equals(3));
 
@@ -256,7 +269,12 @@ void main() {
 
     test('SarifSerializer includes custom rules in driver rules list with tags', () {
       final customRule = _MockCustomRule();
-      final SarifLog sarif = SarifSerializer.toSarifLog([], customRules: [customRule]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+        customRules: [customRule],
+      );
 
       final SarifDriver driver = sarif.runs.first.tool.driver;
       expect(driver.rules.any((r) => r.id == 'custom-test-rule'), isTrue);
@@ -425,6 +443,43 @@ Body content
         }
       },
     );
+
+    test('ValidationSession uses explicit rootDirectory for %SRCROOT% in SARIF output', () async {
+      final Directory skillDir = await Directory(
+        p.join(tempDir.path, 'skills', 'invalid-skill'),
+      ).create(recursive: true);
+      await File(
+        p.join(skillDir.path, 'SKILL.md'),
+      ).writeAsString('Invalid YAML content without frontmatter');
+
+      final session = ValidationSession(
+        config: const Configuration(),
+        ignoreFileOverride: null,
+        customRules: const [],
+        printWarnings: true,
+        fastFail: false,
+        quiet: true,
+        generateBaseline: false,
+        fix: false,
+        fixApply: false,
+        format: OutputFormat.sarif,
+      );
+
+      await session.processIndividualSkill(skillDir.path);
+      final String sarifJson = session.toSarifJson(rootDirectory: tempDir.path);
+      final jsonMap = jsonDecode(sarifJson) as Map<String, Object?>;
+      final run = (jsonMap['runs']! as List<Object?>).first! as Map<String, Object?>;
+      final baseIds = run['originalUriBaseIds']! as Map<String, Object?>;
+      final srcRoot = baseIds['%SRCROOT%']! as Map<String, Object?>;
+      expect(srcRoot['uri'], equals(Uri.directory(tempDir.path).toString()));
+
+      final firstResult = (run['results']! as List<Object?>).first! as Map<String, Object?>;
+      final firstLoc = (firstResult['locations']! as List<Object?>).first! as Map<String, Object?>;
+      final phys = firstLoc['physicalLocation']! as Map<String, Object?>;
+      final artifactLoc = phys['artifactLocation']! as Map<String, Object?>;
+      expect(artifactLoc['uri'], equals('skills/invalid-skill/SKILL.md'));
+      expect(artifactLoc['uriBaseId'], equals('%SRCROOT%'));
+    });
   });
 
   group('ValidationError and ValidationResult JSON methods', () {
@@ -550,7 +605,7 @@ void _testIndividualSarifModels() {
       const location = SarifLocation(
         physicalLocation: SarifPhysicalLocation(
           artifactLocation: SarifArtifactLocation(uri: 'SKILL.md'),
-          region: SarifRegion(startLine: 5, startColumn: 2),
+          region: SourceRegion(startLine: 5, startColumn: 2),
         ),
       );
       expectJsonRoundTrip<SarifLocation>(
@@ -612,7 +667,7 @@ void _testIndividualSarifModels() {
     test('SarifPhysicalLocation positive round-trip', () {
       const full = SarifPhysicalLocation(
         artifactLocation: SarifArtifactLocation(uri: 'path/to/SKILL.md'),
-        region: SarifRegion(startLine: 10, startColumn: 1, endLine: 12, endColumn: 20),
+        region: SourceRegion(startLine: 10, startColumn: 1, endLine: 12, endColumn: 20),
       );
       expectJsonRoundTrip<SarifPhysicalLocation>(
         instance: full,
@@ -634,24 +689,24 @@ void _testIndividualSarifModels() {
       expect(() => SarifPhysicalLocation.fromJson(const {}), throwsA(isA<TypeError>()));
     });
 
-    test('SarifRegion positive round-trip', () {
-      const full = SarifRegion(startLine: 1, startColumn: 2, endLine: 3, endColumn: 4);
-      expectJsonRoundTrip<SarifRegion>(
+    test('SourceRegion positive round-trip', () {
+      const full = SourceRegion(startLine: 1, startColumn: 2, endLine: 3, endColumn: 4);
+      expectJsonRoundTrip<SourceRegion>(
         instance: full,
         toJson: (r) => r.toJson(),
-        fromJson: SarifRegion.fromJson,
+        fromJson: SourceRegion.fromJson,
       );
 
-      const minimal = SarifRegion(startLine: 1);
-      expectJsonRoundTrip<SarifRegion>(
+      const SourceRegion minimal = SourceRegion.wholeFile;
+      expectJsonRoundTrip<SourceRegion>(
         instance: minimal,
         toJson: (r) => r.toJson(),
-        fromJson: SarifRegion.fromJson,
+        fromJson: SourceRegion.fromJson,
       );
     });
 
-    test('SarifRegion negative handling on malformed JSON', () {
-      expect(() => SarifRegion.fromJson(const {'startLine': 'one'}), throwsA(isA<TypeError>()));
+    test('SourceRegion negative handling on malformed JSON', () {
+      expect(() => SourceRegion.fromJson(const {'startLine': 'one'}), throwsA(isA<TypeError>()));
     });
 
     test('SarifReportingConfiguration positive round-trip', () {
@@ -679,7 +734,7 @@ void _testIndividualSarifModels() {
           SarifLocation(
             physicalLocation: SarifPhysicalLocation(
               artifactLocation: SarifArtifactLocation(uri: 'SKILL.md'),
-              region: SarifRegion(startLine: 1),
+              region: SourceRegion.wholeFile,
             ),
           ),
         ],

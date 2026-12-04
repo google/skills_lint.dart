@@ -10,6 +10,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'config_parser.dart';
+import 'git_executable.dart';
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
@@ -1230,10 +1231,10 @@ class ValidationSession {
   SarifLog _toSarif({String? toolVersion, String? rootDirectory}) {
     return SarifSerializer.toSarifLog(
       _results,
-      toolVersion: toolVersion,
       checkTypes: RuleRegistry.allChecks,
+      rootDirectory: rootDirectory ?? resolveDefaultRootDirectory(),
+      toolVersion: toolVersion,
       customRules: customRules,
-      rootDirectory: rootDirectory,
     );
   }
 
