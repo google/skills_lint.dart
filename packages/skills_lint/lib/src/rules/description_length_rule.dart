@@ -12,10 +12,10 @@ import '../models/custom_rule_parameters.dart';
 import '../models/parameter_constraint.dart';
 import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
-import 'valid_yaml_metadata_rule.dart';
 
 /// Enforces that the description field is not too long.
 ///
@@ -77,7 +77,7 @@ class DescriptionLengthRule extends SkillRule {
     }
 
     final YamlMap yaml = context.parsedYaml!;
-    final YamlNode? descNode = yaml.nodes[ValidYamlMetadataRule.keyDescription];
+    final YamlNode? descNode = yaml.nodes[SkillFrontmatter.keyDescription];
     final String description = descNode?.value?.toString() ?? '';
 
     if (description.length > maxLength) {
@@ -94,7 +94,7 @@ class DescriptionLengthRule extends SkillRule {
             docUrl: _descriptionFieldUrl,
           ),
           markdownMessage: buildLengthMarkdownDiagnostic(
-            fieldName: 'description',
+            fieldName: SkillFrontmatter.keyDescription,
             value: description,
             limit: LengthLimit(maxLength: maxLength, specMaxLength: maxDescriptionLength),
             docUrl: _descriptionFieldUrl,

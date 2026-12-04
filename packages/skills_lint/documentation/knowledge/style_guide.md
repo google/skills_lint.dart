@@ -146,7 +146,7 @@ final RegExp line = RegExp(r'^([0-9a-f]{64})' '$separator' r'(\S+)$');
 
 ## 🔑 Class Constants for Schema and Property Keys
 
-All JSON schema property keys, serialization map keys, YAML frontmatter keys, and CLI option names must be declared as `static const String` constants co-located on their owning classes (e.g., `keyRuleId`, `keyStartLine`, `ValidYamlMetadataRule.keyName`). [source_conventions_test.dart](../../repo_test/source_conventions_test.dart) enforces this for map keys and indices across `lib/src/models/`, `lib/src/rules/`, and `lib/src/skill_name/`.
+All JSON schema property keys, serialization map keys, YAML frontmatter keys, and CLI option names must be declared as `static const String` constants co-located on their owning classes (e.g., `keyRuleId`, `keyStartLine`, `SkillFrontmatter.keyName`). [source_conventions_test.dart](../../repo_test/source_conventions_test.dart) enforces this for map keys and indices across `lib/src/models/`, `lib/src/rules/`, and `lib/src/skill_name/`.
 
 ```dart
 class SourceRegion {

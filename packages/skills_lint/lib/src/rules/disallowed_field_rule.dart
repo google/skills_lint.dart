@@ -7,6 +7,7 @@ import '../models/analysis_severity.dart';
 import '../models/check_type.dart';
 import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -35,13 +36,13 @@ class DisallowedFieldRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
-  static const _allowedFields = {
-    'name',
-    'description',
+  static const Set<String> _allowedFields = {
+    SkillFrontmatter.keyName,
+    SkillFrontmatter.keyDescription,
     'license',
     'allowed-tools',
-    'metadata',
-    'compatibility',
+    SkillFrontmatter.keyMetadata,
+    SkillFrontmatter.keyCompatibility,
     'category',
     'tags',
     'version',

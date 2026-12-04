@@ -79,7 +79,7 @@ const Map<String, Set<String>> _allowedOverrides = {
 const String _stringLiteralKeyFix =
     'Declare the key as a `static const String` on its owning class '
     "(for example `static const String keyStartLine = 'startLine';` on a "
-    'model, or `ValidYamlMetadataRule.keyName` for a frontmatter key) and '
+    'model, or `SkillFrontmatter.keyName` for a frontmatter key) and '
     'use that constant wherever the key is read or written.';
 
 /// Built from [_allowedOverrides] so the message and the allowlist agree.

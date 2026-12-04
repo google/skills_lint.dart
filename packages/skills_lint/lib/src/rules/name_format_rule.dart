@@ -12,6 +12,7 @@ import '../models/analysis_severity.dart';
 import '../models/check_type.dart';
 import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -249,7 +250,7 @@ class NameFormatRule extends SkillRule implements FixableRule {
   /// is none.
   static YamlNode? getNameNode(YamlMap yaml) {
     for (final MapEntry<dynamic, YamlNode> entry in yaml.nodes.entries) {
-      if (entry.key is YamlNode && (entry.key as YamlNode).value == 'name') {
+      if (entry.key is YamlNode && (entry.key as YamlNode).value == SkillFrontmatter.keyName) {
         return entry.value;
       }
     }
