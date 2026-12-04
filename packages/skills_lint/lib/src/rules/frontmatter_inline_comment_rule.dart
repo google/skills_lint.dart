@@ -36,15 +36,13 @@ class FrontmatterInlineCommentRule extends SkillRule {
       return const [];
     }
 
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(context.rawContent);
-    if (match == null) {
+    final ({String content, int offset})? frontmatter = context.frontmatterSlice;
+    if (frontmatter == null) {
       return const [];
     }
-    final String yamlStr = match.group(1)!;
-    final int yamlOffset = context.rawContent.indexOf(yamlStr, match.start);
 
     final errors = <ValidationError>[];
-    _checkNode(yaml, yamlStr, yamlOffset, context, errors);
+    _checkNode(yaml, frontmatter.content, frontmatter.offset, context, errors);
     return errors;
   }
 
@@ -79,19 +77,29 @@ class FrontmatterInlineCommentRule extends SkillRule {
     SkillContext context,
     List<ValidationError> errors,
   ) {
-    final int endOffset = node.span.end.offset;
-    if (endOffset < 0 || endOffset >= yamlStr.length) {
+    int scanOffset = node.span.end.offset;
+    int scanColumn = node.span.end.column;
+    if (scanOffset < 0 || scanOffset >= yamlStr.length) {
       return;
     }
-    final Match? commentMatch = _trailingCommentRegex.matchAsPrefix(yamlStr, endOffset);
+    // For an empty scalar after `:` or `-` (for example `description: #123`),
+    // package:yaml places the zero-length span on the `:` or `-` itself.
+    if (node.span.length == 0 && (yamlStr[scanOffset] == ':' || yamlStr[scanOffset] == '-')) {
+      scanOffset += 1;
+      scanColumn += 1;
+      if (scanOffset >= yamlStr.length) {
+        return;
+      }
+    }
+    final Match? commentMatch = _trailingCommentRegex.matchAsPrefix(yamlStr, scanOffset);
     if (commentMatch == null) {
       return;
     }
     final String leadingSpace = commentMatch.group(1)!;
     final String comment = commentMatch.group(2)!;
-    final int commentOffset = endOffset + leadingSpace.length;
+    final int commentOffset = scanOffset + leadingSpace.length;
     final int line = context.offsetToLine(yamlOffset + commentOffset);
-    final int startColumn = node.span.end.column + leadingSpace.length + 1;
+    final int startColumn = scanColumn + leadingSpace.length + 1;
     final int endColumn = startColumn + comment.length;
 
     errors.add(

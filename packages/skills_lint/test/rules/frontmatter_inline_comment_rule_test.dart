@@ -179,6 +179,58 @@ void main() {
       expect(await rule.validate(context), isEmpty);
     });
 
+    test('allows inline comment after a quoted value', () async {
+      const content =
+          '---\n'
+          'name: my-skill\n'
+          'description: "x" # note\n'
+          '---\n';
+      final SkillContext context = createTestSkillContext(
+        directory: Directory('my-skill'),
+        rawContent: content,
+      );
+      expect(await rule.validate(context), isEmpty);
+    });
+
+    test('reports inline comment on empty scalar after : or -', () async {
+      const content =
+          '---\n'
+          'name: my-skill\n'
+          'description: #123 text\n'
+          'compatibility: # note\n'
+          'metadata:\n'
+          '  ticket: # see #42\n'
+          'tags:\n'
+          '  - # c\n'
+          '---\n';
+      final SkillContext context = createTestSkillContext(
+        directory: Directory('my-skill'),
+        rawContent: content,
+      );
+      final List<ValidationError> errors = await rule.validate(context);
+
+      expect(errors, hasLength(4));
+      expect(errors[0].region?.startLine, equals(3));
+      expect(errors[0].region?.startColumn, equals(14));
+      expect(errors[0].region?.endLine, equals(3));
+      expect(errors[0].region?.endColumn, equals(23));
+
+      expect(errors[1].region?.startLine, equals(4));
+      expect(errors[1].region?.startColumn, equals(16));
+      expect(errors[1].region?.endLine, equals(4));
+      expect(errors[1].region?.endColumn, equals(22));
+
+      expect(errors[2].region?.startLine, equals(6));
+      expect(errors[2].region?.startColumn, equals(11));
+      expect(errors[2].region?.endLine, equals(6));
+      expect(errors[2].region?.endColumn, equals(20));
+
+      expect(errors[3].region?.startLine, equals(8));
+      expect(errors[3].region?.startColumn, equals(5));
+      expect(errors[3].region?.endLine, equals(8));
+      expect(errors[3].region?.endColumn, equals(8));
+    });
+
     test('allows # inside literal and folded block scalars', () async {
       const content =
           '---\n'
