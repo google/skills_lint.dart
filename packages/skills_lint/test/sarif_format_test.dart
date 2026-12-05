@@ -317,18 +317,7 @@ description: A valid test skill
 Body content
 ''');
 
-      final session = ValidationSession(
-        config: const Configuration(),
-        ignoreFileOverride: null,
-        customRules: const [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-        format: OutputFormat.sarif,
-      );
+      final ValidationSession session = createTestSession(format: OutputFormat.sarif);
 
       final bool proceed = await session.processIndividualSkill(skillDir.path);
       expect(proceed, isTrue);
@@ -349,18 +338,7 @@ Body content
       final Directory skillDir = await Directory('${tempDir.path}/invalid-skill').create();
       await File('${skillDir.path}/SKILL.md').writeAsString('No frontmatter at all');
 
-      final session = ValidationSession(
-        config: const Configuration(),
-        ignoreFileOverride: null,
-        customRules: const [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-        format: OutputFormat.json,
-      );
+      final ValidationSession session = createTestSession(format: OutputFormat.json);
 
       await session.processIndividualSkill(skillDir.path);
       expect(session.anyFailed, isTrue);
@@ -403,18 +381,7 @@ Body content
           '${skillDir.path}/SKILL.md',
         ).writeAsString('Invalid YAML content without frontmatter');
 
-        final session = ValidationSession(
-          config: const Configuration(),
-          ignoreFileOverride: null,
-          customRules: const [],
-          printWarnings: true,
-          fastFail: false,
-          quiet: true,
-          generateBaseline: false,
-          fix: false,
-          fixApply: false,
-          format: OutputFormat.sarif,
-        );
+        final ValidationSession session = createTestSession(format: OutputFormat.sarif);
 
         await session.processIndividualSkill(skillDir.path);
         expect(session.anyFailed, isTrue);
@@ -452,18 +419,7 @@ Body content
         p.join(skillDir.path, 'SKILL.md'),
       ).writeAsString('Invalid YAML content without frontmatter');
 
-      final session = ValidationSession(
-        config: const Configuration(),
-        ignoreFileOverride: null,
-        customRules: const [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-        format: OutputFormat.sarif,
-      );
+      final ValidationSession session = createTestSession(format: OutputFormat.sarif);
 
       await session.processIndividualSkill(skillDir.path);
       final String sarifJson = session.toSarifJson(rootDirectory: tempDir.path);

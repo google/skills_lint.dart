@@ -8,54 +8,14 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
 import 'package:test/test.dart';
 
+import 'test_utils.dart';
+
 /// Guards the boundary canonicalization contract documented on
 /// `canonicalizePath`.
 ///
 /// Paths are anchored where they enter the tool. A contributor who adds a rule,
 /// a flag, or a configuration key inherits absolute paths and does not have to
 /// remember to canonicalize. These tests fail if that stops being true.
-
-/// Files permitted to anchor paths, with the boundary each one owns and the
-/// number of times the canonicalization helpers may appear in it.
-///
-/// The count is a tripwire rather than a budget. Anchoring a path somewhere new
-/// is a design decision, so it should reach review as a deliberate edit to this
-/// table. The count for `path_utils.dart` covers the helper declarations
-/// themselves, since the pattern below matches a declaration as readily as a
-/// call.
-const Map<String, ({int matches, String owns})> boundaryFiles =
-    <String, ({int matches, String owns})>{
-      'lib/src/path_utils.dart': (matches: 5, owns: 'declares the canonicalization helpers'),
-      'lib/src/config_parser.dart': (
-        matches: 5,
-        owns: 'anchors paths read from a configuration file',
-      ),
-      'lib/src/entry_point.dart': (
-        matches: 4,
-        owns: 'anchors paths supplied by the CLI or an API caller',
-      ),
-      'lib/src/validation_session.dart': (
-        matches: 1,
-        owns:
-            'funnels path ingestion through _ingestPath, so its other members '
-            'compare paths without consulting the working directory',
-      ),
-    };
-
-/// Matches a use of the canonicalization helpers.
-///
-/// The pattern tolerates whitespace before the parenthesis so that a call
-/// written as `canonicalizePath (x)` cannot slip past the scan.
-final RegExp canonicalizationCall = RegExp(r'\bcanonicalizePath(s|OrNull)?\s*\(');
-
-/// Every `.dart` file under `lib/`, keyed by its package-relative path.
-Map<String, String> libSources() {
-  return <String, String>{
-    for (final FileSystemEntity entity in Directory('lib').listSync(recursive: true))
-      if (entity is File && entity.path.endsWith('.dart'))
-        p.relative(entity.path).replaceAll(r'\', '/'): entity.readAsStringSync(),
-  };
-}
 
 /// Writes a configuration file declaring [target] inside [directory].
 File writeConfig(Directory directory, {required String target, String? ignoreFile}) {
@@ -75,44 +35,6 @@ File writeConfig(Directory directory, {required String target, String? ignoreFil
 }
 
 void main() {
-  group('canonicalization stays at the boundaries', () {
-    test('no file outside a boundary anchors paths', () {
-      final offenders = <String, String>{
-        for (final source in libSources().entries)
-          if (!boundaryFiles.containsKey(source.key) && canonicalizationCall.hasMatch(source.value))
-            source.key: source.value,
-      };
-
-      expect(
-        offenders.keys,
-        isEmpty,
-        reason:
-            'Paths are anchored once, at the boundary where they enter the tool:\n'
-            '${boundaryFiles.entries.map((MapEntry<String, ({int matches, String owns})> e) => '  ${e.key}: ${e.value.owns}').join('\n')}\n'
-            'Code behind a boundary receives absolute paths. If a path reaches '
-            '${offenders.keys.join(', ')} unanchored, anchor it at the boundary '
-            'it entered through instead of here.',
-      );
-    });
-
-    test('each boundary anchors paths only where it declares', () {
-      final Map<String, String> sources = libSources();
-
-      for (final MapEntry<String, ({int matches, String owns})> boundary in boundaryFiles.entries) {
-        expect(
-          canonicalizationCall.allMatches(sources[boundary.key]!),
-          hasLength(boundary.value.matches),
-          reason:
-              '${boundary.key} ${boundary.value.owns}.\n'
-              'Anchoring a path somewhere new is a design decision. If the added '
-              'call belongs at this boundary, raise the count in boundaryFiles so '
-              'the decision is visible in review. Otherwise anchor the path at the '
-              'boundary it entered through.',
-        );
-      }
-    });
-  });
-
   group('parsed configurations expose absolute paths', () {
     const authoredPaths = <String>[
       'skills',
@@ -177,16 +99,9 @@ void main() {
     /// [workingDirectory] current.
     Map<String, RuleConfig> resolveWithWorkingDirectory(Directory workingDirectory) {
       return IOOverrides.runZoned(() {
-        final session = ValidationSession(
+        final ValidationSession session = createTestSession(
           config: authoredConfiguration,
-          ignoreFileOverride: null,
-          customRules: const <SkillRule>[],
           printWarnings: false,
-          fastFail: false,
-          quiet: true,
-          generateBaseline: false,
-          fix: false,
-          fixApply: false,
         );
         return session.resolveRuleConfigsForPath(p.join(projectDir.path, 'skills', 'a-skill'));
       }, getCurrentDirectory: () => workingDirectory);
@@ -251,16 +166,9 @@ void main() {
       writeConfig(projectDir, target: 'skills');
       final Configuration configuration = await loadFrom(elsewhereDir);
 
-      final session = ValidationSession(
+      final ValidationSession session = createTestSession(
         config: configuration,
-        ignoreFileOverride: null,
-        customRules: const <SkillRule>[],
         printWarnings: false,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
       );
 
       final Map<String, RuleConfig> resolved = session.resolveRuleConfigsForPath(

@@ -13,7 +13,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/fixable_rule.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
@@ -347,17 +346,10 @@ void main() {
         ).toJson(),
       ),
     );
-    final session = ValidationSession(
-      config: const Configuration(),
+    final ValidationSession session = createTestSession(
       resolvedRuleConfigs: {
         PublishedSkillNameRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
       },
-      ignoreFileOverride: null,
-      customRules: const [],
-      printWarnings: true,
-      fastFail: false,
-      quiet: true,
-      generateBaseline: false,
       fix: true,
       fixApply: true,
       skillWriter: _RenamesThenFailsWriter.new,

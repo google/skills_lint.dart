@@ -4,10 +4,11 @@
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import 'src/repo_paths.dart';
 
 /// Optional root keys permitted across `evals.json` and rubric files.
 const Set<String> optionalRootKeys = {'repo_criteria', 'test_data', 'type'};
@@ -52,24 +53,14 @@ void main() {
   });
 }
 
-Future<String> _resolvePackageRoot() async {
-  final Uri? packageUri = await Isolate.resolvePackageUri(Uri.parse('package:skills_lint/'));
-  return packageUri!.resolve('..').toFilePath();
-}
+List<File> _getAllEvalsFiles() => [
+  ..._findEvalsFiles(Directory(p.join(packageRoot, 'skills'))),
+  ..._findEvalsFiles(Directory(p.join(repoRoot, '.agents', 'skills'))),
+  ..._findEvalsFiles(Directory(p.join(packageRoot, 'evals'))),
+]..sort((a, b) => a.path.compareTo(b.path));
 
-Future<List<File>> _getAllEvalsFiles() async {
-  final String packageRoot = await _resolvePackageRoot();
-  return [
-    ..._findEvalsFiles(Directory(p.join(packageRoot, 'skills'))),
-    ..._findEvalsFiles(
-      Directory(p.normalize(p.join(packageRoot, '..', '..', '.agents', 'skills'))),
-    ),
-    ..._findEvalsFiles(Directory(p.join(packageRoot, 'evals'))),
-  ]..sort((a, b) => a.path.compareTo(b.path));
-}
-
-Future<void> _testAllEvalsShareConsistentStructure() async {
-  final List<File> evalsFiles = await _getAllEvalsFiles();
+void _testAllEvalsShareConsistentStructure() {
+  final List<File> evalsFiles = _getAllEvalsFiles();
   expect(
     evalsFiles,
     isNotEmpty,
@@ -84,8 +75,7 @@ Future<void> _testAllEvalsShareConsistentStructure() async {
   );
 }
 
-Future<void> _testPublishedSkillsHaveEvals() async {
-  final String packageRoot = await _resolvePackageRoot();
+void _testPublishedSkillsHaveEvals() {
   final skillsDir = Directory(p.join(packageRoot, 'skills'));
   expect(
     skillsDir.existsSync(),
@@ -105,8 +95,7 @@ Future<void> _testPublishedSkillsHaveEvals() async {
   }
 }
 
-Future<void> _testRubricsShareConsistentStructure() async {
-  final String packageRoot = await _resolvePackageRoot();
+void _testRubricsShareConsistentStructure() {
   final rubricsDir = Directory(p.join(packageRoot, 'evals'));
   expect(
     rubricsDir.existsSync(),
@@ -127,10 +116,8 @@ Future<void> _testRubricsShareConsistentStructure() async {
   }
 }
 
-Future<void> _testRepoCriteriaReferencesExist() async {
-  final String packageRoot = await _resolvePackageRoot();
-  final String repoRoot = p.normalize(p.join(packageRoot, '..', '..'));
-  final List<File> evalsFiles = await _getAllEvalsFiles();
+void _testRepoCriteriaReferencesExist() {
+  final List<File> evalsFiles = _getAllEvalsFiles();
 
   for (final file in evalsFiles) {
     final decoded = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
@@ -164,9 +151,8 @@ Future<void> _testRepoCriteriaReferencesExist() async {
   }
 }
 
-Future<void> _testTestDataReferencesExist() async {
-  final String packageRoot = await _resolvePackageRoot();
-  final List<File> evalsFiles = await _getAllEvalsFiles();
+void _testTestDataReferencesExist() {
+  final List<File> evalsFiles = _getAllEvalsFiles();
 
   for (final file in evalsFiles) {
     final decoded = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
@@ -184,13 +170,12 @@ Future<void> _testTestDataReferencesExist() async {
             'Item #$i in ${file.path} contains test_data of type ${testData.runtimeType}. '
             'Item-level test_data must be a String path or List of String paths, not a boolean.',
       );
-      _verifyTestDataTarget(packageRoot, file.path, testData);
+      _verifyTestDataTarget(file.path, testData);
     }
   }
 }
 
-void _verifyTestDataTarget(String packageRoot, String filePath, Object? testData) {
-  final String repoRoot = p.normalize(p.join(packageRoot, '..', '..'));
+void _verifyTestDataTarget(String filePath, Object? testData) {
   if (testData is String) {
     final String targetInPackage = p.normalize(p.join(packageRoot, testData));
     final String targetInRepo = p.normalize(p.join(repoRoot, testData));
@@ -222,8 +207,8 @@ void _verifyTestDataTarget(String packageRoot, String filePath, Object? testData
   }
 }
 
-Future<void> _testRootTestDataIsBoolean() async {
-  final List<File> evalsFiles = await _getAllEvalsFiles();
+void _testRootTestDataIsBoolean() {
+  final List<File> evalsFiles = _getAllEvalsFiles();
   for (final file in evalsFiles) {
     final decoded = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
     if (decoded.containsKey('test_data')) {
@@ -236,11 +221,11 @@ Future<void> _testRootTestDataIsBoolean() async {
   }
 }
 
-Future<void> _testTypeKeyValidValues() async {
+void _testTypeKeyValidValues() {
   final List<File> allFiles = [
-    ...await _getAllEvalsFiles(),
+    ..._getAllEvalsFiles(),
     ...Directory(
-      p.join(await _resolvePackageRoot(), 'evals'),
+      p.join(packageRoot, 'evals'),
     ).listSync().whereType<File>().where((File f) => f.path.endsWith('.json')),
   ];
   for (final file in allFiles) {
