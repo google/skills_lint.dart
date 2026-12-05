@@ -69,18 +69,34 @@ void main() {
       final runs = jsonMap[SarifLog.keyRuns]! as List<Object?>;
       expect(runs.length, equals(1));
       final run = runs.first! as Map<String, Object?>;
+      expect(run.containsKey(SarifRun.keyOriginalUriBaseIds), isFalse);
       final tool = run[SarifRun.keyTool]! as Map<String, Object?>;
       final driver = tool[SarifTool.keyDriver]! as Map<String, Object?>;
       expect(driver[SarifDriver.keyName], equals('skills_lint'));
+      expect(driver[SarifDriver.keyInformationUri], equals(SarifDriver.defaultInformationUri));
       final rules = driver[SarifDriver.keyRules]! as List<Object?>;
       final firstRule = rules.first! as Map<String, Object?>;
       expect(firstRule[SarifRule.keyId], equals('valid-yaml-metadata'));
+      expect(
+        firstRule[SarifRule.keyShortDescription],
+        equals({SarifMessage.keyText: 'Check if YAML metadata is valid.'}),
+      );
+      expect(firstRule[SarifRule.keyHelpUri], equals('https://github.com/google/skills_lint.dart'));
+      expect(
+        firstRule[SarifRule.keyDefaultConfiguration],
+        equals({SarifReportingConfiguration.keyLevel: 'error'}),
+      );
 
       final results = run[SarifRun.keyResults]! as List<Object?>;
       expect(results.length, equals(1));
       final firstResult = results.first! as Map<String, Object?>;
       expect(firstResult[SarifResult.keyRuleId], equals('valid-yaml-metadata'));
       expect(firstResult[SarifResult.keyLevel], equals('error'));
+      expect(
+        firstResult[SarifResult.keyMessage],
+        equals({SarifMessage.keyText: 'Missing YAML frontmatter'}),
+      );
+      expect(firstResult[SarifResult.keyRuleIndex], equals(0));
       final locations = firstResult[SarifResult.keyLocations]! as List<Object?>;
       final firstLocation = locations.first! as Map<String, Object?>;
       final physicalLocation =
@@ -88,11 +104,144 @@ void main() {
       final artifactLocation =
           physicalLocation[SarifPhysicalLocation.keyArtifactLocation]! as Map<String, Object?>;
       expect(artifactLocation[SarifArtifactLocation.keyUri], equals('skills/my-skill/SKILL.md'));
+      expect(artifactLocation.containsKey(SarifArtifactLocation.keyUriBaseId), isFalse);
       final region = physicalLocation[SarifPhysicalLocation.keyRegion]! as Map<String, Object?>;
       expect(region[SourceRegion.keyStartLine], equals(1));
       expect(region[SourceRegion.keyStartColumn], equals(1));
       expect(region[SourceRegion.keyEndLine], equals(2));
       expect(region[SourceRegion.keyEndColumn], equals(5));
+    });
+
+    test('SarifDriver serializes optional fields and omits null or empty fields', () {
+      const full = SarifDriver(
+        name: 'custom_linter',
+        version: '1.2.3',
+        informationUri: 'https://example.com/docs',
+        rules: [
+          SarifRule(
+            id: 'rule-1',
+            shortDescription: SarifMessage(text: 'Rule summary'),
+          ),
+        ],
+      );
+      expect(
+        full.toJson(),
+        equals({
+          'name': 'custom_linter',
+          'version': '1.2.3',
+          'informationUri': 'https://example.com/docs',
+          'rules': [
+            {
+              'id': 'rule-1',
+              'shortDescription': {'text': 'Rule summary'},
+            },
+          ],
+        }),
+      );
+
+      const minimal = SarifDriver(name: 'custom_linter', informationUri: null);
+      expect(minimal.toJson(), equals({'name': 'custom_linter'}));
+    });
+
+    test('SarifRule serializes optional fields and omits null fields', () {
+      const full = SarifRule(
+        id: 'rule-1',
+        shortDescription: SarifMessage(text: 'Short summary'),
+        fullDescription: SarifMessage(text: 'Full details', markdown: '**Full** details'),
+        help: SarifMessage(text: 'Fix steps', markdown: '`Fix` steps'),
+        helpUri: 'https://example.com/rules/rule-1',
+        defaultConfiguration: SarifReportingConfiguration(level: 'warning'),
+        properties: {
+          'tags': ['lint', 'quality'],
+          'problem.severity': 'recommendation',
+          'precision': 'very-high',
+        },
+      );
+      expect(
+        full.toJson(),
+        equals({
+          'id': 'rule-1',
+          'shortDescription': {'text': 'Short summary'},
+          'fullDescription': {'text': 'Full details', 'markdown': '**Full** details'},
+          'help': {'text': 'Fix steps', 'markdown': '`Fix` steps'},
+          'helpUri': 'https://example.com/rules/rule-1',
+          'defaultConfiguration': {'level': 'warning'},
+          'properties': {
+            'tags': ['lint', 'quality'],
+            'problem.severity': 'recommendation',
+            'precision': 'very-high',
+          },
+        }),
+      );
+
+      const minimal = SarifRule(
+        id: 'rule-1',
+        shortDescription: SarifMessage(text: 'Short summary'),
+      );
+      expect(
+        minimal.toJson(),
+        equals({
+          'id': 'rule-1',
+          'shortDescription': {'text': 'Short summary'},
+        }),
+      );
+    });
+
+    test('SarifMessage serializes optional markdown and omits null markdown', () {
+      const full = SarifMessage(text: 'Plain message', markdown: '**Bold** message');
+      expect(full.toJson(), equals({'text': 'Plain message', 'markdown': '**Bold** message'}));
+
+      const minimal = SarifMessage(text: 'Plain message');
+      expect(minimal.toJson(), equals({'text': 'Plain message'}));
+    });
+
+    test('SarifResult serializes optional fields and omits null or empty fields', () {
+      const full = SarifResult(
+        ruleId: 'rule-1',
+        level: 'warning',
+        message: SarifMessage(text: 'Found issue', markdown: '`Found` issue'),
+        ruleIndex: 2,
+        locations: [
+          SarifLocation(
+            physicalLocation: SarifPhysicalLocation(
+              artifactLocation: SarifArtifactLocation(
+                uri: 'skills/a/SKILL.md',
+                uriBaseId: '%SRCROOT%',
+              ),
+            ),
+          ),
+        ],
+      );
+      expect(
+        full.toJson(),
+        equals({
+          'ruleId': 'rule-1',
+          'level': 'warning',
+          'message': {'text': 'Found issue', 'markdown': '`Found` issue'},
+          'ruleIndex': 2,
+          'locations': [
+            {
+              'physicalLocation': {
+                'artifactLocation': {'uri': 'skills/a/SKILL.md', 'uriBaseId': '%SRCROOT%'},
+              },
+            },
+          ],
+        }),
+      );
+
+      const minimal = SarifResult(
+        ruleId: 'rule-1',
+        level: 'error',
+        message: SarifMessage(text: 'Found issue'),
+      );
+      expect(
+        minimal.toJson(),
+        equals({
+          'ruleId': 'rule-1',
+          'level': 'error',
+          'message': {'text': 'Found issue'},
+        }),
+      );
     });
 
     test('SarifSerializer builds empty results for clean run', () {
