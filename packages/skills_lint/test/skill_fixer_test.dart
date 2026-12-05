@@ -495,4 +495,25 @@ void main() {
     expect(secondRun, isTrue);
     expect(out.buffer.toString(), isNot(contains('Stale ignore entry')));
   });
+
+  test(
+    'newDirectoryName returns null when fixed content has missing, invalid, or non-map frontmatter',
+    () {
+      final dir = Directory(p.join(root.path, 'my-skill'));
+      final SkillContext before = parseSkillContext(dir, buildFrontmatter(name: 'my-skill'));
+
+      for (final (String label, String content) in [
+        ('no frontmatter', '# No frontmatter\n'),
+        ('invalid YAML', '---\nname: [unclosed\n---\n'),
+        ('non-map frontmatter', '---\n- item\n---\n'),
+      ]) {
+        final SkillContext after = parseSkillContext(dir, content);
+        expect(
+          SkillFixer.newDirectoryName(before: before, after: after),
+          isNull,
+          reason: label,
+        );
+      }
+    },
+  );
 }

@@ -14,7 +14,6 @@ import '../models/custom_rule_parameters.dart';
 import '../models/parameter_constraint.dart';
 import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
-import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -96,7 +95,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
       return const [];
     }
 
-    final YamlNode? nameNode = yaml.nodes[SkillFrontmatter.keyName];
+    final YamlNode? nameNode = getNameNode(yaml);
     final String skillName = skillNameOf(nameNode)?.trim() ?? '';
     if (skillName.isEmpty) {
       return const [];

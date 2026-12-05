@@ -98,7 +98,22 @@ void main() {
     });
   });
 
-  group('getNameNode, skillNameOf, and nameNodeOf', () {
+  group('getNameNode and skillNameOf', () {
+    test('getNameNode finds plain and quoted name keys and returns null when absent', () {
+      final cases = <(String label, String yamlText, String? expectedValue)>[
+        ('plain key', 'name: demo', 'demo'),
+        ('double-quoted key', '"name": x', 'x'),
+        ('single-quoted key', "'name': x", 'x'),
+        ('missing key', 'description: only description', null),
+        ('empty map', '{}', null),
+      ];
+
+      for (final (String label, String yamlText, String? expectedValue) in cases) {
+        final yaml = loadYamlNode(yamlText) as YamlMap;
+        expect(getNameNode(yaml)?.value, expectedValue, reason: label);
+      }
+    });
+
     for (final (String name, String text) in [
       ('123', '123'),
       ('true', 'true'),
@@ -145,15 +160,7 @@ void main() {
 
     test('skillNameOf returns null for missing or null name', () {
       expect(skillNameOf(null), isNull);
-      expect(skillNameOf(nameNodeOf('---\nname:\n---\n')), isNull);
-    });
-
-    test('nameNodeOf returns null when frontmatter is missing, invalid, or lacks name', () {
-      expect(nameNodeOf('# No frontmatter'), isNull);
-      expect(nameNodeOf('---\nname: [unclosed\n---\n'), isNull);
-      expect(nameNodeOf('---\n- item\n---\n'), isNull);
-      expect(nameNodeOf('---\ndescription: only description\n---\n'), isNull);
-      expect(skillNameOf(nameNodeOf('---\nname: demo\n---\n')), 'demo');
+      expect(skillNameOf(getNameNode(loadYamlNode('name:') as YamlMap)), isNull);
     });
   });
 

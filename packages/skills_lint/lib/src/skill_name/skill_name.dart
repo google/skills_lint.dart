@@ -4,7 +4,6 @@
 
 import 'package:yaml/yaml.dart';
 
-import '../feature/yaml/frontmatter_parser.dart';
 import '../models/skill_frontmatter.dart';
 
 /// Maximum number of characters allowed in a skill name by the Agent Skills
@@ -56,14 +55,7 @@ String normalizeSkillNameToken(String input, {int maxLength = maxSkillNameLength
 /// Value node of the `name` key in [yaml].
 ///
 /// Is `null` when [yaml] has no `name` key.
-YamlNode? getNameNode(YamlMap yaml) {
-  for (final MapEntry<dynamic, YamlNode> entry in yaml.nodes.entries) {
-    if (entry.key is YamlNode && (entry.key as YamlNode).value == SkillFrontmatter.keyName) {
-      return entry.value;
-    }
-  }
-  return null;
-}
+YamlNode? getNameNode(YamlMap yaml) => yaml.nodes[SkillFrontmatter.keyName];
 
 /// Skill name text extracted from [nameNode], the value of the `name` key.
 ///
@@ -80,13 +72,4 @@ String? skillNameOf(YamlNode? nameNode) => switch (nameNode) {
   // and comments, as well as trailing spaces at the end of the document.
   final YamlScalar scalar => scalar.span.text.trim().split(RegExp(r'\s+')).last,
   _ => nameNode?.value?.toString(),
-};
-
-/// Value node of the `name` key in the frontmatter of `SKILL.md` [content].
-///
-/// Is `null` when [content] has no frontmatter, the frontmatter is not a
-/// valid YAML map, or the frontmatter has no `name`.
-YamlNode? nameNodeOf(String content) => switch (parseFrontmatter(content)) {
-  ParsedFrontmatter(:final YamlMap yaml) => getNameNode(yaml),
-  _ => null,
 };

@@ -55,6 +55,12 @@ SkillContext parseSkillContext(
   );
 }
 
+/// Validates [context] with the rules of [validator], without reading or
+/// writing any file.
+@internal
+Future<ValidationResult> validateSkillContext(Validator validator, SkillContext context) =>
+    validator._runRules(context, validator._rules);
+
 /// Validates agent skill directories against the Agent Skills specification.
 class Validator {
   /// Creates a validator with optional rule configurations and custom rules.
@@ -167,7 +173,7 @@ class Validator {
       activeDirectoryName: activeDirectoryName ?? current.activeDirectoryName,
       pubArchive: current.pubArchive,
     );
-    return _runRules(context, _rules);
+    return validateSkillContext(this, context);
   }
 
   Future<ValidationResult> _runRules(SkillContext context, Iterable<SkillRule> rules) async {

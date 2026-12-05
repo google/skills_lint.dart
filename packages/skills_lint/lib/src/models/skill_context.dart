@@ -6,6 +6,8 @@
 library;
 
 import 'dart:io';
+
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
@@ -13,6 +15,19 @@ import 'package:yaml/yaml.dart';
 import 'pub_archive.dart';
 import 'skill_frontmatter.dart';
 import 'source_region.dart';
+
+/// Copy of [context] with [SkillContext.activeDirectoryName] set to
+/// [activeDirectoryName].
+@internal
+SkillContext withActiveDirectoryName(SkillContext context, String activeDirectoryName) =>
+    SkillContext(
+      directory: context.directory,
+      rawContent: context.rawContent,
+      parsedYaml: context.parsedYaml,
+      yamlParsingError: context.yamlParsingError,
+      activeDirectoryName: activeDirectoryName,
+      pubArchive: context.pubArchive,
+    );
 
 /// Context provided to [SkillRule]s during validation.
 class SkillContext {

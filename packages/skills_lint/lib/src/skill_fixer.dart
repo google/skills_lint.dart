@@ -143,17 +143,23 @@ class SkillFixer {
       return null;
     }
 
-    final String? wantedName = newDirectoryName(before: context, fixedContent: fixedContent);
+    final SkillContext candidate = parseSkillContext(
+      context.directory,
+      fixedContent,
+      activeDirectoryName: context.activeDirectoryName,
+      pubArchive: context.pubArchive,
+    );
+    final String? wantedName = newDirectoryName(before: context, after: candidate);
     // Content whose `name` differs from the directory is never kept: it would
     // leave the skill worse than before the fix.
     if (!canRename && wantedName != null && wantedName != context.activeDirectoryName) {
       return _NeedsRename();
     }
-    final ValidationResult result = await validator.validateProposedContent(
-      context,
-      fixedContent,
-      activeDirectoryName: wantedName,
-    );
+    final SkillContext validatedContext =
+        wantedName == null || wantedName == candidate.activeDirectoryName
+        ? candidate
+        : withActiveDirectoryName(candidate, wantedName);
+    final ValidationResult result = await validateSkillContext(validator, validatedContext);
     applyIgnores(result);
     return _Candidate(result);
   }
@@ -163,13 +169,14 @@ class SkillFixer {
   ///
   /// The directory follows the frontmatter `name` only when the fix changed
   /// it to a valid skill name.
-  static String? newDirectoryName({required SkillContext before, required String fixedContent}) {
+  static String? newDirectoryName({required SkillContext before, required SkillContext after}) {
     final YamlMap? originalYaml = before.parsedYaml;
-    if (originalYaml == null) {
+    final YamlMap? afterYaml = after.parsedYaml;
+    if (originalYaml == null || afterYaml == null) {
       return null;
     }
     final String? nameBefore = skillNameOf(getNameNode(originalYaml))?.trim();
-    final YamlNode? nameNodeAfter = nameNodeOf(fixedContent);
+    final YamlNode? nameNodeAfter = getNameNode(afterYaml);
     final String? nameAfter = skillNameOf(nameNodeAfter)?.trim();
     if (nameBefore == null || nameAfter == null) {
       return null;
