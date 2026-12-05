@@ -169,6 +169,42 @@ void run(String text) {
       expect(findRawPubspecParses(withoutImport), isEmpty);
     });
   });
+
+  group('findDirectFrontmatterLoads', () {
+    test('reports calls and tear-offs of YamlLimits.loadFrontmatter, with or without a prefix', () {
+      final source = Source.snippet('''
+import 'feature/yaml/yaml_limits.dart';
+import 'feature/yaml/yaml_limits.dart' as yl;
+
+void run(String text, List<String> texts) {
+  YamlLimits.loadFrontmatter(text);
+  texts.map(YamlLimits.loadFrontmatter);
+  yl.YamlLimits.loadFrontmatter(text);
+  texts.map(yl.YamlLimits.loadFrontmatter);
+}
+''');
+      final List<ConventionViolation> violations = findDirectFrontmatterLoads(source);
+      expect(_lines(violations), [5, 6, 7, 8]);
+      expect(
+        violations.first.problem,
+        'parses frontmatter with YamlLimits.loadFrontmatter instead of reading '
+        'SkillContext.parsedYaml or calling parseFrontmatter',
+      );
+    });
+
+    test('ignores other YamlLimits methods, other types, and doc comments', () {
+      final source = Source.snippet('''
+/// See [YamlLimits.loadFrontmatter].
+void run(String text, Other other) {
+  YamlLimits.loadYaml(text);
+  YamlLimits.loadPubspec(text);
+  other.loadFrontmatter(text);
+  loadFrontmatter(text);
+}
+''');
+      expect(findDirectFrontmatterLoads(source), isEmpty);
+    });
+  });
 }
 
 List<int> _lines(Iterable<ConventionViolation> violations) => [for (final v in violations) v.line];

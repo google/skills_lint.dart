@@ -113,12 +113,13 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'a helper that rules share must not depend on a rule',
   ),
   ForbiddenImportRule(
-    sources: PathMatcher(prefixes: ['lib/src/rules/']),
+    sources: PathMatcher(prefixes: ['lib/src/rules/', 'lib/src/skill_name/']),
     forbiddenTargets: PathMatcher(files: {'lib/src/feature/yaml/frontmatter_parser.dart'}),
-    scope: ImportScope.direct,
+    scope: ImportScope.closure,
     architectureRule:
         'Pattern 8 (Parse at the Boundary; Trust Typed Models Inside): '
-        'rules read SkillContext.parsedYaml and do not parse frontmatter themselves',
+        'rules and skill-name helpers read SkillContext.parsedYaml and do not '
+        'parse frontmatter themselves',
   ),
 ];
 

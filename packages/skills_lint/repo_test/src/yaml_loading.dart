@@ -88,7 +88,7 @@ List<ConventionViolation> findRawPubspecParses(Source source) {
   }
   return [
     for (final SimpleIdentifier identifier in source.nodes.whereType<SimpleIdentifier>())
-      if (identifier.name == 'parse' && _pubspecMemberOwner(identifier) == 'Pubspec')
+      if (identifier.name == 'parse' && _memberOwner(identifier) == 'Pubspec')
         source.violationAt(
           identifier.offset,
           'parses with Pubspec.parse instead of YamlLimits.loadPubspec',
@@ -96,20 +96,41 @@ List<ConventionViolation> findRawPubspecParses(Source source) {
   ];
 }
 
+/// Reports each call or tear-off of `YamlLimits.loadFrontmatter` in [source],
+/// with or without an import prefix.
+///
+/// Frontmatter is parsed once through `parseFrontmatter` in
+/// `lib/src/feature/yaml/frontmatter_parser.dart` so every consumer shares the
+/// same boundary checks and typed result.
+List<ConventionViolation> findDirectFrontmatterLoads(Source source) => [
+  for (final SimpleIdentifier identifier in source.nodes.whereType<SimpleIdentifier>())
+    if (identifier.name == 'loadFrontmatter' && _memberOwner(identifier) == 'YamlLimits')
+      source.violationAt(
+        identifier.offset,
+        'parses frontmatter with YamlLimits.loadFrontmatter instead of reading '
+        'SkillContext.parsedYaml or calling parseFrontmatter',
+      ),
+];
+
 /// The name of the type that [node] is a member of, when [node] is written
-/// as `Type.member` or `prefix.Type.member`.
-String? _pubspecMemberOwner(SimpleIdentifier node) => switch (node.parent) {
-  MethodInvocation(:final SimpleIdentifier methodName, :final Expression? target)
-      when methodName == node =>
-    _typeName(target),
-  PrefixedIdentifier(:final SimpleIdentifier identifier, :final SimpleIdentifier prefix)
-      when identifier == node =>
-    prefix.name,
-  PropertyAccess(:final SimpleIdentifier propertyName, :final Expression? target)
-      when propertyName == node =>
-    _typeName(target),
-  _ => null,
-};
+/// as `Type.member` or `prefix.Type.member`, excluding doc comment references.
+String? _memberOwner(SimpleIdentifier node) {
+  if (node.thisOrAncestorOfType<CommentReference>() != null) {
+    return null;
+  }
+  return switch (node.parent) {
+    MethodInvocation(:final SimpleIdentifier methodName, :final Expression? target)
+        when methodName == node =>
+      _typeName(target),
+    PrefixedIdentifier(:final SimpleIdentifier identifier, :final SimpleIdentifier prefix)
+        when identifier == node =>
+      prefix.name,
+    PropertyAccess(:final SimpleIdentifier propertyName, :final Expression? target)
+        when propertyName == node =>
+      _typeName(target),
+    _ => null,
+  };
+}
 
 String? _typeName(Expression? target) => switch (target) {
   SimpleIdentifier(:final String name) => name,
