@@ -18,7 +18,7 @@ import 'test_utils.dart';
 
 void main() {
   group('resolveRuleConfigsFromCli - severity overrides', () {
-    ArgParser createParser() => createArgParser('help');
+    ArgParser createParser() => createArgParser();
 
     test('returns empty map when no CLI overrides are provided', () {
       final ArgResults results = createParser().parse([]);

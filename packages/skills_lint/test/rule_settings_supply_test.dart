@@ -210,7 +210,7 @@ RuleConfig _resolve(CheckType check, Map<Layer, Setting> settings) {
   expect(config.parsingErrors, isEmpty);
 
   final Map<String, RuleConfigPatch> cliPatches = resolveRuleConfigsFromCli(
-    createArgParser('help').parse(_cliArgs(check, settings[Layer.cli])),
+    createArgParser().parse(_cliArgs(check, settings[Layer.cli])),
   );
   final Map<String, RuleConfigPatch> apiPatches = _patches(check, settings[Layer.api]);
   expect(

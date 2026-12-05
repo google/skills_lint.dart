@@ -4,6 +4,9 @@
 
 import 'ignore_entry.dart';
 
+/// Default filename for the per-run ignore baseline file.
+const defaultIgnoreFileName = 'skills_lint_ignore.json';
+
 /// Represents the top-level structure of the skills ignore JSON file.
 class SkillsIgnores {
   SkillsIgnores({required this.skills});

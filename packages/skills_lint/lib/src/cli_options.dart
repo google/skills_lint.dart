@@ -14,8 +14,8 @@ import 'models/custom_rule_parameters.dart';
 import 'models/output_format.dart';
 import 'models/rule_config.dart';
 import 'models/rule_parameter_type.dart';
+import 'models/skills_ignores.dart' show defaultIgnoreFileName;
 import 'rule_registry.dart';
-import 'validation_session.dart' show defaultIgnoreFileName;
 
 /// Typed command-line options for a `skills_lint` validation run.
 @immutable
@@ -69,7 +69,11 @@ class CliOptions {
   final bool quiet;
   final bool generateBaseline;
 
-  /// Whether `--fix --dry-run` requested a fix preview without writing files.
+  /// Whether `--fix` and `--dry-run` were both passed.
+  ///
+  /// When [writeFixes] is also `true` (because `--fix-apply` was passed
+  /// alongside `--fix` and `--dry-run`), [writeFixes] takes precedence and
+  /// files are written.
   final bool previewFixes;
 
   /// Whether `--fix` (without `--dry-run`) or `--fix-apply` writes fixes to disk.
@@ -129,7 +133,7 @@ final class RunCli extends CliParseResult {
 
 /// Usage header and option summary for the CLI.
 String cliUsageText() {
-  final ArgParser parser = createArgParser(CliOptions.helpFlag);
+  final ArgParser parser = createArgParser();
   return 'Usage: skills_lint [options] --${CliOptions.skillsDirectoryFlag} '
       '<${CliOptions.skillsDirectoryFlag}>\n${parser.usage}';
 }
@@ -141,7 +145,7 @@ String cliUsageText() {
 /// flags last so an invalid rule parameter does not fail `--version` or
 /// `--help`.
 CliParseResult parseCliArgs(List<String> args) {
-  final ArgParser parser = createArgParser(CliOptions.helpFlag);
+  final ArgParser parser = createArgParser();
   final ArgResults results;
   final OutputFormat format;
   final Map<String, RuleConfigPatch> resolvedRuleConfigs;
@@ -208,9 +212,9 @@ CliParseResult parseCliArgs(List<String> args) {
 ///
 /// Dynamically adds flags for all registered rules in [RuleRegistry].
 @visibleForTesting
-ArgParser createArgParser(String helpFlag) {
+ArgParser createArgParser() {
   final parser = ArgParser()
-    ..addFlag(helpFlag, abbr: 'h', negatable: false, help: 'Show usage information.')
+    ..addFlag(CliOptions.helpFlag, abbr: 'h', negatable: false, help: 'Show usage information.')
     ..addFlag(
       CliOptions.versionFlag,
       negatable: false,

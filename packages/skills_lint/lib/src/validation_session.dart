@@ -31,12 +31,6 @@ import 'skill_writer.dart';
 import 'unknown_rule_names.dart';
 import 'validator.dart';
 
-/// Default filename for the per-run ignore baseline file.
-///
-/// Referenced both by production code (the `--generate-baseline` help text in
-/// the CLI) and by tests, so this is intentionally not `@visibleForTesting`.
-const defaultIgnoreFileName = 'skills_lint_ignore.json';
-
 /// The ignore file for a skill in the given directory.
 typedef IgnorePathFor = String Function(Directory skillDir);
 

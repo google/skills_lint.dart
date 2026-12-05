@@ -18,8 +18,9 @@ export 'src/models/pub_archive.dart'
 export 'src/models/rule_config.dart' show RuleConfig, RuleConfigPatch;
 export 'src/models/skill_context.dart' show SkillContext;
 export 'src/models/skill_rule.dart' show SkillRule;
+export 'src/models/skills_ignores.dart' show defaultIgnoreFileName;
 export 'src/models/source_region.dart' show SourceRegion;
 export 'src/models/validation_error.dart' show ValidationError;
 export 'src/models/validation_result.dart' show ValidationResult;
-export 'src/validation_session.dart' show IgnorePathFor, ValidationSession, defaultIgnoreFileName;
+export 'src/validation_session.dart' show IgnorePathFor, ValidationSession;
 export 'src/validator.dart' show Validator;
