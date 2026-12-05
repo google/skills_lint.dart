@@ -56,7 +56,7 @@ class ValidationError {
   /// JSON key for [markdownMessage].
   static const String keyMarkdownMessage = 'markdownMessage';
 
-  /// The unique rule ID (e.g., 'description_too_long').
+  /// The unique rule ID (e.g., 'description-too-long').
   final String ruleId;
 
   /// The file name context (e.g., 'SKILL.md' or relative path).

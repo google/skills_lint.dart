@@ -42,7 +42,7 @@ class IgnoreEntry {
     return (entry: null, problem: '${problems.join('; ')}.');
   }
 
-  /// The rule ID that should be suppressed (e.g., 'description_too_long').
+  /// The rule ID that should be suppressed (e.g., 'description-too-long').
   final String ruleId;
 
   /// The file name to apply this suppression to.
