@@ -46,12 +46,6 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     accepts: _isValidSkillName,
   );
 
-  /// Restricts [maxLengthParameter] to positive integers.
-  static const maxLengthConstraint = ParameterConstraint(
-    description: 'a positive integer',
-    accepts: _isNameLength,
-  );
-
   static const CheckType check = CheckType(
     name: ruleName,
     defaultSeverity: defaultSeverity,
@@ -62,7 +56,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     },
     parameterConstraints: {
       prefixParameter: prefixConstraint,
-      maxLengthParameter: maxLengthConstraint,
+      maxLengthParameter: ParameterConstraint.positiveInteger,
     },
     create: _create,
   );
@@ -252,5 +246,3 @@ class SkillNamingRule extends SkillRule implements FixableRule {
 }
 
 bool _isValidSkillName(Object value) => value is String && isValidSkillName(value);
-
-bool _isNameLength(Object value) => value is int && value >= 1;

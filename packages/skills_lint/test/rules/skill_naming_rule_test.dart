@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
 import 'package:skills_lint/src/models/fix_outcome.dart';
+import 'package:skills_lint/src/models/parameter_constraint.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
@@ -160,10 +161,13 @@ void main() {
       });
 
       test('accepts any positive max-length', () {
-        expect(SkillNamingRule.maxLengthConstraint.accepts(1), isTrue);
-        expect(SkillNamingRule.maxLengthConstraint.accepts(64), isTrue);
-        expect(SkillNamingRule.maxLengthConstraint.accepts(100), isTrue);
-        expect(SkillNamingRule.maxLengthConstraint.accepts(0), isFalse);
+        final ParameterConstraint? constraint =
+            SkillNamingRule.check.parameterConstraints[SkillNamingRule.maxLengthParameter];
+        expect(constraint, same(ParameterConstraint.positiveInteger));
+        expect(constraint!.accepts(1), isTrue);
+        expect(constraint.accepts(64), isTrue);
+        expect(constraint.accepts(100), isTrue);
+        expect(constraint.accepts(0), isFalse);
       });
 
       test('reports both conventions when a name breaks both', () async {

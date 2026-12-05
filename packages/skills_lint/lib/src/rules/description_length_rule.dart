@@ -32,12 +32,6 @@ class DescriptionLengthRule extends SkillRule {
   /// The rule parameter that sets the maximum description length in characters.
   static const String maxLengthParameter = 'max-length';
 
-  /// Restricts [maxLengthParameter] to integers of at least 1.
-  static const maxLengthConstraint = ParameterConstraint(
-    description: 'a positive integer',
-    accepts: _isPositiveInteger,
-  );
-
   /// The maximum description length set by the Agent Skills specification.
   static const maxDescriptionLength = 1024;
 
@@ -46,7 +40,7 @@ class DescriptionLengthRule extends SkillRule {
     defaultSeverity: defaultSeverity,
     help: 'Check if description is too long.',
     parameterSchema: {maxLengthParameter: RuleParameterType.integer},
-    parameterConstraints: {maxLengthParameter: maxLengthConstraint},
+    parameterConstraints: {maxLengthParameter: ParameterConstraint.positiveInteger},
     create: _create,
   );
 
@@ -107,5 +101,3 @@ class DescriptionLengthRule extends SkillRule {
     return errors;
   }
 }
-
-bool _isPositiveInteger(Object value) => value is int && value >= 1;

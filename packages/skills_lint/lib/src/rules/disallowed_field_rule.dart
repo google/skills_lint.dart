@@ -36,19 +36,6 @@ class DisallowedFieldRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
-  static const Set<String> _allowedFields = {
-    SkillFrontmatter.keyName,
-    SkillFrontmatter.keyDescription,
-    'license',
-    'allowed-tools',
-    SkillFrontmatter.keyMetadata,
-    SkillFrontmatter.keyCompatibility,
-    'category',
-    'tags',
-    'version',
-    'eval_task',
-  };
-
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
@@ -63,7 +50,7 @@ class DisallowedFieldRule extends SkillRule {
       final String keyStr = keyObj is YamlScalar
           ? keyObj.value?.toString() ?? ''
           : keyObj?.toString() ?? '';
-      final bool isDisallowed = !_allowedFields.contains(keyStr);
+      final bool isDisallowed = !SkillFrontmatter.allowedFields.contains(keyStr);
       if (isDisallowed) {
         final YamlNode keyNode = keyObj is YamlNode ? keyObj : entry.value;
         final SourceRegion? region = context.yamlNodeToRegion(keyNode);

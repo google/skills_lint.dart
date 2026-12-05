@@ -13,14 +13,46 @@ abstract final class SkillFrontmatter {
   /// Frontmatter field key for description.
   static const String keyDescription = 'description';
 
+  /// Frontmatter field key for license.
+  static const String keyLicense = 'license';
+
+  /// Frontmatter field key for allowed tools.
+  static const String keyAllowedTools = 'allowed-tools';
+
   /// Frontmatter field key for compatibility.
   static const String keyCompatibility = 'compatibility';
 
   /// Frontmatter field key for metadata.
   static const String keyMetadata = 'metadata';
 
+  /// Frontmatter field key for category.
+  static const String keyCategory = 'category';
+
+  /// Frontmatter field key for tags.
+  static const String keyTags = 'tags';
+
+  /// Frontmatter field key for version.
+  static const String keyVersion = 'version';
+
+  /// Frontmatter field key for eval task.
+  static const String keyEvalTask = 'eval_task';
+
   /// Metadata subfield key for internal flag.
   static const String keyInternal = 'internal';
+
+  /// Top-level frontmatter keys recognized in `SKILL.md`.
+  static const Set<String> allowedFields = {
+    keyName,
+    keyDescription,
+    keyLicense,
+    keyAllowedTools,
+    keyMetadata,
+    keyCompatibility,
+    keyCategory,
+    keyTags,
+    keyVersion,
+    keyEvalTask,
+  };
 
   /// Opening delimiter line pattern of a `SKILL.md` YAML frontmatter block.
   static const String openingDelimiterPattern = r'---\s*\r?\n';

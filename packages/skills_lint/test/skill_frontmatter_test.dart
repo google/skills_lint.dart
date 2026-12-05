@@ -9,6 +9,27 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 void main() {
+  group('SkillFrontmatter keys', () {
+    test('pins all ten allowed frontmatter keys and the internal metadata subfield', () {
+      expect(
+        SkillFrontmatter.allowedFields,
+        equals(const {
+          'name',
+          'description',
+          'license',
+          'allowed-tools',
+          'metadata',
+          'compatibility',
+          'category',
+          'tags',
+          'version',
+          'eval_task',
+        }),
+      );
+      expect(SkillFrontmatter.keyInternal, equals('internal'));
+    });
+  });
+
   group('SkillFrontmatter.find', () {
     test('returns null when content has no frontmatter', () {
       expect(SkillFrontmatter.find(''), isNull);

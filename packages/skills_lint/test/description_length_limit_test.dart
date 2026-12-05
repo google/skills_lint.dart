@@ -161,7 +161,7 @@ void main() {
   });
 
   group('$_param constraint', () {
-    const ParameterConstraint constraint = DescriptionLengthRule.maxLengthConstraint;
+    const ParameterConstraint constraint = ParameterConstraint.positiveInteger;
 
     test('accepts integers of at least 1', () {
       expect(constraint.accepts(1), isTrue);

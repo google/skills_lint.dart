@@ -59,6 +59,15 @@ void main() {
       expect(_evenInteger.accepts(3), isFalse);
       expect(_evenInteger.accepts('2'), isFalse);
     });
+
+    test('positiveInteger accepts integers >= 1 and rejects 0, negatives, and non-integers', () {
+      expect(ParameterConstraint.positiveInteger.description, 'a positive integer');
+      expect(ParameterConstraint.positiveInteger.accepts(1), isTrue);
+      expect(ParameterConstraint.positiveInteger.accepts(100), isTrue);
+      for (final Object value in [0, -1, 1.5, '1']) {
+        expect(ParameterConstraint.positiveInteger.accepts(value), isFalse, reason: '$value');
+      }
+    });
   });
 
   group('CheckType.validateParameters with a constraint', () {
@@ -99,6 +108,37 @@ void main() {
   });
 
   group('built-in rules enforce their parameter constraints', () {
+    test('positive-integer max-length errors report the exact expected message for both rules', () {
+      for (final String ruleName in [DescriptionLengthRule.ruleName, SkillNamingRule.ruleName]) {
+        const param = 'max-length';
+        final expectedMessage =
+            'Invalid value for parameter "$param" in rule "$ruleName". '
+            'Expected a positive integer, got "0".';
+        final Configuration config = ConfigParser.parse(
+          Configuration(
+            ruleConfigs: {
+              ruleName: RuleConfigPatch(parameters: _params({param: 0})),
+            },
+          ).toYamlString(),
+        );
+        expect(config.parsingErrors, ['Global rules: $expectedMessage'], reason: ruleName);
+
+        final flag = '$ruleName-$param';
+        final ArgResults results = (ArgParser()..addOption(flag)).parse(['--$flag=0']);
+        expect(
+          () => resolveRuleConfigsFromCli(results),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', expectedMessage)),
+          reason: ruleName,
+        );
+
+        expect(
+          () => RuleRegistry.createRule(ruleName, AnalysisSeverity.error, _params({param: 0})),
+          throwsA(isA<ArgumentError>().having((e) => e.message, 'message', expectedMessage)),
+          reason: ruleName,
+        );
+      }
+    });
+
     test('every constraint applies to a parameter in the rule schema', () {
       for (final (CheckType check, String param) in _builtInConstrainedParameters()) {
         expect(check.parameterSchema, contains(param), reason: '${check.name} $param');
