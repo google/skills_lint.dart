@@ -124,8 +124,9 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
 ];
 
 /// Library files under `lib/` allowed to reference `Process`,
-/// `Platform.environment`, `stdout`, `stderr`, `exit`, or `exitCode`, keyed by
-/// package-relative path with the reason each boundary owns that access.
+/// `Platform.environment`, `stdin`, `stdout`, `stderr`, `exit`, or `exitCode`,
+/// keyed by package-relative path with the reason each boundary owns that
+/// access.
 const Map<String, String> _allowedProcessOrTerminalFiles = {
   'lib/src/entry_point.dart': 'The CLI owns standard output, standard error, and the exit code.',
   'lib/src/reporters/reporter.dart': 'Provides default stdout and stderr sinks for reporters.',
@@ -137,9 +138,9 @@ const Map<String, String> _allowedProcessOrTerminalFiles = {
 };
 
 /// Library files under `lib/` allowed to call `dart:io` APIs that create,
-/// write, rename, or delete files or directories, keyed by package-relative
-/// path with the reason and `architecture_overview.md` section each boundary
-/// implements.
+/// write, rename, update, or delete files, directories, or links, keyed by
+/// package-relative path with the reason and `architecture_overview.md`
+/// section each boundary implements.
 const Map<String, String> _allowedFileSystemMutationFiles = {
   'lib/src/skill_writer.dart':
       'Performs `--fix` directory renames and `SKILL.md` writes '
@@ -153,6 +154,16 @@ const Map<String, String> _allowedFileSystemMutationFiles = {
   'lib/src/pub_archive_loader.dart':
       'Creates and deletes a temporary directory to inspect `dart pub publish --dry-run` output '
       '(architecture_overview.md: Stateless Validation Engine, Pattern 12).',
+};
+
+/// Known non-file method calls whose name matches a `dart:io` file-system
+/// mutation method, keyed by `(package-relative path, method name)` with the
+/// reason each receiver is not a `dart:io` entity.
+const Map<(String, String), String> _exemptNonFileCalls = {
+  ('lib/src/rule_registry.dart', 'create'):
+      'Calls CheckType.create() to instantiate a SkillRule, not a dart:io entity.',
+  ('lib/src/skill_fixer.dart', 'update'):
+      'Calls Map.update() on a rule-ID violation count map, not Link.update().',
 };
 
 void main() {
@@ -175,7 +186,7 @@ void main() {
       isEmpty,
       reason:
           'Update _forbiddenImportRules / _allowedProcessOrTerminalFiles / '
-          '_allowedFileSystemMutationFiles in '
+          '_allowedFileSystemMutationFiles / _exemptNonFileCalls in '
           'repo_test/import_direction_convention_test.dart for renamed or removed paths:\n'
           '${missing.join('\n')}',
     );
@@ -211,7 +222,7 @@ void main() {
       reason:
           'Remove these entries from _allowedProcessOrTerminalFiles in '
           'repo_test/import_direction_convention_test.dart because they do not '
-          'reference Process, Platform.environment, stdout, stderr, exit, or exitCode:\n'
+          'reference Process, Platform.environment, stdin, stdout, stderr, exit, or exitCode:\n'
           '${unused.join('\n')}',
     );
   });
@@ -221,7 +232,8 @@ void main() {
       _violationsOutsideAllowlist(
         shippedSources,
         _allowedFileSystemMutationFiles,
-        findFileSystemMutationAccess,
+        (Source source) =>
+            findFileSystemMutationAccess(source, exemptMethods: _exemptMethodsFor(source.path)),
       ),
       fix: _fileSystemMutationFix,
     );
@@ -243,7 +255,36 @@ void main() {
           '${unused.join('\n')}',
     );
   });
+
+  test('every non-file call exemption matches a call in its file', () {
+    final Map<String, Source> libSources = {
+      for (final Source source in shippedSources)
+        if (source.path.startsWith('lib/')) source.path: source,
+    };
+    final List<String> unused = [
+      for (final (String path, String method) in _exemptNonFileCalls.keys)
+        if (libSources[path] == null ||
+            !findFileSystemMutationAccess(
+              libSources[path]!,
+            ).any((v) => v.problem == 'calls $method()'))
+          '$path ($method)',
+    ];
+    expect(
+      unused,
+      isEmpty,
+      reason:
+          'Remove these entries from _exemptNonFileCalls in '
+          'repo_test/import_direction_convention_test.dart because no matching '
+          'call exists in those files:\n'
+          '${unused.join('\n')}',
+    );
+  });
 }
+
+Set<String> _exemptMethodsFor(String path) => {
+  for (final (String entryPath, String method) in _exemptNonFileCalls.keys)
+    if (entryPath == path) method,
+};
 
 List<ConventionViolation> _violationsOutsideAllowlist(
   List<Source> sources,
@@ -295,6 +336,7 @@ List<String> _unmatchedRulePaths(Set<String> existing) {
   final Set<String> files = {
     ..._allowedProcessOrTerminalFiles.keys,
     ..._allowedFileSystemMutationFiles.keys,
+    for (final (String path, _) in _exemptNonFileCalls.keys) path,
     for (final ForbiddenImportRule rule in _forbiddenImportRules) ...[
       ...rule.sources.files,
       ...rule.forbiddenTargets.files,

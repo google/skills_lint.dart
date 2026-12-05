@@ -146,31 +146,36 @@ void main() {
   });
 
   group('findProcessOrTerminalAccess', () {
-    test('reports bare Process, Platform.environment, stdout, stderr, exit, and exitCode', () {
-      final source = Source.snippet('''
+    test(
+      'reports bare Process, Platform.environment, stdin, stdout, stderr, exit, and exitCode',
+      () {
+        final source = Source.snippet('''
 import 'dart:io';
 
 void bad(Process proc) {
   Process.runSync('git', const []);
   final Map<String, String> env = Platform.environment;
+  stdin.readLineSync();
   stdout.writeln(env);
   stderr.writeln('err');
   exitCode = 1;
   exit(exitCode);
 }
 ''');
-      final List<ConventionViolation> violations = findProcessOrTerminalAccess(source);
-      expect(violations.map((v) => '${v.line}:${v.problem}'), [
-        '3:references Process',
-        '4:references Process',
-        '5:references Platform.environment',
-        '6:references stdout',
-        '7:references stderr',
-        '8:references exitCode',
-        '9:references exit',
-        '9:references exitCode',
-      ]);
-    });
+        final List<ConventionViolation> violations = findProcessOrTerminalAccess(source);
+        expect(violations.map((v) => '${v.line}:${v.problem}'), [
+          '3:references Process',
+          '4:references Process',
+          '5:references Platform.environment',
+          '6:references stdin',
+          '7:references stdout',
+          '8:references stderr',
+          '9:references exitCode',
+          '10:references exit',
+          '10:references exitCode',
+        ]);
+      },
+    );
 
     test('reports dart:io references accessed through an import prefix', () {
       final source = Source.snippet('''
@@ -179,6 +184,7 @@ import 'dart:io' as io;
 void bad(io.Process proc) {
   io.Process.runSync('git', const []);
   final Map<String, String> env = io.Platform.environment;
+  io.stdin.readLineSync();
   io.stdout.writeln(env);
   io.stderr.writeln('err');
   io.exitCode = 1;
@@ -190,10 +196,11 @@ void bad(io.Process proc) {
         '3:references Process',
         '4:references Process',
         '5:references Platform.environment',
-        '6:references stdout',
-        '7:references stderr',
-        '8:references exitCode',
-        '9:references exit',
+        '6:references stdin',
+        '7:references stdout',
+        '8:references stderr',
+        '9:references exitCode',
+        '10:references exit',
       ]);
     });
 
@@ -201,22 +208,23 @@ void bad(io.Process proc) {
       final source = Source.snippet('''
 import 'dart:io' hide exit;
 
-/// Never calls [Process], [Platform.environment], [stdout], [stderr],
+/// Never calls [Process], [Platform.environment], [stdin], [stdout], [stderr],
 /// [exit], or [exitCode].
 class Safe {
   // Process.runSync('git', []);
+  // stdin.readLineSync();
   // stdout.writeln('x');
-  static const String text = 'Process Platform.environment stdout stderr exit exitCode';
+  static const String text = 'Process Platform.environment stdin stdout stderr exit exitCode';
 
   void ok(dynamic result, dynamic other) {
     final bool win = Platform.isWindows;
     final String sep = Platform.pathSeparator;
     final Object? code = result.exitCode;
     final Object? env = other.environment;
-    helper(stdout: win, stderr: sep, exitCode: code, env: env);
+    helper(stdin: win, stdout: win, stderr: sep, exitCode: code, env: env);
   }
 
-  void helper({Object? stdout, Object? stderr, Object? exitCode, Object? env}) {}
+  void helper({Object? stdin, Object? stdout, Object? stderr, Object? exitCode, Object? env}) {}
 }
 ''');
       expect(findProcessOrTerminalAccess(source), isEmpty);
@@ -224,11 +232,11 @@ class Safe {
   });
 
   group('findFileSystemMutationAccess', () {
-    test('reports create, write, rename, and delete calls across dart:io API families', () {
+    test('reports create, write, rename, update, and delete calls across dart:io API families', () {
       final source = Source.snippet('''
 import 'dart:io';
 
-Future<void> bad(File file, Directory dir, List<int> bytes) async {
+Future<void> bad(File file, Directory dir, Link link, List<int> bytes) async {
   await dir.create(recursive: true);
   file.createSync();
   final Directory tmp = Directory.systemTemp.createTempSync('x');
@@ -239,6 +247,8 @@ Future<void> bad(File file, Directory dir, List<int> bytes) async {
   file.copySync('c');
   await dir.rename('d');
   file.renameSync('e');
+  await link.update('target');
+  link.updateSync('target');
   await tmp.delete(recursive: true);
   file.deleteSync();
   File('f')..writeAsStringSync('f');
@@ -256,92 +266,58 @@ Future<void> bad(File file, Directory dir, List<int> bytes) async {
         '11:calls copySync()',
         '12:calls rename()',
         '13:calls renameSync()',
-        '14:calls delete()',
-        '15:calls deleteSync()',
-        '16:calls writeAsStringSync()',
+        '14:calls update()',
+        '15:calls updateSync()',
+        '16:calls delete()',
+        '17:calls deleteSync()',
+        '18:calls writeAsStringSync()',
       ]);
     });
 
-    test(
-      'reports mutation calls through prefixed dart:io imports, untyped receivers, and pattern bindings',
-      () {
-        final source = Source.snippet('''
+    test('reports mutation method names on any receiver and skips exemptMethods', () {
+      final source = Source.snippet('''
 import 'dart:io' as io;
 
-class Builder {
-  void writeAsStringSync(String s) {}
-  void deleteSync() {}
-}
-
-final Builder entity = Builder();
-final Builder destructured = Builder();
-
-class Bad {
-  Bad(this.builder);
-  final Builder builder;
-
-  void bad(dynamic context, Object e, (io.File, int) pair, Builder shadowed) {
-    io.File('a').writeAsStringSync('x');
-    context.directory.deleteSync(recursive: true);
-    final builder = io.File('b');
-    builder.writeAsStringSync('y');
-    if (e case final io.File shadowed) {
-      shadowed.deleteSync();
-    }
-    switch (e) {
-      case io.File entity:
-        entity.deleteSync();
-    }
-    final (io.File destructured, _) = pair;
-    destructured.deleteSync();
-  }
+void calls(dynamic target, dynamic context, Map<String, int> counts) {
+  target.create();
+  counts.update('k', (v) => v + 1);
+  io.File('a').writeAsStringSync('x');
+  context.directory.deleteSync(recursive: true);
 }
 ''');
-        final List<ConventionViolation> violations = findFileSystemMutationAccess(source);
-        expect(violations.map((v) => '${v.line}:${v.problem}'), [
-          '16:calls writeAsStringSync()',
-          '17:calls deleteSync()',
-          '19:calls writeAsStringSync()',
-          '21:calls deleteSync()',
-          '25:calls deleteSync()',
-          '28:calls deleteSync()',
-        ]);
-      },
-    );
+      expect(findFileSystemMutationAccess(source).map((v) => '${v.line}:${v.problem}'), [
+        '4:calls create()',
+        '5:calls update()',
+        '6:calls writeAsStringSync()',
+        '7:calls deleteSync()',
+      ]);
+      expect(
+        findFileSystemMutationAccess(
+          source,
+          exemptMethods: const {'create', 'update'},
+        ).map((v) => '${v.line}:${v.problem}'),
+        ['6:calls writeAsStringSync()', '7:calls deleteSync()'],
+      );
+    });
 
-    test(
-      'ignores non-dart:io typed receivers, bare calls, comments, strings, and read-only IO',
-      () {
-        final source = Source.snippet('''
+    test('ignores bare calls, comments, doc references, strings, and read-only IO', () {
+      final source = Source.snippet('''
 import 'dart:io';
-
-class Builder {
-  void create() {}
-  void delete() {}
-}
 
 /// Never calls [File.writeAsStringSync] or [Directory.delete].
 class Safe {
   // File('a').writeAsStringSync('x');
   static const String text = 'file.writeAsStringSync() dir.delete()';
 
-  void ok(File file, Directory dir, Builder param, List<Builder> builders, void Function(String) rename) {
+  void ok(File file, Directory dir, void Function(String) rename) {
     file.readAsStringSync();
     dir.existsSync();
     dir.listSync();
-    param.create();
-    final Builder local = param;
-    local.delete();
-    Builder().create();
-    for (final Builder item in builders) {
-      item.create();
-    }
     rename('next');
   }
 }
 ''');
-        expect(findFileSystemMutationAccess(source), isEmpty);
-      },
-    );
+      expect(findFileSystemMutationAccess(source), isEmpty);
+    });
   });
 }
