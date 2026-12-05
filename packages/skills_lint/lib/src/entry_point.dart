@@ -26,6 +26,9 @@ import 'version.dart';
 
 final _log = Logger('skills_lint');
 
+const String _defaultClaudeSkillsDir = '.claude/skills';
+const String _defaultAgentsSkillsDir = '.agents/skills';
+
 /// User-visible notice that the `--fix-apply` alias is deprecated.
 ///
 /// Exposed (not `_`-prefixed) so integration tests can assert it appears on
@@ -37,7 +40,8 @@ const fixApplyDeprecationMsg =
 /// Welcoming first-run guide shown when no args are passed and no default
 /// skills directory exists. Exposed so integration tests can assert the
 /// exact greeting (drift here changes the new-user experience).
-const firstRunGuideMsg = '''
+const firstRunGuideMsg =
+    '''
 skills_lint: a linter for Agent Skills (SKILL.md).
 
 No skills were found to validate. Get started in one of three ways:
@@ -50,8 +54,8 @@ No skills were found to validate. Get started in one of three ways:
 
   3. Drop a skill into one of the auto-discovered default paths
      (relative to the current directory) and re-run with no flags:
-       .claude/skills/<my-skill>/SKILL.md
-       .agents/skills/<my-skill>/SKILL.md
+       $_defaultClaudeSkillsDir/<my-skill>/SKILL.md
+       $_defaultAgentsSkillsDir/<my-skill>/SKILL.md
 
 For repo-wide config, create skills_lint.yaml with a
 `skills_lint.directories` entry.
@@ -405,8 +409,8 @@ List<ValidationTarget> _commandLineTargets(List<String> rawPaths, List<String> c
 /// Computes the list of skill directories to validate.
 ///
 /// If [skillDirs] is empty, falls back to configured directories, and then to
-/// default locations (`.claude/skills`, `.agents/skills`) resolved against
-/// [workingDirectory].
+/// default locations ([_defaultClaudeSkillsDir], [_defaultAgentsSkillsDir])
+/// resolved against [workingDirectory].
 /// Throws [MissingDefaultsException] if no directories are found.
 List<ValidationTarget> _getEffectiveSkillDirs({
   required List<ValidationTarget> skillDirs,
@@ -426,7 +430,7 @@ List<ValidationTarget> _getEffectiveSkillDirs({
           ValidationTarget.fromConfiguration(target),
       ];
     } else {
-      const defaults = ['.claude/skills', '.agents/skills'];
+      const List<String> defaults = [_defaultClaudeSkillsDir, _defaultAgentsSkillsDir];
       final List<String> existingDefaults = canonicalizePaths(
         defaults,
         baseDirectory: workingDirectory,
