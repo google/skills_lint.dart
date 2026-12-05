@@ -5,15 +5,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
+import 'logger.dart';
 import 'models/ignore_entry.dart';
 import 'models/skills_ignores.dart';
 import 'reporters/reporter.dart';
 import 'skills_ignores_storage.dart';
-
-final _log = Logger('skills_lint');
 
 /// Owns the ignore files loaded, modified, saved, and audited during a run.
 ///
@@ -107,7 +105,7 @@ class SessionIgnores {
 
     // If a custom ignore file was specified but not found, create an empty one
     // so the user can start adding ignores to it.
-    _log.warning('File not found generating-baseline');
+    skillsLintLogger.warning('File not found generating-baseline');
     try {
       await file.writeAsString(jsonEncode({SkillsIgnores.skillsKey: <String, dynamic>{}}));
     } on FileSystemException {

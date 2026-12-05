@@ -14,6 +14,7 @@ import 'package:meta/meta.dart';
 import 'cli_options.dart';
 import 'config_parser.dart';
 import 'config_source.dart';
+import 'logger.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
 import 'models/output_format.dart';
@@ -24,8 +25,6 @@ import 'path_utils.dart';
 import 'reporters/error_prefixes.dart';
 import 'validation_session.dart';
 import 'version.dart';
-
-final _log = Logger('skills_lint');
 
 const String _defaultClaudeSkillsDir = '.claude/skills';
 const String _defaultAgentsSkillsDir = '.agents/skills';
@@ -177,27 +176,27 @@ Future<Configuration?> _loadConfig({
     try {
       config = await ConfigParser.loadConfig(path: configPath);
     } on FileSystemException catch (e) {
-      _log.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
+      skillsLintLogger.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
       return null;
     }
   }
   if (ignoreConfig && !quiet && format == OutputFormat.text) {
-    _log.info('Ignoring configuration file due to ${CliOptions.ignoreConfigFlag} flag');
+    skillsLintLogger.info('Ignoring configuration file due to ${CliOptions.ignoreConfigFlag} flag');
   }
 
   if (config.parsingErrors.isNotEmpty) {
     if (allowMisconfiguredKeys) {
-      _log.warning(
+      skillsLintLogger.warning(
         'DEPRECATION WARNING: --${CliOptions.allowMisconfiguredKeysFlag} is deprecated and will be removed in a future release. Fix misconfigured configuration keys rather than bypassing validation.',
       );
       for (final String error in config.parsingErrors) {
-        _log.warning('Configuration warning: $error');
+        skillsLintLogger.warning('Configuration warning: $error');
       }
     } else {
       for (final String error in config.parsingErrors) {
-        _log.severe('Configuration error: $error');
+        skillsLintLogger.severe('Configuration error: $error');
       }
-      _log.severe('Fix or remove these entries in the configuration file.');
+      skillsLintLogger.severe('Fix or remove these entries in the configuration file.');
       return null;
     }
   }

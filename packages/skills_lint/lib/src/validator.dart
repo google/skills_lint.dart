@@ -4,12 +4,12 @@
 
 import 'dart:io';
 
-import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import 'feature/yaml/frontmatter_parser.dart';
+import 'logger.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/pub_archive.dart';
@@ -24,8 +24,6 @@ import 'rules/path_does_not_exist_rule.dart';
 
 // TODO(reidbaker): https://github.com/google/skills_lint.dart/issues/75
 export 'models/validation_result.dart';
-
-final _log = Logger('skills_lint');
 
 /// Parses the YAML frontmatter of [content] into a [SkillContext] for [dir].
 ///
@@ -184,7 +182,7 @@ class Validator {
       try {
         errors = await rule.validate(context);
       } on Object catch (error, stackTrace) {
-        _log.severe('Rule "${rule.name}" threw: $error\n$stackTrace');
+        skillsLintLogger.severe('Rule "${rule.name}" threw: $error\n$stackTrace');
         // One failing rule must not abort the run: report it with this skill
         // and keep going, so other skills and machine-readable output survive.
         validationErrors.add(
@@ -244,7 +242,7 @@ class Validator {
   void _checkSeverityWarnings(SkillRule rule, List<ValidationError> errors) {
     for (final error in errors) {
       if (error.severity != rule.severity) {
-        _log.warning(
+        skillsLintLogger.warning(
           'Rule "${rule.name}" used severity ${error.severity} instead of defined ${rule.severity}.',
         );
       }

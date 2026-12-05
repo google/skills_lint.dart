@@ -4,7 +4,6 @@
 
 import 'dart:io';
 
-import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
@@ -12,6 +11,7 @@ import 'package:yaml/yaml.dart';
 import 'config_serializer.dart';
 import 'config_source.dart';
 import 'feature/yaml/yaml_limits.dart';
+import 'logger.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/custom_rule_parameters.dart';
@@ -20,8 +20,6 @@ import 'models/target_declaration.dart';
 import 'path_utils.dart';
 import 'rule_registry.dart';
 import 'unknown_rule_names.dart';
-
-final Logger _log = Logger('skills_lint');
 
 /// Parses and loads YAML configuration for skills_lint.
 ///
@@ -98,7 +96,7 @@ class ConfigParser {
     } on YamlException catch (e) {
       final String source = configSource?.filePath ?? sourcePath ?? 'content';
       final message = 'Failed to parse $source: $e';
-      _log.severe(message);
+      skillsLintLogger.severe(message);
       return Configuration(parsingErrors: <String>[message]);
     }
   }
@@ -127,7 +125,7 @@ class ConfigParser {
     }
     if (yaml is! YamlMap) {
       final message = 'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.';
-      _log.severe(message);
+      skillsLintLogger.severe(message);
       return Configuration(parsingErrors: <String>[message]);
     }
     if (yaml.containsKey(skillsLintKey)) {
@@ -135,7 +133,7 @@ class ConfigParser {
       if (toolConfig is! YamlMap) {
         final message =
             'Expected "$skillsLintKey" to be a YAML map, found: ${toolConfig.runtimeType}.';
-        _log.severe(message);
+        skillsLintLogger.severe(message);
         return Configuration(parsingErrors: <String>[message]);
       }
       final parsingErrors = <String>[];
@@ -238,7 +236,7 @@ class ConfigParser {
         rethrow;
       }
       final message = 'Failed to parse $resolvedPath: $e';
-      _log.severe(message);
+      skillsLintLogger.severe(message);
       return Configuration(parsingErrors: <String>[message]);
     }
   }
