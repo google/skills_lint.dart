@@ -261,18 +261,10 @@ ArgParser createArgParser(String helpFlag) {
 
     // Register namespaced delegated parameters
     for (final String paramName in check.parameterSchema.keys) {
-      final RuleParameterType expectedType = check.parameterSchema[paramName]!;
-      if (expectedType == RuleParameterType.stringList) {
-        parser.addMultiOption(
-          check.parameterFlag(paramName),
-          help: "Override parameter '$paramName' list for rule '${check.name}'.",
-        );
-      } else {
-        parser.addOption(
-          check.parameterFlag(paramName),
-          help: "Override parameter '$paramName' for rule '${check.name}'.",
-        );
-      }
+      parser.addOption(
+        check.parameterFlag(paramName),
+        help: "Override parameter '$paramName' for rule '${check.name}'.",
+      );
     }
   }
 

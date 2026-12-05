@@ -61,7 +61,6 @@ void main() {
           'exclude': RuleParameterType.string,
           'max': RuleParameterType.integer,
           'strict': RuleParameterType.boolean,
-          'items': RuleParameterType.stringList,
           'pattern': RuleParameterType.regExp,
         },
       );
@@ -77,12 +76,7 @@ void main() {
       for (final CheckType check in RuleRegistry.allChecks) {
         parser.addFlag(check.name, defaultsTo: check.defaultSeverity != AnalysisSeverity.disabled);
         for (final String paramName in check.parameterSchema.keys) {
-          final RuleParameterType type = check.parameterSchema[paramName]!;
-          if (type == RuleParameterType.stringList) {
-            parser.addMultiOption('${check.name}-$paramName');
-          } else {
-            parser.addOption('${check.name}-$paramName');
-          }
+          parser.addOption('${check.name}-$paramName');
         }
       }
       return parser;
@@ -112,18 +106,6 @@ void main() {
       expect(mockParams['max'], equals(75));
       expect(mockParams['strict'], isTrue);
       expect(mockParams['pattern'], equals(r'^[a-z]+$'));
-    });
-
-    test('parses and coerces List parameter correctly', () {
-      final ArgResults results = createParser().parse(['--$mockCheckName-items=a,b,c']);
-
-      final Map<String, RuleConfigPatch> configs = resolveRuleConfigsFromCli(results);
-      expect(configs, isNotEmpty);
-      expect(configs[mockCheckName], isNotNull);
-
-      final CustomRuleParameters? mockParams = configs[mockCheckName]!.parameters;
-      expect(mockParams, isNotNull);
-      expect(mockParams!['items'], equals(['a', 'b', 'c']));
     });
 
     test('clears parameter (sets to null) when overridden with empty string', () {

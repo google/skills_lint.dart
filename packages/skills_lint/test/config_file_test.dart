@@ -1428,7 +1428,6 @@ skills_lint:
         parameterSchema: const {
           'count': RuleParameterType.integer,
           'enabled': RuleParameterType.boolean,
-          'tags': RuleParameterType.stringList,
           'pattern': RuleParameterType.regExp,
         },
       );
@@ -1454,9 +1453,10 @@ skills_lint:
       final String yamlString = config.toYamlString();
       final Configuration parsed = ConfigParser.parse(yamlString);
 
-      // No RuleParameterType describes an int list or a nested map, so the
-      // parser reports those two parameters but still keeps their values.
+      // No RuleParameterType describes a list or a nested map, so the parser
+      // reports those three parameters but still keeps their values.
       expect(parsed.parsingErrors, [
+        'Global rules: Unrecognized parameter "tags" for rule "custom-rule".',
         'Global rules: Unrecognized parameter "numbers" for rule "custom-rule".',
         'Global rules: Unrecognized parameter "nested" for rule "custom-rule".',
       ]);

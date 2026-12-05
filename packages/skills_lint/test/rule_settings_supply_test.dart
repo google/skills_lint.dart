@@ -53,10 +53,6 @@ const Map<RuleParameterType, List<Object>> _values = {
   RuleParameterType.integer: [100, 200],
   RuleParameterType.boolean: [true, false],
   RuleParameterType.regExp: [r'^lower', r'^higher'],
-  RuleParameterType.stringList: [
-    ['lower'],
-    ['higher'],
-  ],
 };
 
 late Directory _tempDir;
@@ -292,11 +288,7 @@ List<String> _cliArgs(CheckType check, Setting? setting) {
       args.add('--no-${check.parameterFlag(RuleConfig.keyFix)}');
   }
   for (final MapEntry<String, Object?> parameter in setting?.parameters.entries ?? const []) {
-    final flag = '--${check.parameterFlag(parameter.key)}';
-    // A list parameter takes one flag per item.
-    final Object? value = parameter.value;
-    final List<Object?> items = value is List<Object?> ? value : [value];
-    args.addAll([for (final Object? item in items) '$flag=$item']);
+    args.add('--${check.parameterFlag(parameter.key)}=${parameter.value}');
   }
   return args;
 }
