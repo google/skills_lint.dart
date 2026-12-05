@@ -8,9 +8,10 @@
 /// - Relative paths are anchored once, where they enter the tool: configuration
 ///   paths anchor to the configuration file's directory, and CLI or public API
 ///   paths anchor to the current working directory.
-/// - Code behind those boundaries receives absolute paths and does not
-///   canonicalize again, so rules and internal helpers stay independent of the
-///   working directory.
+/// - Code behind those ingest boundaries receives absolute paths; the table
+///   also pins documented `package:path` `absolute` calls in internal files
+///   that must format or resolve paths directly, so no unreviewed file anchors
+///   to the working directory.
 /// - Pinning the call count for each boundary file ensures that adding a
 ///   canonicalization point reaches review as an explicit edit to
 ///   [_boundaryFiles].
@@ -29,8 +30,9 @@ import 'src/models/convention_violation.dart';
 import 'src/models/source.dart';
 import 'src/source_conventions.dart';
 
-/// Files under `lib/` permitted to call the canonicalization helpers, with the
-/// boundary each file owns and its expected call count.
+/// Files under `lib/` permitted to call the canonicalization helpers or
+/// `package:path`'s working-directory anchoring functions (`canonicalize`,
+/// `absolute`), with the role each file owns and its expected call count.
 ///
 /// The count is a tripwire rather than a budget. Anchoring a path at an
 /// additional call site is a design decision that should reach review as an
@@ -40,7 +42,7 @@ const Map<String, ({int calls, String owns})> _boundaryFiles = {
     calls: 2,
     owns: 'implements canonicalizePaths and canonicalizePathOrNull via canonicalizePath',
   ),
-  'lib/src/config_parser.dart': (calls: 5, owns: 'anchors paths read from a configuration file'),
+  'lib/src/config_parser.dart': (calls: 6, owns: 'anchors paths read from a configuration file'),
   'lib/src/entry_point.dart': (
     calls: 4,
     owns: 'anchors paths supplied by the CLI or an API caller',
@@ -50,6 +52,20 @@ const Map<String, ({int calls, String owns})> _boundaryFiles = {
     owns:
         'funnels path ingestion through _ingestPath, so its other members '
         'compare paths without consulting the working directory',
+  ),
+  'lib/src/session_ignores.dart': (
+    calls: 1,
+    owns: 'formats the skill directory as an absolute path when reporting stale ignores',
+  ),
+  'lib/src/models/sarif/sarif_serializer.dart': (
+    calls: 2,
+    owns: 'normalizes error and root paths to compute relative SARIF %SRCROOT% URIs',
+  ),
+  'lib/src/rules/relative_paths_rule.dart': (
+    calls: 2,
+    owns:
+        'resolves relative Markdown links against context.directory for callers '
+        'that pass an unanchored SkillContext directly',
   ),
 };
 
@@ -92,8 +108,9 @@ void main() {
             '${boundary.key} ${boundary.value.owns}.\n'
             'Expected ${boundary.value.calls} canonicalization call(s), found ${calls.length}:\n'
             '${calls.map((v) => v.describe()).join('\n')}\n'
-            'Anchor paths at the boundary they entered through rather than adding an '
-            'unreviewed canonicalization point.',
+            'Move unintended calls to the boundary where paths enter the tool, or '
+            'update _boundaryFiles in repo_test/path_boundary_convention_test.dart '
+            'if the count for ${boundary.key} legitimately changed.',
       );
     }
   });

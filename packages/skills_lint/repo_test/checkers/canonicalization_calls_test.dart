@@ -70,6 +70,62 @@ void named({required String canonicalizePath}) {}
 
       expect(_describe(findCanonicalizationCalls(source)), isEmpty);
     });
+
+    test(
+      'reports bare and prefixed package:path canonicalize and absolute calls and tear-offs',
+      () {
+        final source = Source.snippet('''
+import 'package:path/path.dart';
+import 'package:path/path.dart' as p;
+
+void f(String raw, List<String> paths) {
+  canonicalize(raw);
+  absolute(raw);
+  p.canonicalize(raw);
+  p.absolute(raw);
+  paths.map(canonicalize);
+  paths.map(p.absolute);
+  named(absolute: raw);
+}
+
+void named({required String absolute}) {}
+''', path: 'lib/src/example.dart');
+
+        expect(_describe(findCanonicalizationCalls(source)), [
+          'lib/src/example.dart:5: calls canonicalize',
+          'lib/src/example.dart:6: calls absolute',
+          'lib/src/example.dart:7: calls p.canonicalize',
+          'lib/src/example.dart:8: calls p.absolute',
+          'lib/src/example.dart:9: tears off canonicalize',
+          'lib/src/example.dart:10: tears off p.absolute',
+        ]);
+      },
+    );
+
+    test('honors package:path show and hide combinators and ignores non-path absolute access', () {
+      final source = Source.snippet('''
+import 'dart:io';
+import 'package:path/path.dart' show canonicalize;
+import 'package:path/path.dart' as p hide canonicalize;
+
+void f(Directory dir, String raw, dynamic other) {
+  canonicalize(raw);
+  p.absolute(raw);
+  absolute(raw);
+  p.canonicalize(raw);
+  dir.absolute.path;
+  other.absolute(raw);
+  named(absolute: raw);
+}
+
+void named({required String absolute}) {}
+''', path: 'lib/src/example.dart');
+
+      expect(_describe(findCanonicalizationCalls(source)), [
+        'lib/src/example.dart:6: calls canonicalize',
+        'lib/src/example.dart:7: calls p.absolute',
+      ]);
+    });
   });
 }
 

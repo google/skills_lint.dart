@@ -3,7 +3,9 @@
 // BSD-style license that can be found in the LICENSE file.
 
 /// A detector for calls and tear-offs of the path canonicalization helpers
-/// (`canonicalizePath`, `canonicalizePaths`, and `canonicalizePathOrNull`).
+/// (`canonicalizePath`, `canonicalizePaths`, and `canonicalizePathOrNull`) and
+/// of `package:path`'s working-directory anchoring functions (`canonicalize`
+/// and `absolute`).
 ///
 /// Relative paths are anchored once at the boundary where they enter the tool:
 /// configuration files anchor to the directory holding the config file, and
@@ -27,21 +29,39 @@ const Set<String> canonicalizationHelpers = {
   'canonicalizePathOrNull',
 };
 
+/// Top-level `package:path` functions that anchor relative paths to the
+/// current working directory.
+const Set<String> pathAnchoringFunctions = {'canonicalize', 'absolute'};
+
 /// Reports each call or tear-off in [source] of a helper in
-/// [canonicalizationHelpers].
+/// [canonicalizationHelpers] or of a `package:path` function in
+/// [pathAnchoringFunctions] that resolves to an import of `package:path`.
 ///
 /// Reads the unresolved syntax tree, so comments, doc references, string
 /// literals, `show`/`hide` combinators, function declarations, and members
-/// accessed on non-identifier expressions are ignored.
+/// accessed on non-identifier expressions are ignored. `package:path` imports
+/// honor import prefixes and `show`/`hide` combinators, so member accesses on
+/// non-prefix receivers are ignored; `dart:io` `FileSystemEntity.absolute` and
+/// `p.current` are not scanned.
 List<ConventionViolation> findCanonicalizationCalls(Source source) {
+  final List<_PathImport> pathImports = [
+    for (final ImportDirective directive in source.unit.directives.whereType<ImportDirective>())
+      if (directive.uri.stringValue?.startsWith('package:path/') ?? false) _PathImport(directive),
+  ];
   final List<ConventionViolation> violations = [];
   for (final SimpleIdentifier identifier in source.nodes.whereType<SimpleIdentifier>()) {
     final String name = identifier.name;
-    if (!canonicalizationHelpers.contains(name)) {
+    final bool isHelper = canonicalizationHelpers.contains(name);
+    final bool isPathFn = pathAnchoringFunctions.contains(name);
+    if (!isHelper && !isPathFn) {
       continue;
     }
     final _Reference? reference = _reference(identifier);
     if (reference == null) {
+      continue;
+    }
+    if (isPathFn &&
+        !pathImports.any((import) => import.prefix == reference.prefix && import.exposes(name))) {
       continue;
     }
     final written = reference.prefix == null ? name : '${reference.prefix}.$name';
@@ -62,7 +82,7 @@ _Reference? _reference(SimpleIdentifier node) {
     return null;
   }
   return switch (node.parent) {
-    Combinator() => null,
+    Combinator() || Label() => null,
     MethodInvocation(:final SimpleIdentifier methodName, :final Expression? target)
         when methodName == node =>
       switch (target) {
@@ -76,4 +96,27 @@ _Reference? _reference(SimpleIdentifier node) {
     PropertyAccess(:final SimpleIdentifier propertyName) when propertyName == node => null,
     _ => (prefix: null, isCall: false),
   };
+}
+
+/// An import of `package:path`: its prefix and which names its combinators
+/// expose.
+class _PathImport {
+  _PathImport(ImportDirective directive)
+    : prefix = directive.prefix?.name,
+      _combinators = directive.combinators;
+
+  final String? prefix;
+  final List<Combinator> _combinators;
+
+  /// Whether the import's `show` and `hide` combinators let [name] through.
+  bool exposes(String name) => _combinators.every(
+    (combinator) => switch (combinator) {
+      ShowCombinator(:final NodeList<SimpleIdentifier> shownNames) => shownNames.any(
+        (shown) => shown.name == name,
+      ),
+      HideCombinator(:final NodeList<SimpleIdentifier> hiddenNames) => hiddenNames.every(
+        (hidden) => hidden.name != name,
+      ),
+    },
+  );
 }

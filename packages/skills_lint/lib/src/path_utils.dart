@@ -51,8 +51,8 @@ String expandPath(String path) {
 /// [Directory.current], and `ValidationSession` anchors paths handed to its
 /// public methods. Code behind those points already holds absolute paths and
 /// must not canonicalize again, so a rule or feature added later inherits the
-/// guarantee. `repo_test/path_boundary_convention_test.dart` fails when a fourth call site
-/// appears.
+/// guarantee. `repo_test/path_boundary_convention_test.dart` fails when an
+/// unlisted file anchors a path or a listed file's count changes.
 String canonicalizePath(String rawPath, {required String baseDirectory}) {
   final String expanded = expandPath(rawPath);
   if (p.isAbsolute(expanded)) {
