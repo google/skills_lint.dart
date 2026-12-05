@@ -2,15 +2,15 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-/// Detectors for import cycles, forbidden subsystem dependencies, and process
-/// or terminal access.
+/// Detectors for import cycles, forbidden subsystem dependencies, process
+/// or terminal access, and file-system mutations.
 ///
 /// The layering in `architecture_overview.md` separates models, rules, the
 /// validation engine, reporters, and CLI orchestration so validation stays
-/// pure and deterministic, and confines process and terminal APIs to explicit
-/// boundary files. Without an automated check, a single convenience import can
-/// close a cycle or pull CLI and process I/O into library code outside those
-/// boundaries.
+/// pure and deterministic, and confines process, terminal, and file-system
+/// mutation APIs to explicit boundary files. Without an automated check, a
+/// single convenience import or disk write can close a cycle or break layer
+/// purity outside those boundaries.
 ///
 /// Change these detectors if `skills_lint` restructures its subsystem
 /// directories or adopts a different boundary mechanism in
@@ -210,6 +210,253 @@ List<ConventionViolation> _checkClosureRule(
 
 /// Top-level `dart:io` process and terminal names restricted to boundary files.
 const Set<String> _forbiddenTopLevelIoNames = {'stdout', 'stderr', 'exit', 'exitCode'};
+
+/// `dart:io` method names that create, write, rename, or delete a file,
+/// directory, or link.
+///
+/// `open` and `openSync` are included in every mode because they return a
+/// `RandomAccessFile` capable of writing and no library file calls them.
+const Set<String> _fileSystemMutationMethods = {
+  'create',
+  'createSync',
+  'createTemp',
+  'createTempSync',
+  'writeAsString',
+  'writeAsStringSync',
+  'writeAsBytes',
+  'writeAsBytesSync',
+  'openWrite',
+  'open',
+  'openSync',
+  'copy',
+  'copySync',
+  'rename',
+  'renameSync',
+  'delete',
+  'deleteSync',
+  'setLastModified',
+  'setLastModifiedSync',
+  'setLastAccessed',
+  'setLastAccessedSync',
+};
+
+/// Type names that may hold a `dart:io` file-system entity.
+const Set<String> _ioEntityTypes = {
+  'File',
+  'Directory',
+  'Link',
+  'FileSystemEntity',
+  'Object',
+  'dynamic',
+};
+
+/// Reports method invocations in [source] that call a `dart:io` API to create,
+/// write, rename, or delete a file or directory.
+///
+/// Reads the unresolved syntax tree ([Source.nodes]), so comments, string
+/// literals, and doc comment references do not match. Bare calls without a
+/// receiver are ignored because every `dart:io` mutation API is an instance
+/// method. Calls whose receiver has an explicit non-`dart:io` local, loop,
+/// pattern, or parameter type in the enclosing function or constructs a
+/// non-`dart:io` class are ignored; all other receivers are conservatively
+/// reported.
+List<ConventionViolation> findFileSystemMutationAccess(Source source) {
+  final violations = <ConventionViolation>[];
+  final List<DeclaredVariablePattern> patternVars = source.nodes
+      .whereType<DeclaredVariablePattern>()
+      .toList();
+
+  for (final MethodInvocation node in source.nodes.whereType<MethodInvocation>()) {
+    if (node.thisOrAncestorOfType<CommentReference>() != null) {
+      continue;
+    }
+    final Expression? target = node.realTarget;
+    if (target == null) {
+      continue;
+    }
+    final String methodName = node.methodName.name;
+    if (!_fileSystemMutationMethods.contains(methodName)) {
+      continue;
+    }
+    if (_isKnownNonIoTarget(target, node, patternVars)) {
+      continue;
+    }
+    violations.add(source.violationAt(node.methodName.offset, 'calls $methodName()'));
+  }
+  return violations;
+}
+
+/// Whether [target] in [invocation] is visibly a non-`dart:io` type in the
+/// unresolved syntax tree.
+bool _isKnownNonIoTarget(
+  Expression target,
+  AstNode invocation,
+  List<DeclaredVariablePattern> patternVars,
+) {
+  if (target is MethodInvocation) {
+    final String name = target.methodName.name;
+    final bool isTypeConstruction =
+        name.isNotEmpty &&
+        name.codeUnitAt(0) >= 0x41 &&
+        name.codeUnitAt(0) <= 0x5A &&
+        (target.target == null || target.target is SimpleIdentifier);
+    if (isTypeConstruction && !_ioEntityTypes.contains(name)) {
+      return true;
+    }
+  }
+  if (target is SimpleIdentifier) {
+    final String? declaredType = _declaredTypeNameOf(target.name, invocation, patternVars);
+    if (declaredType != null && !_ioEntityTypes.contains(declaredType)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The declared type name of [identifier] in the innermost enclosing scope of
+/// [node] within its enclosing function, or `null` when untyped or not bound
+/// locally.
+String? _declaredTypeNameOf(
+  String identifier,
+  AstNode node,
+  List<DeclaredVariablePattern> patternVars,
+) {
+  for (AstNode? scope = node.parent; scope != null; scope = scope.parent) {
+    final ({String? type})? binding = _bindingInScope(scope, identifier, node.offset, patternVars);
+    if (binding != null) {
+      return binding.type;
+    }
+    if (scope is FunctionDeclaration ||
+        scope is MethodDeclaration ||
+        scope is ConstructorDeclaration) {
+      return null;
+    }
+  }
+  return null;
+}
+
+({String? type})? _bindingInScope(
+  AstNode scope,
+  String identifier,
+  int usageOffset,
+  List<DeclaredVariablePattern> patternVars,
+) => switch (scope) {
+  Block(:final NodeList<Statement> statements) => _bindingInBlock(
+    statements,
+    identifier,
+    usageOffset,
+    patternVars,
+  ),
+  IfStatement(:final CaseClause? caseClause, :final Statement? elseStatement)
+      when caseClause != null && usageOffset < (elseStatement?.offset ?? scope.end) =>
+    _bindingInPattern(caseClause.guardedPattern.pattern, identifier, patternVars),
+  IfElement(:final CaseClause? caseClause, :final CollectionElement? elseElement)
+      when caseClause != null && usageOffset < (elseElement?.offset ?? scope.end) =>
+    _bindingInPattern(caseClause.guardedPattern.pattern, identifier, patternVars),
+  SwitchPatternCase(:final GuardedPattern guardedPattern) => _bindingInPattern(
+    guardedPattern.pattern,
+    identifier,
+    patternVars,
+  ),
+  SwitchExpressionCase(:final GuardedPattern guardedPattern) => _bindingInPattern(
+    guardedPattern.pattern,
+    identifier,
+    patternVars,
+  ),
+  ForStatement(:final ForLoopParts forLoopParts) || ForElement(:final ForLoopParts forLoopParts) =>
+    _bindingInForLoopParts(forLoopParts, identifier, patternVars),
+  FunctionExpression(:final FormalParameterList? parameters) ||
+  MethodDeclaration(
+    :final FormalParameterList? parameters,
+  ) => _bindingInParameters(parameters, identifier),
+  ConstructorDeclaration(:final FormalParameterList parameters) => _bindingInParameters(
+    parameters,
+    identifier,
+  ),
+  _ => null,
+};
+
+({String? type})? _bindingInBlock(
+  NodeList<Statement> statements,
+  String identifier,
+  int usageOffset,
+  List<DeclaredVariablePattern> patternVars,
+) {
+  for (final statement in statements) {
+    if (statement.offset >= usageOffset) {
+      break;
+    }
+    final ({String? type})? binding = switch (statement) {
+      VariableDeclarationStatement(:final VariableDeclarationList variables) =>
+        _bindingInVariableList(variables, identifier),
+      PatternVariableDeclarationStatement(:final PatternVariableDeclaration declaration) =>
+        _bindingInPattern(declaration.pattern, identifier, patternVars),
+      _ => null,
+    };
+    if (binding != null) {
+      return binding;
+    }
+  }
+  return null;
+}
+
+({String? type})? _bindingInPattern(
+  DartPattern pattern,
+  String identifier,
+  List<DeclaredVariablePattern> patternVars,
+) {
+  for (final variable in patternVars) {
+    if (variable.offset >= pattern.offset &&
+        variable.end <= pattern.end &&
+        variable.name.lexeme == identifier) {
+      return (type: _namedTypeName(variable.type));
+    }
+  }
+  return null;
+}
+
+({String? type})? _bindingInForLoopParts(
+  ForLoopParts parts,
+  String identifier,
+  List<DeclaredVariablePattern> patternVars,
+) => switch (parts) {
+  ForPartsWithDeclarations(:final VariableDeclarationList variables) => _bindingInVariableList(
+    variables,
+    identifier,
+  ),
+  ForEachPartsWithDeclaration(:final DeclaredIdentifier loopVariable)
+      when loopVariable.name.lexeme == identifier =>
+    (type: _namedTypeName(loopVariable.type)),
+  ForEachPartsWithPattern(:final DartPattern pattern) => _bindingInPattern(
+    pattern,
+    identifier,
+    patternVars,
+  ),
+  _ => null,
+};
+
+({String? type})? _bindingInParameters(FormalParameterList? parameters, String identifier) {
+  if (parameters == null) {
+    return null;
+  }
+  for (final FormalParameter param in parameters.parameters) {
+    if (param.name?.lexeme == identifier) {
+      return (type: _namedTypeName(param.type));
+    }
+  }
+  return null;
+}
+
+({String? type})? _bindingInVariableList(VariableDeclarationList list, String identifier) {
+  for (final VariableDeclaration variable in list.variables) {
+    if (variable.name.lexeme == identifier) {
+      return (type: _namedTypeName(list.type));
+    }
+  }
+  return null;
+}
+
+String? _namedTypeName(TypeAnnotation? type) => type is NamedType ? type.name.lexeme : null;
 
 /// Reports references in [source] to `Process`, `Platform.environment`,
 /// `stdout`, `stderr`, `exit`, or `exitCode`.

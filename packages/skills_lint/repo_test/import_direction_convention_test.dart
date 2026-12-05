@@ -12,9 +12,10 @@
 ///   CLI orchestration, configuration loading, reporters, file writing, or
 ///   ignore storage into them breaks determinism and violates the boundaries in
 ///   `architecture_overview.md`.
-/// - Terminal streams, environment variables, and subprocess execution belong
-///   only to explicit boundary files under `lib/`, so helpers, fix planners,
-///   and rules cannot print to the terminal or read process state directly.
+/// - Terminal streams, environment variables, subprocess execution, and
+///   file-system mutations belong only to explicit boundary files under `lib/`,
+///   so helpers, fix planners, and rules cannot print to the terminal, read
+///   process state, or modify files on disk directly.
 ///
 /// `checkers/import_direction_test.dart` pins what each detector reports on
 /// inline snippets.
@@ -131,6 +132,25 @@ const Map<String, String> _allowedProcessOrTerminalFiles = {
   'lib/src/path_utils.dart': 'Reads the home directory from the environment to expand ~.',
 };
 
+/// Library files under `lib/` allowed to call `dart:io` APIs that create,
+/// write, rename, or delete files or directories, keyed by package-relative
+/// path with the reason and `architecture_overview.md` section each boundary
+/// implements.
+const Map<String, String> _allowedFileSystemMutationFiles = {
+  'lib/src/skill_writer.dart':
+      'Performs `--fix` directory renames and `SKILL.md` writes '
+      '(architecture_overview.md: Rule Subsystem & Extensibility, Pattern 3).',
+  'lib/src/skills_ignores_storage.dart':
+      'Persists baseline ignore files to disk '
+      '(architecture_overview.md: Baseline & Suppression Subsystem, Pattern 4).',
+  'lib/src/session_ignores.dart':
+      'Creates an empty custom ignore file when the configured file does not exist '
+      '(architecture_overview.md: Baseline & Suppression Subsystem, Pattern 4).',
+  'lib/src/pub_archive_loader.dart':
+      'Creates and deletes a temporary directory to inspect `dart pub publish --dry-run` output '
+      '(architecture_overview.md: Stateless Validation Engine, Pattern 12).',
+};
+
 void main() {
   late List<Source> shippedSources;
 
@@ -150,7 +170,8 @@ void main() {
       missing,
       isEmpty,
       reason:
-          'Update _forbiddenImportRules / _allowedProcessOrTerminalFiles in '
+          'Update _forbiddenImportRules / _allowedProcessOrTerminalFiles / '
+          '_allowedFileSystemMutationFiles in '
           'repo_test/import_direction_convention_test.dart for renamed or removed paths:\n'
           '${missing.join('\n')}',
     );
@@ -164,25 +185,22 @@ void main() {
   });
 
   test('no file under lib/ outside the boundary allowlist accesses process or terminal APIs', () {
-    final List<ConventionViolation> violations = [
-      for (final Source source in shippedSources)
-        if (source.path.startsWith('lib/') &&
-            !_allowedProcessOrTerminalFiles.containsKey(source.path))
-          ...findProcessOrTerminalAccess(source),
-    ];
-    expectNoViolations(violations, fix: _processAccessFix);
+    expectNoViolations(
+      _violationsOutsideAllowlist(
+        shippedSources,
+        _allowedProcessOrTerminalFiles,
+        findProcessOrTerminalAccess,
+      ),
+      fix: _processAccessFix,
+    );
   });
 
   test('every file in the process-or-terminal allowlist references one of those APIs', () {
-    final Map<String, Source> libSources = {
-      for (final Source source in shippedSources)
-        if (source.path.startsWith('lib/')) source.path: source,
-    };
-    final List<String> unused = [
-      for (final String path in _allowedProcessOrTerminalFiles.keys)
-        if (libSources[path] == null || findProcessOrTerminalAccess(libSources[path]!).isEmpty)
-          path,
-    ];
+    final List<String> unused = _unusedAllowlistPaths(
+      shippedSources,
+      _allowedProcessOrTerminalFiles,
+      findProcessOrTerminalAccess,
+    );
     expect(
       unused,
       isEmpty,
@@ -193,6 +211,59 @@ void main() {
           '${unused.join('\n')}',
     );
   });
+
+  test('no file under lib/ outside the boundary allowlist mutates the file system', () {
+    expectNoViolations(
+      _violationsOutsideAllowlist(
+        shippedSources,
+        _allowedFileSystemMutationFiles,
+        findFileSystemMutationAccess,
+      ),
+      fix: _fileSystemMutationFix,
+    );
+  });
+
+  test('every file in the file-system mutation allowlist calls a mutating dart:io API', () {
+    final List<String> unused = _unusedAllowlistPaths(
+      shippedSources,
+      _allowedFileSystemMutationFiles,
+      findFileSystemMutationAccess,
+    );
+    expect(
+      unused,
+      isEmpty,
+      reason:
+          'Remove these entries from _allowedFileSystemMutationFiles in '
+          'repo_test/import_direction_convention_test.dart because they do not '
+          'call any file-system mutating dart:io API:\n'
+          '${unused.join('\n')}',
+    );
+  });
+}
+
+List<ConventionViolation> _violationsOutsideAllowlist(
+  List<Source> sources,
+  Map<String, String> allowlist,
+  List<ConventionViolation> Function(Source) findViolations,
+) => [
+  for (final Source source in sources)
+    if (source.path.startsWith('lib/') && !allowlist.containsKey(source.path))
+      ...findViolations(source),
+];
+
+List<String> _unusedAllowlistPaths(
+  List<Source> sources,
+  Map<String, String> allowlist,
+  List<ConventionViolation> Function(Source) findViolations,
+) {
+  final Map<String, Source> libSources = {
+    for (final Source source in sources)
+      if (source.path.startsWith('lib/')) source.path: source,
+  };
+  return [
+    for (final String path in allowlist.keys)
+      if (libSources[path] == null || findViolations(libSources[path]!).isEmpty) path,
+  ];
 }
 
 const String _cycleFix =
@@ -210,9 +281,16 @@ const String _processAccessFix =
     '(lib/src/reporters/reporter.dart), or a dedicated boundary helper, and '
     'pass the resolved data or sink in as typed parameters.';
 
+const String _fileSystemMutationFix =
+    'Return proposed edits as data from rules and helpers instead of writing '
+    'to disk, and keep file-system mutations inside dedicated writer or '
+    'storage boundaries (such as lib/src/skill_writer.dart or '
+    'lib/src/skills_ignores_storage.dart).';
+
 List<String> _unmatchedRulePaths(Set<String> existing) {
   final Set<String> files = {
     ..._allowedProcessOrTerminalFiles.keys,
+    ..._allowedFileSystemMutationFiles.keys,
     for (final ForbiddenImportRule rule in _forbiddenImportRules) ...[
       ...rule.sources.files,
       ...rule.forbiddenTargets.files,

@@ -222,4 +222,126 @@ class Safe {
       expect(findProcessOrTerminalAccess(source), isEmpty);
     });
   });
+
+  group('findFileSystemMutationAccess', () {
+    test('reports create, write, rename, and delete calls across dart:io API families', () {
+      final source = Source.snippet('''
+import 'dart:io';
+
+Future<void> bad(File file, Directory dir, List<int> bytes) async {
+  await dir.create(recursive: true);
+  file.createSync();
+  final Directory tmp = Directory.systemTemp.createTempSync('x');
+  await file.writeAsString('a');
+  File('b').writeAsStringSync('b');
+  await file.writeAsBytes(bytes);
+  file.openWrite();
+  file.copySync('c');
+  await dir.rename('d');
+  file.renameSync('e');
+  await tmp.delete(recursive: true);
+  file.deleteSync();
+  File('f')..writeAsStringSync('f');
+}
+''');
+      final List<ConventionViolation> violations = findFileSystemMutationAccess(source);
+      expect(violations.map((v) => '${v.line}:${v.problem}'), [
+        '4:calls create()',
+        '5:calls createSync()',
+        '6:calls createTempSync()',
+        '7:calls writeAsString()',
+        '8:calls writeAsStringSync()',
+        '9:calls writeAsBytes()',
+        '10:calls openWrite()',
+        '11:calls copySync()',
+        '12:calls rename()',
+        '13:calls renameSync()',
+        '14:calls delete()',
+        '15:calls deleteSync()',
+        '16:calls writeAsStringSync()',
+      ]);
+    });
+
+    test(
+      'reports mutation calls through prefixed dart:io imports, untyped receivers, and pattern bindings',
+      () {
+        final source = Source.snippet('''
+import 'dart:io' as io;
+
+class Builder {
+  void writeAsStringSync(String s) {}
+  void deleteSync() {}
+}
+
+final Builder entity = Builder();
+final Builder destructured = Builder();
+
+class Bad {
+  Bad(this.builder);
+  final Builder builder;
+
+  void bad(dynamic context, Object e, (io.File, int) pair, Builder shadowed) {
+    io.File('a').writeAsStringSync('x');
+    context.directory.deleteSync(recursive: true);
+    final builder = io.File('b');
+    builder.writeAsStringSync('y');
+    if (e case final io.File shadowed) {
+      shadowed.deleteSync();
+    }
+    switch (e) {
+      case io.File entity:
+        entity.deleteSync();
+    }
+    final (io.File destructured, _) = pair;
+    destructured.deleteSync();
+  }
+}
+''');
+        final List<ConventionViolation> violations = findFileSystemMutationAccess(source);
+        expect(violations.map((v) => '${v.line}:${v.problem}'), [
+          '16:calls writeAsStringSync()',
+          '17:calls deleteSync()',
+          '19:calls writeAsStringSync()',
+          '21:calls deleteSync()',
+          '25:calls deleteSync()',
+          '28:calls deleteSync()',
+        ]);
+      },
+    );
+
+    test(
+      'ignores non-dart:io typed receivers, bare calls, comments, strings, and read-only IO',
+      () {
+        final source = Source.snippet('''
+import 'dart:io';
+
+class Builder {
+  void create() {}
+  void delete() {}
+}
+
+/// Never calls [File.writeAsStringSync] or [Directory.delete].
+class Safe {
+  // File('a').writeAsStringSync('x');
+  static const String text = 'file.writeAsStringSync() dir.delete()';
+
+  void ok(File file, Directory dir, Builder param, List<Builder> builders, void Function(String) rename) {
+    file.readAsStringSync();
+    dir.existsSync();
+    dir.listSync();
+    param.create();
+    final Builder local = param;
+    local.delete();
+    Builder().create();
+    for (final Builder item in builders) {
+      item.create();
+    }
+    rename('next');
+  }
+}
+''');
+        expect(findFileSystemMutationAccess(source), isEmpty);
+      },
+    );
+  });
 }
