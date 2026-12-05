@@ -16,10 +16,6 @@ import 'models/rule_parameter_type.dart';
 import 'rule_registry.dart';
 import 'validation_session.dart' show defaultIgnoreFileName;
 
-const String _formatText = 'text';
-const String _formatJson = 'json';
-const String _formatSarif = 'sarif';
-
 /// Typed command-line options for a `skills_lint` validation run.
 @immutable
 class CliOptions {
@@ -151,7 +147,7 @@ CliParseResult parseCliArgs(List<String> args) {
 
   try {
     results = parser.parse(args);
-    final String formatStr = results[CliOptions.formatOption] as String? ?? _formatText;
+    final String formatStr = results[CliOptions.formatOption] as String? ?? OutputFormat.text.name;
     format = OutputFormat.fromString(formatStr);
 
     if (results[CliOptions.versionFlag] as bool) {
@@ -314,18 +310,22 @@ ArgParser createArgParser(String helpFlag) {
     )
     ..addOption(
       CliOptions.formatOption,
-      allowed: [_formatText, _formatJson, _formatSarif],
-      defaultsTo: _formatText,
+      allowed: [for (final OutputFormat format in OutputFormat.values) format.name],
+      defaultsTo: OutputFormat.text.name,
       help: 'Specifies the output format for validation diagnostics.',
       allowedHelp: {
-        _formatText: 'Standard human-readable terminal output.',
-        _formatJson: 'Machine-readable raw JSON array of validation results.',
-        _formatSarif: 'Standard SARIF 2.1.0 JSON document for CI / GitHub Code Scanning.',
+        for (final OutputFormat format in OutputFormat.values) format.name: _formatHelp(format),
       },
     );
 
   return parser;
 }
+
+String _formatHelp(OutputFormat format) => switch (format) {
+  OutputFormat.text => 'Standard human-readable terminal output.',
+  OutputFormat.json => 'Machine-readable raw JSON array of validation results.',
+  OutputFormat.sarif => 'Standard SARIF 2.1.0 JSON document for CI / GitHub Code Scanning.',
+};
 
 @visibleForTesting
 Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {

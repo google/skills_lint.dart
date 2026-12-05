@@ -17,20 +17,18 @@ enum OutputFormat {
   ///
   /// Throws an [ArgumentError] if [value] is not a valid format name.
   static OutputFormat fromString(String value) {
-    switch (value.toLowerCase()) {
-      case 'text':
-        return OutputFormat.text;
-      case 'json':
-        return OutputFormat.json;
-      case 'sarif':
-        return OutputFormat.sarif;
-      default:
-        throw ArgumentError.value(
-          value,
-          'value',
-          'Unsupported output format "$value". Expected one of: text, json, sarif.',
-        );
+    final String normalized = value.toLowerCase();
+    for (final OutputFormat format in OutputFormat.values) {
+      if (format.name == normalized) {
+        return format;
+      }
     }
+    final String expected = OutputFormat.values.map((OutputFormat f) => f.name).join(', ');
+    throw ArgumentError.value(
+      value,
+      'value',
+      'Unsupported output format "$value". Expected one of: $expected.',
+    );
   }
 }
 
