@@ -5,7 +5,7 @@
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
-import '../feature/yaml/frontmatter_parser.dart';
+import '../models/skill_context.dart';
 import '../models/skill_frontmatter.dart';
 import 'skill_name.dart';
 
@@ -76,18 +76,23 @@ String suggestPrefixedName({required String currentName, required String prefix}
 List<String> _tokenize(String input) =>
     input.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((token) => token.isNotEmpty).toList();
 
-/// A copy of [rawContent] with the frontmatter `name` replaced by the value
-/// returned by [rename] for the trimmed current name.
+/// A copy of [SkillContext.rawContent] on [context] with the frontmatter `name`
+/// replaced by the value returned by [rename] for the trimmed current name.
 ///
-/// Unchanged when [rename] returns `null`, or when the frontmatter has no
-/// non-empty scalar `name`.
-String renameSkillInFrontmatter(String rawContent, String? Function(String currentName) rename) {
-  final FrontmatterParseResult parsed = parseFrontmatter(rawContent);
-  if (parsed is! ParsedFrontmatter) {
+/// Unchanged when [rename] returns `null`, when [SkillContext.parsedYaml] is
+/// `null`, or when the frontmatter has no non-empty scalar `name`.
+String renameSkillInFrontmatter(SkillContext context, String? Function(String currentName) rename) {
+  final String rawContent = context.rawContent;
+  final YamlMap? parsedYaml = context.parsedYaml;
+  if (parsedYaml == null) {
+    return rawContent;
+  }
+  final FrontmatterBlock? block = SkillFrontmatter.find(rawContent);
+  if (block == null) {
     return rawContent;
   }
 
-  final YamlNode? nameNode = parsed.yaml.nodes[SkillFrontmatter.keyName];
+  final YamlNode? nameNode = getNameNode(parsedYaml);
   if (nameNode is! YamlScalar) {
     return rawContent;
   }
@@ -101,7 +106,7 @@ String renameSkillInFrontmatter(String rawContent, String? Function(String curre
     return rawContent;
   }
 
-  final int yamlOffset = parsed.block.yamlOffset;
+  final int yamlOffset = block.yamlOffset;
   final SourceSpan span = nameNode.span;
   final String before = rawContent.substring(0, yamlOffset + span.start.offset);
   final String after = rawContent.substring(yamlOffset + span.end.offset);

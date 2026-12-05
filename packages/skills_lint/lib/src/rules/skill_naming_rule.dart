@@ -242,7 +242,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     if (prefix == null || ignoredSubjects.contains(prefixParameter)) {
       return context.rawContent;
     }
-    return renameSkillInFrontmatter(context.rawContent, (String currentName) {
+    return renameSkillInFrontmatter(context, (String currentName) {
       if (hasNamePrefix(currentName, prefix)) {
         return null;
       }

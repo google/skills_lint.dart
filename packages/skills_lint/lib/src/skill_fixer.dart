@@ -143,10 +143,7 @@ class SkillFixer {
       return null;
     }
 
-    final String? wantedName = newDirectoryName(
-      originalContent: context.rawContent,
-      fixedContent: fixedContent,
-    );
+    final String? wantedName = newDirectoryName(before: context, fixedContent: fixedContent);
     // Content whose `name` differs from the directory is never kept: it would
     // leave the skill worse than before the fix.
     if (!canRename && wantedName != null && wantedName != context.activeDirectoryName) {
@@ -166,8 +163,12 @@ class SkillFixer {
   ///
   /// The directory follows the frontmatter `name` only when the fix changed
   /// it to a valid skill name.
-  static String? newDirectoryName({required String originalContent, required String fixedContent}) {
-    final String? nameBefore = skillNameOf(nameNodeOf(originalContent))?.trim();
+  static String? newDirectoryName({required SkillContext before, required String fixedContent}) {
+    final YamlMap? originalYaml = before.parsedYaml;
+    if (originalYaml == null) {
+      return null;
+    }
+    final String? nameBefore = skillNameOf(getNameNode(originalYaml))?.trim();
     final YamlNode? nameNodeAfter = nameNodeOf(fixedContent);
     final String? nameAfter = skillNameOf(nameNodeAfter)?.trim();
     if (nameBefore == null || nameAfter == null) {

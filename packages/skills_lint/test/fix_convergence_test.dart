@@ -254,7 +254,7 @@ Future<bool> _verifyFixtureForRule(
   }
 
   final String nameAfterFix =
-      SkillFixer.newDirectoryName(originalContent: initialContext.rawContent, fixedContent: once) ??
+      SkillFixer.newDirectoryName(before: initialContext, fixedContent: once) ??
       initialContext.activeDirectoryName;
   final ValidationResult afterOnce = await validator.validateProposedContent(
     initialContext,

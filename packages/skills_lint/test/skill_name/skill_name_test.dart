@@ -134,11 +134,16 @@ void main() {
   });
 
   group('renameSkillInFrontmatter', () {
+    SkillContext contextFor(String content) => createTestSkillContext(
+      directory: Directory(p.join('skills', 'my-skill')),
+      rawContent: content,
+    );
+
     test('trims surrounding spaces on a quoted string name', () {
       const content = '---\nname: "  my-skill  "\ndescription: Test\n---\n';
       String? seenName;
 
-      final String result = renameSkillInFrontmatter(content, (String currentName) {
+      final String result = renameSkillInFrontmatter(contextFor(content), (String currentName) {
         seenName = currentName;
         return 'dart-$currentName';
       });
@@ -147,26 +152,32 @@ void main() {
       expect(result, '---\nname: dart-my-skill\ndescription: Test\n---\n');
     });
 
-    test('leaves content unchanged when name is missing, null, empty, blank, or non-scalar', () {
-      final cases = <String, String>{
-        'missing': '---\ndescription: Test\n---\n',
-        'null': '---\nname:\ndescription: Test\n---\n',
-        'empty': '---\nname: ""\ndescription: Test\n---\n',
-        'blank': '---\nname: "   "\ndescription: Test\n---\n',
-        'non-scalar': '---\nname: [a, b]\ndescription: Test\n---\n',
-      };
+    test(
+      'leaves content unchanged when frontmatter or name is missing, malformed, empty, or non-scalar',
+      () {
+        final cases = <String, String>{
+          'no frontmatter': '# Body\n',
+          'malformed': '---\nname: [unclosed\n---\n',
+          'not a map': '---\n- item\n---\n',
+          'missing': '---\ndescription: Test\n---\n',
+          'null': '---\nname:\ndescription: Test\n---\n',
+          'empty': '---\nname: ""\ndescription: Test\n---\n',
+          'blank': '---\nname: "   "\ndescription: Test\n---\n',
+          'non-scalar': '---\nname: [a, b]\ndescription: Test\n---\n',
+        };
 
-      for (final MapEntry(key: label, value: content) in cases.entries) {
-        var called = false;
-        final String result = renameSkillInFrontmatter(content, (String currentName) {
-          called = true;
-          return 'dart-$currentName';
-        });
+        for (final MapEntry(key: label, value: content) in cases.entries) {
+          var called = false;
+          final String result = renameSkillInFrontmatter(contextFor(content), (String currentName) {
+            called = true;
+            return 'dart-$currentName';
+          });
 
-        expect(called, isFalse, reason: label);
-        expect(result, content, reason: label);
-      }
-    });
+          expect(called, isFalse, reason: label);
+          expect(result, content, reason: label);
+        }
+      },
+    );
 
     test('reads numeric and boolean names as written', () {
       for (final (String raw, String renamed) in [
@@ -177,7 +188,7 @@ void main() {
         final String content = buildFrontmatter(name: raw);
         String? seenName;
 
-        final String result = renameSkillInFrontmatter(content, (String currentName) {
+        final String result = renameSkillInFrontmatter(contextFor(content), (String currentName) {
           seenName = currentName;
           return renamed;
         });

@@ -658,7 +658,7 @@ void _defineWithinSkillTests() {
         final content = '${frontmatter}See [rules]($outsideFile).\n';
 
         final String fixed = await AbsolutePathsRule().fix(
-          SkillContext(directory: skillDir, rawContent: content),
+          createTestSkillContext(directory: skillDir, rawContent: content),
         );
 
         expect(fixed, contains('[rules](../../RULES.md)'));

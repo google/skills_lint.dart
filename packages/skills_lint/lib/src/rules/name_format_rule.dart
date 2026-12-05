@@ -5,13 +5,13 @@
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
-import '../feature/yaml/frontmatter_parser.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
 import '../models/check_type.dart';
 import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -194,16 +194,20 @@ class NameFormatRule extends SkillRule implements FixableRule {
       return currentContent;
     }
 
-    final FrontmatterParseResult parsed = parseFrontmatter(currentContent);
+    final YamlMap? parsedYaml = context.parsedYaml;
     // Missing or malformed frontmatter has no name node to rewrite. The
     // validator reports the YAML error, so leave the content unchanged.
-    if (parsed is! ParsedFrontmatter) {
+    if (parsedYaml == null) {
       return currentContent;
     }
-    final String frontmatter = parsed.block.yaml;
+    final FrontmatterBlock? block = SkillFrontmatter.find(currentContent);
+    if (block == null) {
+      return currentContent;
+    }
+    final String frontmatter = block.yaml;
 
     // Replace the name node span while preserving comments and formatting precisely
-    final YamlNode? nameNode = getNameNode(parsed.yaml);
+    final YamlNode? nameNode = getNameNode(parsedYaml);
     if (nameNode == null ||
         nameNode is! YamlScalar ||
         nameNode.value == null ||
@@ -225,8 +229,8 @@ class NameFormatRule extends SkillRule implements FixableRule {
     };
     final fixedFrontmatter = '$beforeNameNode$quote$directoryName$quote$afterNameNode';
     return currentContent.replaceRange(
-      parsed.block.yamlOffset,
-      parsed.block.yamlOffset + frontmatter.length,
+      block.yamlOffset,
+      block.yamlOffset + frontmatter.length,
       fixedFrontmatter,
     );
   }

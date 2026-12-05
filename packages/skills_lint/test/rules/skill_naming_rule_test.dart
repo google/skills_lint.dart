@@ -277,7 +277,7 @@ void main() {
 
         expect(
           await rule.fix(
-            SkillContext(directory: tempDir, rawContent: content),
+            createTestSkillContext(directory: tempDir, rawContent: content),
             ignoredSubjects: {SkillNamingRule.prefixParameter},
           ),
           content,
@@ -292,7 +292,10 @@ void main() {
         );
         final String content = buildFrontmatter(name: 'my-foobar');
 
-        expect(await rule.fix(SkillContext(directory: tempDir, rawContent: content)), content);
+        expect(
+          await rule.fix(createTestSkillContext(directory: tempDir, rawContent: content)),
+          content,
+        );
       });
 
       test('leaves a name longer than the max-length unchanged', () async {
@@ -313,7 +316,10 @@ void main() {
         final rule = SkillNamingRule(severity: AnalysisSeverity.error, maxLength: 8);
         final String content = buildFrontmatter(name: 'my-long-skill');
 
-        expect(await rule.fix(SkillContext(directory: tempDir, rawContent: content)), content);
+        expect(
+          await rule.fix(createTestSkillContext(directory: tempDir, rawContent: content)),
+          content,
+        );
       });
 
       test(

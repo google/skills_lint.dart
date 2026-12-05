@@ -17,7 +17,7 @@ import 'test_utils.dart';
 String _skillMd({String name = 'Old_Name'}) => '${buildFrontmatter(name: name)}body\n';
 
 Future<String> _fix(String dirName) => NameFormatRule().fix(
-  SkillContext(directory: Directory(p.join('skills', dirName)), rawContent: _skillMd()),
+  createTestSkillContext(directory: Directory(p.join('skills', dirName)), rawContent: _skillMd()),
 );
 
 void main() {
@@ -74,7 +74,7 @@ void main() {
       for (final dirName in ['my-skill', '123']) {
         test('keeps the $quote quotes around name when setting it to "$dirName"', () async {
           final String fixed = await NameFormatRule().fix(
-            SkillContext(
+            createTestSkillContext(
               directory: Directory(p.join('skills', dirName)),
               rawContent: _skillMd(name: '${quote}old$quote'),
             ),

@@ -416,7 +416,7 @@ description: Setup skill
 ''';
 
         final String fixedContent = await rule.fix(
-          SkillContext(directory: tempDir, rawContent: originalContent),
+          createTestSkillContext(directory: tempDir, rawContent: originalContent),
         );
 
         expect(fixedContent, contains('name: skills-lint-setup'));
@@ -431,7 +431,7 @@ description: Setup skill
         const originalContent = '---\nname: [unclosed\ndescription: Setup skill\n---\n\n# Setup\n';
 
         final String fixedContent = await rule.fix(
-          SkillContext(directory: tempDir, rawContent: originalContent),
+          createTestSkillContext(directory: tempDir, rawContent: originalContent),
         );
 
         expect(fixedContent, originalContent);
@@ -452,7 +452,7 @@ description: Setup skill
 ''';
 
         final String fixedContent = await rule.fix(
-          SkillContext(directory: tempDir, rawContent: originalContent),
+          createTestSkillContext(directory: tempDir, rawContent: originalContent),
         );
 
         expect(fixedContent, originalContent);
@@ -473,7 +473,7 @@ description: Main skill
 ''';
 
         final String fixedContent = await rule.fix(
-          SkillContext(directory: tempDir, rawContent: originalContent),
+          createTestSkillContext(directory: tempDir, rawContent: originalContent),
         );
 
         expect(fixedContent, originalContent);
@@ -501,7 +501,7 @@ description: Main skill
           for (final (String raw, String expected) in [('007', 'dart-007'), ('1e3', 'dart-1e3')]) {
             final String originalContent = buildFrontmatter(name: raw);
             final String fixedContent = await rule.fix(
-              SkillContext(directory: tempDir, rawContent: originalContent),
+              createTestSkillContext(directory: tempDir, rawContent: originalContent),
             );
             expect(fixedContent, contains('name: $expected\n'), reason: 'fix $raw');
 

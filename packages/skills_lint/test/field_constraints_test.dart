@@ -139,7 +139,7 @@ void main() {
         final content = '${buildFrontmatter(name: 'wrong-name')}Body';
 
         final String fixedContent = await NameFormatRule().fix(
-          SkillContext(directory: skillDir, rawContent: content),
+          createTestSkillContext(directory: skillDir, rawContent: content),
         );
 
         expect(fixedContent, content);
@@ -153,7 +153,7 @@ void main() {
               '---\r\nname: wrong-name\r\ndescription: A test skill\r\n---\r\nBody\r\n';
           final rule = NameFormatRule();
           final String fixedContent = await rule.fix(
-            SkillContext(directory: skillDir, rawContent: crlfContent),
+            createTestSkillContext(directory: skillDir, rawContent: crlfContent),
           );
           expect(
             fixedContent,
@@ -167,13 +167,13 @@ void main() {
         const emptyNameContent = '---\nname:\ndescription: A test skill\n---\nBody\n';
         final rule = NameFormatRule();
         final String fixedEmpty = await rule.fix(
-          SkillContext(directory: skillDir, rawContent: emptyNameContent),
+          createTestSkillContext(directory: skillDir, rawContent: emptyNameContent),
         );
         expect(fixedEmpty, equals(emptyNameContent));
 
         const mapNameContent = '---\nname:\n  sub: value\ndescription: A test skill\n---\nBody\n';
         final String fixedMap = await rule.fix(
-          SkillContext(directory: skillDir, rawContent: mapNameContent),
+          createTestSkillContext(directory: skillDir, rawContent: mapNameContent),
         );
         expect(fixedMap, equals(mapNameContent));
       });
@@ -184,13 +184,13 @@ void main() {
 
         const malformedContent = '---\nname: [unclosed\ndescription: A test skill\n---\nBody\n';
         expect(
-          await rule.fix(SkillContext(directory: skillDir, rawContent: malformedContent)),
+          await rule.fix(createTestSkillContext(directory: skillDir, rawContent: malformedContent)),
           equals(malformedContent),
         );
 
         const scalarContent = '---\njust a string\n---\nBody\n';
         expect(
-          await rule.fix(SkillContext(directory: skillDir, rawContent: scalarContent)),
+          await rule.fix(createTestSkillContext(directory: skillDir, rawContent: scalarContent)),
           equals(scalarContent),
         );
       });

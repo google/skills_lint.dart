@@ -291,7 +291,7 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     }
 
     return renameSkillInFrontmatter(
-      context.rawContent,
+      context,
       (String currentName) => _hasPackagePrefix(currentName, resolvedPackageName)
           ? null
           : suggestPrefixedName(currentName: currentName, prefix: resolvedPackageName),
