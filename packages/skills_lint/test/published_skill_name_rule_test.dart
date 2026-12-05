@@ -530,6 +530,74 @@ description: Main skill
           }
         },
       );
+
+      test(
+        'strips YAML tags when diagnosing and fixing and passes re-validation with invalid-skill-name',
+        () async {
+          final rule = PublishedSkillNameRule(
+            severity: AnalysisSeverity.error,
+            packageName: 'dart',
+          );
+          final validator = Validator(
+            ruleConfigs: {
+              PublishedSkillNameRule.ruleName: RuleConfig(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {
+                  PublishedSkillNameRule.packageNameParameter: 'dart',
+                }),
+              ),
+              NameFormatRule.ruleName: const RuleConfig(severity: AnalysisSeverity.error),
+            },
+          );
+
+          for (final (String raw, String untagged, String expected) in [
+            ('!!int 7', '7', 'dart-7'),
+            ('!!bool true', 'true', 'dart-true'),
+            ('!!float 1e3', '1e3', 'dart-1e3'),
+            ('!local 8', '8', 'dart-8'),
+          ]) {
+            final String originalContent = buildFrontmatter(name: raw);
+            final SkillContext context = createTestSkillContext(
+              directory: Directory(p.join(tempDir.path, untagged)),
+              rawContent: originalContent,
+            );
+            final List<ValidationError> errors = await rule.validate(context);
+            expect(errors, hasLength(1), reason: 'validate $raw');
+            expect(errors.single.message, contains('Skill "$untagged"'), reason: 'validate $raw');
+            expect(
+              errors.single.message,
+              contains('Suggested name: "$expected"'),
+              reason: 'validate $raw',
+            );
+
+            final String fixedContent = await rule.fix(context);
+            expect(fixedContent, contains('name: $expected\n'), reason: 'fix $raw');
+
+            final Directory skillDir = await createDummySkill(
+              tempDir,
+              name: untagged,
+              skillContent: originalContent,
+            );
+            final FixOutcome outcome = await SkillFixer(
+              validator: validator,
+              applyIgnores: (_) {},
+              onFixFailed: (ruleName, error) => fail('$ruleName fix threw $error'),
+            ).fix(await validator.validate(skillDir));
+
+            expect(outcome.content, contains('name: $expected\n'), reason: 'outcome $raw');
+            expect(outcome.directoryName, expected, reason: 'outcome $raw');
+            expect(outcome.result.validationErrors, isEmpty, reason: 'outcome $raw');
+
+            final Directory fixedDir = await createDummySkill(
+              tempDir,
+              name: outcome.directoryName,
+              skillContent: outcome.content,
+            );
+            final ValidationResult revalidated = await validator.validate(fixedDir);
+            expect(revalidated.validationErrors, isEmpty, reason: 're-validated $raw');
+          }
+        },
+      );
     });
   });
 }

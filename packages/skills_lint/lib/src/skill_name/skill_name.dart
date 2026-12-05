@@ -2,7 +2,6 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 import '../feature/yaml/frontmatter_parser.dart';
@@ -13,6 +12,12 @@ import '../models/skill_frontmatter.dart';
 const int maxSkillNameLength = 64;
 
 final RegExp _allowedSkillNameCharacters = RegExp(r'^[a-z0-9-]+$');
+
+// Matches a leading YAML tag (`!<verbatim>`, `!!int`, `!local`, or `!`) plus
+// the horizontal whitespace and any `#` comment lines before the scalar text.
+final RegExp _leadingYamlTag = RegExp(
+  r'^(?:!<[^>]+>|!\S*)(?:[ \t]+(?:#[^\r\n]*)?\r?\n|\r?\n|[ \t]+)(?:[ \t]*#[^\r\n]*\r?\n|[ \t]*\r?\n)*',
+);
 
 /// A format rule of the Agent Skills specification that a skill name breaks.
 enum SkillNameProblem { uppercase, tooLong, invalidCharacters, edgeHyphen, consecutiveHyphens }
@@ -72,16 +77,26 @@ YamlNode? getNameNode(YamlMap yaml) {
 ///
 /// Compare names with this rather than with `nameNode.value`: for
 /// `name: 1e3` it gives `1e3`, where `nameNode.value` is the number
-/// `1000.0`.
+/// `1000.0`, and for `name: !!int 7` it gives `7` without the YAML tag.
 String? skillNameOf(YamlNode? nameNode) => switch (nameNode) {
   YamlScalar(value: final String skillName) => skillName,
   YamlScalar(value: null) => null,
   // The spec defines a name as text, so read a number or boolean from the
-  // source as written. A scalar that ends the document spans its trailing
-  // spaces, hence the trim.
-  YamlScalar(:final SourceSpan span) => span.text.trim(),
+  // source as written, stripping any leading YAML tag and surrounding quotes.
+  // A scalar that ends the document spans its trailing spaces, hence the trim.
+  final YamlScalar scalar => _untaggedScalarText(scalar),
   _ => nameNode?.value?.toString(),
 };
+
+String _untaggedScalarText(YamlScalar scalar) {
+  final String text = scalar.span.text.replaceFirst(_leadingYamlTag, '').trim();
+  final bool isQuoted =
+      scalar.style == ScalarStyle.SINGLE_QUOTED || scalar.style == ScalarStyle.DOUBLE_QUOTED;
+  if (isQuoted && text.length >= 2) {
+    return text.substring(1, text.length - 1);
+  }
+  return text;
+}
 
 /// Value node of the `name` key in the frontmatter of `SKILL.md` [content].
 ///

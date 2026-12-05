@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/skill_name/name_prefix.dart';
 import 'package:skills_lint/src/skill_name/skill_name.dart';
+import 'package:source_span/source_span.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -104,8 +105,18 @@ void main() {
       ('1e3', '1e3'),
       ('0x1f', '0x1f'),
       ("'123'", '123'),
+      ('!!int 7', '7'),
+      ('!!int "7"', '7'),
+      ("!!int '7'", '7'),
+      ('!!bool true', 'true'),
+      ('!!float 1e3', '1e3'),
+      ('!!str 7', '7'),
+      ('!local 7', '7'),
+      ('! 7', '7'),
+      ('!!int\n  7', '7'),
+      ('!!int  # comment\n  7', '7'),
     ]) {
-      test('skillNameOf reads name: $name as "$text"', () {
+      test('skillNameOf reads name: ${name.replaceAll('\n', r'\n')} as "$text"', () {
         final SkillContext context = createTestSkillContext(
           directory: Directory(p.join('skills', 'my-skill')),
           name: name,
@@ -114,6 +125,19 @@ void main() {
         expect(skillNameOf(getNameNode(context.parsedYaml!)), text);
       });
     }
+
+    test('skillNameOf strips YAML tags from a non-string scalar span', () {
+      for (final raw in [
+        '!<tag:yaml.org,2002:int> 7',
+        '!local 7',
+        '! 7',
+        '!!int 7',
+        '!!int\r\n  # comment\r\n  7',
+      ]) {
+        final FileSpan span = SourceFile.fromString(raw).span(0);
+        expect(skillNameOf(_StubYamlScalar(7, span)), '7', reason: raw);
+      }
+    });
 
     test('skillNameOf trims the trailing spaces of a scalar that ends the document', () {
       expect(skillNameOf(loadYamlNode('1e3   ')), '1e3');
@@ -197,5 +221,38 @@ void main() {
         expect(result, buildFrontmatter(name: renamed), reason: 'name: $raw');
       }
     });
+
+    test('strips YAML tags before renaming tagged names', () {
+      for (final (String raw, String untagged, String renamed) in [
+        ('!!int 7', '7', 'dart-7'),
+        ('!!bool true', 'true', 'dart-true'),
+        ('!!float 1e3', '1e3', 'dart-1e3'),
+        ('!local 8', '8', 'dart-8'),
+      ]) {
+        final String content = buildFrontmatter(name: raw);
+        String? seenName;
+
+        final String result = renameSkillInFrontmatter(contextFor(content), (String currentName) {
+          seenName = currentName;
+          return renamed;
+        });
+
+        expect(seenName, untagged, reason: 'name: $raw');
+        expect(result, buildFrontmatter(name: renamed), reason: 'name: $raw');
+      }
+    });
   });
+}
+
+class _StubYamlScalar implements YamlScalar {
+  _StubYamlScalar(this.value, this.span);
+
+  @override
+  final dynamic value;
+
+  @override
+  final SourceSpan span;
+
+  @override
+  ScalarStyle get style => ScalarStyle.PLAIN;
 }

@@ -223,11 +223,15 @@ void main() {
         ),
       };
 
-      Future<FixOutcome> fixSkill(String skillName, Map<String, RuleConfig> ruleConfigs) async {
+      Future<FixOutcome> fixSkill(
+        String skillName,
+        Map<String, RuleConfig> ruleConfigs, {
+        String? frontmatterName,
+      }) async {
         final Directory skillDir = await createDummySkill(
           tempDir,
           name: skillName,
-          skillContent: buildFrontmatter(name: skillName),
+          skillContent: buildFrontmatter(name: frontmatterName ?? skillName),
         );
         final validator = Validator(ruleConfigs: ruleConfigs);
         return SkillFixer(
@@ -334,6 +338,51 @@ void main() {
           for (final (String raw, String expected) in [('007', 'dart-007'), ('1e3', 'dart-1e3')]) {
             final FixOutcome outcome = await fixSkill(raw, ruleConfigs);
 
+            expect(outcome.content, contains('name: $expected\n'), reason: 'name: $raw');
+            expect(outcome.directoryName, expected, reason: 'name: $raw');
+            expect(outcome.result.validationErrors, isEmpty, reason: 'name: $raw');
+
+            final Directory fixedDir = await createDummySkill(
+              tempDir,
+              name: outcome.directoryName,
+              skillContent: outcome.content,
+            );
+            final ValidationResult revalidated = await validator.validate(fixedDir);
+            expect(revalidated.validationErrors, isEmpty, reason: 're-validated $raw');
+          }
+        },
+      );
+
+      test(
+        'strips YAML tags when diagnosing and fixing and passes re-validation with invalid-skill-name',
+        () async {
+          final Map<String, RuleConfig> ruleConfigs = {
+            ...namingConfig({SkillNamingRule.prefixParameter: 'dart'}),
+            NameFormatRule.ruleName: const RuleConfig(severity: AnalysisSeverity.error),
+          };
+          final rule = SkillNamingRule(severity: AnalysisSeverity.error, prefix: 'dart');
+          final validator = Validator(ruleConfigs: ruleConfigs);
+
+          for (final (String raw, String untagged, String expected) in [
+            ('!!int 7', '7', 'dart-7'),
+            ('!!bool true', 'true', 'dart-true'),
+            ('!!float 1e3', '1e3', 'dart-1e3'),
+            ('!local 8', '8', 'dart-8'),
+          ]) {
+            final SkillContext context = createTestSkillContext(
+              directory: Directory(p.join(tempDir.path, untagged)),
+              name: raw,
+            );
+            final List<ValidationError> errors = await rule.validate(context);
+            expect(errors, hasLength(1), reason: 'validate $raw');
+            expect(errors.single.message, contains('Skill "$untagged"'), reason: 'validate $raw');
+            expect(
+              errors.single.message,
+              contains('Suggested name: "$expected"'),
+              reason: 'validate $raw',
+            );
+
+            final FixOutcome outcome = await fixSkill(untagged, ruleConfigs, frontmatterName: raw);
             expect(outcome.content, contains('name: $expected\n'), reason: 'name: $raw');
             expect(outcome.directoryName, expected, reason: 'name: $raw');
             expect(outcome.result.validationErrors, isEmpty, reason: 'name: $raw');

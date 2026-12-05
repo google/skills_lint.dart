@@ -35,6 +35,7 @@
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
 - `skill-naming` and `published-skill-name` read a `name` that YAML loads as a number or boolean as the text written, so `name: 007` and `name: 1e3` are reported and fixed as `007` and `1e3` instead of `7` and `1000.0`.
+- `invalid-skill-name`, `skill-naming`, and `published-skill-name` strip leading YAML tags (such as `!!int`) from non-string `name` values, so `name: !!int 7` is reported and fixed as `7` instead of `!!int 7`.
 
 ## 0.5.3+1
 

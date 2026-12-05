@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/skill_context.dart';
+import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:test/test.dart';
@@ -30,6 +31,33 @@ void main() {
         );
 
         expect(await NameFormatRule().validate(context), isEmpty);
+      });
+    }
+
+    for (final (String raw, String untagged) in [
+      ('!!int 7', '7'),
+      ('!!bool true', 'true'),
+      ('!!float 1e3', '1e3'),
+      ('!local 8', '8'),
+    ]) {
+      test('reads tagged name $raw as "$untagged"', () async {
+        final SkillContext matching = createTestSkillContext(
+          directory: Directory(p.join('skills', untagged)),
+          name: raw,
+        );
+        expect(await NameFormatRule().validate(matching), isEmpty, reason: 'matching $raw');
+
+        final SkillContext mismatched = createTestSkillContext(
+          directory: Directory(p.join('skills', 'other-skill')),
+          name: raw,
+        );
+        final List<ValidationError> errors = await NameFormatRule().validate(mismatched);
+        expect(errors, hasLength(1), reason: 'mismatched $raw');
+        expect(
+          errors.single.message,
+          contains('Frontmatter `name` "$untagged" does not match'),
+          reason: 'mismatched $raw',
+        );
       });
     }
   });
