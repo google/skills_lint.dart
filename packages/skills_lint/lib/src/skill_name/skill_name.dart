@@ -11,6 +11,7 @@ import '../models/skill_frontmatter.dart';
 const int maxSkillNameLength = 64;
 
 final RegExp _allowedSkillNameCharacters = RegExp(r'^[a-z0-9-]+$');
+final RegExp _whitespace = RegExp(r'\s+');
 
 /// A format rule of the Agent Skills specification that a skill name breaks.
 enum SkillNameProblem { uppercase, tooLong, invalidCharacters, edgeHyphen, consecutiveHyphens }
@@ -70,6 +71,6 @@ String? skillNameOf(YamlNode? nameNode) => switch (nameNode) {
   // The spec defines a name as text, and a number or boolean is one token with
   // no whitespace inside. Reading the last token drops any leading YAML tag
   // and comments, as well as trailing spaces at the end of the document.
-  final YamlScalar scalar => scalar.span.text.trim().split(RegExp(r'\s+')).last,
+  final YamlScalar scalar => scalar.span.text.trim().split(_whitespace).last,
   _ => nameNode?.value?.toString(),
 };
