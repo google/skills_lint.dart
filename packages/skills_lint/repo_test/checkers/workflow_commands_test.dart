@@ -1,0 +1,58 @@
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
+
+import 'package:test/test.dart';
+
+import '../src/workflow_commands.dart';
+
+void main() {
+  group('extractWorkflowDartCommands', () {
+    test('collects single-line and multi-line dart commands while ignoring YAML comments', () {
+      const workflow = '''
+jobs:
+  check:
+    steps:
+      # - run: dart test ignored_comment_test
+      - run: dart analyze --fatal-infos
+      - name: Multi-line step
+        run: |
+          git fetch --depth=1 origin main
+          dart test repo_test/changelog_convention_test.dart
+  format:
+    steps:
+      - run: dart format --output=none --set-exit-if-changed .
+''';
+
+      expect(
+        extractWorkflowDartCommands(workflow),
+        equals(const {
+          'dart analyze --fatal-infos',
+          'dart test repo_test/changelog_convention_test.dart',
+          'dart format --output=none --set-exit-if-changed .',
+        }),
+      );
+    });
+  });
+
+  group('extractQuotedDartCommands', () {
+    test('collects backtick-quoted dart commands and ignores unquoted prose', () {
+      const markdown = '''
+1. Run `dart format .` or `dart format --output=none --set-exit-if-changed .`.
+2. Run `dart analyze --fatal-infos` (plain dart test in prose is not backticked).
+3. Run `dart test` and `dart test repo_test`.
+''';
+
+      expect(
+        extractQuotedDartCommands(markdown),
+        equals(const {
+          'dart format .',
+          'dart format --output=none --set-exit-if-changed .',
+          'dart analyze --fatal-infos',
+          'dart test',
+          'dart test repo_test',
+        }),
+      );
+    });
+  });
+}

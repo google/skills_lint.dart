@@ -6,10 +6,10 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import 'src/package_directories.dart';
 import 'src/repo_paths.dart';
+import 'src/workflow_commands.dart';
 
 const int _maxCognitiveComplexityThreshold = 20;
 
@@ -51,6 +51,43 @@ Set<String> _categoriesSelectedBy(String command) {
   }
   return paths.isEmpty ? {'test'} : paths;
 }
+
+/// Commands that only the CI workflow runs, mapped to the reason the
+/// definition-of-done skill omits them.
+const Map<String, String> _ciOnlyCommands = {
+  'dart pub get': 'CI environment setup.',
+  'dart pub get --enforce-lockfile': 'CI release lockfile verification.',
+  'dart pub downgrade': 'CI lower-bound dependency resolution.',
+  'dart run example/main.dart': 'CI example smoke run.',
+  'dart run example/api_boundary_runner/bin/main.dart': 'CI public API boundary smoke run.',
+  'dart test repo_test/changelog_convention_test.dart':
+      'CI PR-base changelog check (covered locally by `dart test repo_test`).',
+  'dart test --coverage=coverage': 'CI coverage collection.',
+  'dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib':
+      'CI LCOV coverage formatting.',
+  'dart pub global activate pana': 'CI pana installation.',
+  'dart pub global run pana --no-warning --exit-code-threshold 0 .': 'CI pub.dev pana score gate.',
+};
+
+/// CI commands that the definition-of-done skill instructs contributors to run
+/// in prose rather than quoting verbatim.
+const Map<String, String> _commandsDescribedInProse = {
+  'dart format --output=none --set-exit-if-changed ../../release':
+      'Skill step 5 instructs running Format in `release/` when `release/` changes.',
+  'dart analyze --fatal-infos ../../release':
+      'Skill step 5 instructs running Analysis in `release/` when `release/` changes.',
+  'dart test ../../release/test':
+      'Skill step 5 instructs running Tests in `release/` when `release/` changes.',
+};
+
+/// Commands that only the definition-of-done skill quotes, mapped to the reason
+/// they do not appear verbatim in `skills_lint_workflow.yaml`.
+const Map<String, String> _docOnlyCommands = {
+  'dart format .': 'Local auto-formatting form of the CI format check.',
+  'dart run skills_lint -d .agents/skills':
+      'Local skill validation; CI validates skills via `repo_test/skills_lint_skills_test.dart` '
+      'and `skills_lint_code_scanning.yaml`.',
+};
 
 void main() {
   group('CI workflow consistency', () {
@@ -100,49 +137,76 @@ void main() {
       );
     });
 
-    test('documents quote the CI cognitive complexity command exactly', () {
-      final String commandLine = _parseCognitiveComplexityInvocation().group(0)!.trim();
-      final String text = _definitionOfDoneFile().readAsStringSync();
-      // The backticks pin both ends, so a document that drops or appends a
-      // path root does not match.
-      expect(
-        text,
-        contains('`$commandLine`'),
-        reason:
-            '.agents/skills/definition-of-done/SKILL.md describes the cognitive '
-            'complexity gate but does not quote the command CI runs. Copy this '
-            'line verbatim:\n  $commandLine',
+    test('definition-of-done commands match the CI workflow', () {
+      final Set<String> ciCommands = extractWorkflowDartCommands(
+        _getWorkflowFile().readAsStringSync(),
       );
-    });
-
-    test('documents quote each CI undead command exactly', () {
-      final List<String> commands = _undeadInvocations();
-      expect(commands, isNotEmpty, reason: 'The CI workflow must run `dart run undead`.');
-      final String text = _definitionOfDoneFile().readAsStringSync();
-      final List<String> unquoted = _unquotedIn(text, commands);
       expect(
-        unquoted,
+        ciCommands.where((command) => command.startsWith('dart run undead ')),
+        isNotEmpty,
+        reason: 'The CI workflow must run `dart run undead`.',
+      );
+      final Set<String> docCommands = extractQuotedDartCommands(
+        _definitionOfDoneFile().readAsStringSync(),
+      );
+
+      final Set<String> missingFromDoc = ciCommands
+          .difference(docCommands)
+          .difference(_ciOnlyCommands.keys.toSet())
+          .difference(_commandsDescribedInProse.keys.toSet());
+      expect(
+        missingFromDoc,
         isEmpty,
         reason:
-            '.agents/skills/definition-of-done/SKILL.md must quote each undead '
-            'command that CI runs. Copy these lines verbatim:\n  ${unquoted.join('\n  ')}',
+            '.agents/skills/definition-of-done/SKILL.md is missing commands that '
+            '.github/workflows/skills_lint_workflow.yaml runs. Copy these lines '
+            'verbatim into the skill:\n'
+            '  ${missingFromDoc.join('\n  ')}',
       );
-    });
 
-    test('documents quote no undead command that CI does not run', () {
-      final Set<String> commands = _undeadInvocations().toSet();
-      final List<String> stale = [
-        for (final RegExpMatch match in _quotedUndeadCommand.allMatches(
-          _definitionOfDoneFile().readAsStringSync(),
-        ))
-          match.group(1)!,
-      ]..removeWhere(commands.contains);
+      final Set<String> extraInDoc = docCommands
+          .difference(ciCommands)
+          .difference(_docOnlyCommands.keys.toSet());
       expect(
-        stale,
+        extraInDoc,
         isEmpty,
         reason:
-            '.agents/skills/definition-of-done/SKILL.md quotes undead commands '
-            'that CI does not run. Remove them or add them to CI:\n  ${stale.join('\n  ')}',
+            '.agents/skills/definition-of-done/SKILL.md quotes dart commands '
+            'that do not match any step in .github/workflows/skills_lint_workflow.yaml:\n'
+            '  ${extraInDoc.join('\n  ')}',
+      );
+
+      final Set<String> staleCiOnly = _ciOnlyCommands.keys.toSet().difference(ciCommands);
+      expect(
+        staleCiOnly,
+        isEmpty,
+        reason:
+            'Remove these entries from _ciOnlyCommands in '
+            'repo_test/workflow_consistency_test.dart because the CI workflow '
+            'does not run them:\n'
+            '  ${staleCiOnly.join('\n  ')}',
+      );
+
+      final Set<String> staleProse = _commandsDescribedInProse.keys.toSet().difference(ciCommands);
+      expect(
+        staleProse,
+        isEmpty,
+        reason:
+            'Remove these entries from _commandsDescribedInProse in '
+            'repo_test/workflow_consistency_test.dart because the CI workflow '
+            'does not run them:\n'
+            '  ${staleProse.join('\n  ')}',
+      );
+
+      final Set<String> staleDocOnly = _docOnlyCommands.keys.toSet().difference(docCommands);
+      expect(
+        staleDocOnly,
+        isEmpty,
+        reason:
+            'Remove these entries from _docOnlyCommands in '
+            'repo_test/workflow_consistency_test.dart because the '
+            'definition-of-done skill does not quote them:\n'
+            '  ${staleDocOnly.join('\n  ')}',
       );
     });
   });
@@ -215,40 +279,6 @@ List<String> _dartTestInvocations() {
     for (final RegExpMatch match in _dartTestRunStep.allMatches(content)) match.group(1)!.trim(),
   ];
 }
-
-/// A `dart run undead` command in a workflow `run:` step, such as:
-///
-/// ```yaml
-///         run: dart run undead --fail-on-undead .
-/// ```
-final RegExp _undeadCommand = RegExp(r'dart\s+run\s+undead\b[^\r\n]*');
-
-/// Lists each `dart run undead` command that a `run:` step of the CI
-/// workflow runs.
-///
-/// Parses the workflow with `package:yaml` so YAML comments are ignored and
-/// multi-line `run: |` steps are included.
-List<String> _undeadInvocations() {
-  final workflow = loadYaml(_getWorkflowFile().readAsStringSync()) as YamlMap;
-  final jobs = workflow['jobs'] as YamlMap;
-  return [
-    for (final YamlMap job in jobs.values.whereType<YamlMap>())
-      if (job['steps'] case final YamlList steps)
-        for (final YamlMap step in steps.whereType<YamlMap>())
-          if (step['run'] case final String run)
-            for (final RegExpMatch match in _undeadCommand.allMatches(run)) match.group(0)!.trim(),
-  ];
-}
-
-/// A `dart run undead` command quoted in backticks in a document. Group 1 is
-/// the command.
-final RegExp _quotedUndeadCommand = RegExp(r'`(dart\s+run\s+undead\b[^`]*)`');
-
-/// The entries of [commands] that [text] does not quote in backticks.
-List<String> _unquotedIn(String text, List<String> commands) => [
-  for (final String command in commands)
-    if (!text.contains('`$command`')) command,
-];
 
 File _definitionOfDoneFile() =>
     File(p.join(repoRoot, '.agents', 'skills', 'definition-of-done', 'SKILL.md'));
