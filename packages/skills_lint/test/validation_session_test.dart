@@ -2,9 +2,11 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
@@ -19,6 +21,7 @@ import 'package:skills_lint/src/pub_archive_loader.dart';
 import 'package:skills_lint/src/reporters/error_prefixes.dart';
 import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/reporters/result_encoders.dart';
+import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
@@ -531,6 +534,77 @@ void main() {
         );
       });
     });
+
+    test(
+      'leaves a missing custom ignore file uncreated when building Validator fails for a single skill',
+      () async {
+        final Directory skillDir = await createDummySkill(
+          tempDir,
+          name: 'valid-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'valid-skill', description: 'Valid skill.')}\n# Skill\n',
+        );
+        final ignoreFile = File(p.join(tempDir.path, 'missing_ignore.json'));
+        final records = <LogRecord>[];
+        final StreamSubscription<LogRecord> sub = Logger(
+          'skills_lint',
+        ).onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final ValidationSession session = createTestSession(
+          ignoreFileOverride: ignoreFile.path,
+          customRules: [_DuplicateNameRule()],
+        );
+
+        await expectLater(session.processIndividualSkill(skillDir.path), throwsArgumentError);
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Expected ${ignoreFile.path} not to be created when Validator construction fails',
+        );
+        expect(
+          records.map((r) => r.message).toList(),
+          isEmpty,
+          reason: 'Expected no ignore-file log line when Validator construction fails',
+        );
+      },
+    );
+
+    test(
+      'leaves a missing custom ignore file uncreated when building Validator fails for a root',
+      () async {
+        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        await createDummySkill(
+          rootDir,
+          name: 'valid-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'valid-skill', description: 'Valid skill.')}\n# Skill\n',
+        );
+        final ignoreFile = File(p.join(tempDir.path, 'missing_ignore.json'));
+        final records = <LogRecord>[];
+        final StreamSubscription<LogRecord> sub = Logger(
+          'skills_lint',
+        ).onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final ValidationSession session = createTestSession(
+          ignoreFileOverride: ignoreFile.path,
+          customRules: [_DuplicateNameRule()],
+        );
+
+        await expectLater(session.processSkillRoot(rootDir.path), throwsArgumentError);
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Expected ${ignoreFile.path} not to be created when Validator construction fails',
+        );
+        expect(
+          records.map((r) => r.message).toList(),
+          isEmpty,
+          reason: 'Expected no ignore-file log line when Validator construction fails',
+        );
+      },
+    );
   });
 
   group('pub archive', () {
@@ -895,4 +969,17 @@ class _ReportingRule extends SkillRule {
       message: 'Reported after the throwing rule.',
     ),
   ];
+}
+
+/// A custom rule whose name collides with a built-in rule so [Validator]
+/// throws [ArgumentError] during construction.
+class _DuplicateNameRule extends SkillRule {
+  @override
+  String get name => NameFormatRule.ruleName;
+
+  @override
+  AnalysisSeverity get severity => AnalysisSeverity.error;
+
+  @override
+  Future<List<ValidationError>> validate(SkillContext context) async => const [];
 }

@@ -281,6 +281,7 @@ class ValidationSession {
       return true;
     }
 
+    final Validator validator = _buildValidatorForPath(normalizedSkillPath);
     final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
     final (:String ignorePath, :SkillsIgnores ignores) = await _ignores.loadForTarget(
       localIgnoreFile: localIgnoreFile,
@@ -293,6 +294,7 @@ class ValidationSession {
         : (Directory _) => ignorePath;
     final (:ValidationResult result, :bool shouldContinue) = await _processSkill(
       skillDir: skillDir,
+      validator: validator,
       ignores: ignores,
       ignorePathFor: ignorePathFor,
     );
@@ -380,6 +382,7 @@ class ValidationSession {
   Future<bool> _processRootSkillEntity(Directory entity, RootIgnores rootIgnores) async {
     // The root directory is already anchored, so its children are absolute as well.
     final String normalizedSkillPath = p.normalize(entity.path);
+    final Validator validator = _buildValidatorForPath(normalizedSkillPath);
     final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
     final (:String ignorePath, :SkillsIgnores ignores) = await rootIgnores.loadForSkill(
       localIgnoreFile,
@@ -387,11 +390,19 @@ class ValidationSession {
 
     final (:bool shouldContinue, result: _) = await _processSkill(
       skillDir: entity,
+      validator: validator,
       ignores: ignores,
       ignorePathFor: (Directory _) => ignorePath,
     );
     return shouldContinue;
   }
+
+  /// Resolves the rule configuration and builds a [Validator] for the
+  /// already-anchored [normalizedSkillPath].
+  Validator _buildValidatorForPath(String normalizedSkillPath) => Validator(
+    ruleConfigs: _configResolver.resolveRuleConfigs(normalizedSkillPath),
+    customRules: customRules,
+  );
 
   /// Reports each entry in [Configuration.parsingErrors] of [config], and
   /// each rule name supplied in code that names no configurable rule, as a
@@ -486,14 +497,10 @@ class ValidationSession {
   /// Does not save [ignores] or report stale entries.
   Future<({ValidationResult result, bool shouldContinue})> _processSkill({
     required Directory skillDir,
+    required Validator validator,
     required SkillsIgnores ignores,
     required IgnorePathFor ignorePathFor,
   }) async {
-    final String normalizedSkillPath = p.normalize(skillDir.path);
-    final Map<String, RuleConfig> resolvedConfigs = _configResolver.resolveRuleConfigs(
-      normalizedSkillPath,
-    );
-    final validator = Validator(ruleConfigs: resolvedConfigs, customRules: customRules);
     final String skillName = p.basename(skillDir.path);
     final List<IgnoreEntry> skillIgnores = ignores.skills[skillName] ?? [];
 
