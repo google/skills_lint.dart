@@ -108,6 +108,14 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'Pattern 12 (Acyclic, One-Way Subsystem Imports): '
         'a helper that rules share must not depend on a rule',
   ),
+  ForbiddenImportRule(
+    sources: PathMatcher(prefixes: ['lib/src/rules/']),
+    forbiddenTargets: PathMatcher(files: {'lib/src/feature/yaml/frontmatter_parser.dart'}),
+    scope: ImportScope.direct,
+    architectureRule:
+        'Pattern 8 (Parse at the Boundary; Trust Typed Models Inside): '
+        'rules read SkillContext.parsedYaml and do not parse frontmatter themselves',
+  ),
 ];
 
 /// Library files under `lib/` allowed to reference `Process`,
