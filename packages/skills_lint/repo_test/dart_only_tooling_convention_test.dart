@@ -22,10 +22,11 @@
 /// developer tooling or ships another non-Dart installer asset.
 library;
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'src/dart_only_tooling.dart';
-import 'src/pubignore_placement.dart' show gitListedFiles;
+import 'src/git_files.dart';
 import 'src/repo_paths.dart';
 
 /// Repository-relative paths or directory prefixes (ending in `/`) permitted
@@ -52,7 +53,11 @@ void main() {
         contains('packages/skills_lint/pubspec.yaml'),
         reason: 'git ls-files listed no package, so the check would pass on no files.',
       );
-      result = checkDartOnlyTooling(paths, exceptions: _exceptions);
+      result = checkDartOnlyTooling(
+        paths,
+        exceptions: _exceptions,
+        readFirstLine: (String path) => readShebangLine(p.joinAll([repoRoot, ...path.split('/')])),
+      );
     });
 
     test('repository holds no non-Dart script files outside the documented exceptions', () {
