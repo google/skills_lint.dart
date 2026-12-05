@@ -13,12 +13,6 @@ const int maxSkillNameLength = 64;
 
 final RegExp _allowedSkillNameCharacters = RegExp(r'^[a-z0-9-]+$');
 
-// Matches a leading YAML tag (`!<verbatim>`, `!!int`, `!local`, or `!`) plus
-// the horizontal whitespace and any `#` comment lines before the scalar text.
-final RegExp _leadingYamlTag = RegExp(
-  r'^(?:!<[^>]+>|!\S*)(?:[ \t]+(?:#[^\r\n]*)?\r?\n|\r?\n|[ \t]+)(?:[ \t]*#[^\r\n]*\r?\n|[ \t]*\r?\n)*',
-);
-
 /// A format rule of the Agent Skills specification that a skill name breaks.
 enum SkillNameProblem { uppercase, tooLong, invalidCharacters, edgeHyphen, consecutiveHyphens }
 
@@ -81,22 +75,12 @@ YamlNode? getNameNode(YamlMap yaml) {
 String? skillNameOf(YamlNode? nameNode) => switch (nameNode) {
   YamlScalar(value: final String skillName) => skillName,
   YamlScalar(value: null) => null,
-  // The spec defines a name as text, so read a number or boolean from the
-  // source as written, stripping any leading YAML tag and surrounding quotes.
-  // A scalar that ends the document spans its trailing spaces, hence the trim.
-  final YamlScalar scalar => _untaggedScalarText(scalar),
+  // The spec defines a name as text, and a number or boolean is one token with
+  // no whitespace inside. Reading the last token drops any leading YAML tag
+  // and comments, as well as trailing spaces at the end of the document.
+  final YamlScalar scalar => scalar.span.text.trim().split(RegExp(r'\s+')).last,
   _ => nameNode?.value?.toString(),
 };
-
-String _untaggedScalarText(YamlScalar scalar) {
-  final String text = scalar.span.text.replaceFirst(_leadingYamlTag, '').trim();
-  final bool isQuoted =
-      scalar.style == ScalarStyle.SINGLE_QUOTED || scalar.style == ScalarStyle.DOUBLE_QUOTED;
-  if (isQuoted && text.length >= 2) {
-    return text.substring(1, text.length - 1);
-  }
-  return text;
-}
 
 /// Value node of the `name` key in the frontmatter of `SKILL.md` [content].
 ///
