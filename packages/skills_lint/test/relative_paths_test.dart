@@ -7,8 +7,8 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/config_parser.dart';
-import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
 import 'package:skills_lint/src/models/rule_config.dart';

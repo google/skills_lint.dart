@@ -356,10 +356,24 @@ Body content
 
     test('OutputFormat.fromString parses formats and throws on invalid values', () {
       expect(OutputFormat.fromString('text'), equals(OutputFormat.text));
+      expect(OutputFormat.fromString('TEXT'), equals(OutputFormat.text));
       expect(OutputFormat.fromString('json'), equals(OutputFormat.json));
+      expect(OutputFormat.fromString('Json'), equals(OutputFormat.json));
       expect(OutputFormat.fromString('sarif'), equals(OutputFormat.sarif));
       expect(OutputFormat.fromString('SARIF'), equals(OutputFormat.sarif));
-      expect(() => OutputFormat.fromString('xml'), throwsA(isA<ArgumentError>()));
+      expect(
+        () => OutputFormat.fromString('xml'),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.invalidValue, 'invalidValue', 'xml')
+              .having((e) => e.name, 'name', 'value')
+              .having(
+                (e) => e.message,
+                'message',
+                'Unsupported output format "xml". Expected one of: text, json, sarif.',
+              ),
+        ),
+      );
     });
 
     test('hasInvalidFixFormatCombination validates fix and format compatibility', () {
