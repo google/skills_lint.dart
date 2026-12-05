@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
+import 'package:skills_lint/src/models/output_format.dart';
 import 'package:skills_lint/src/models/parameter_constraint.dart';
 import 'package:skills_lint/src/models/pub_archive.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
@@ -18,9 +20,13 @@ import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
+import 'package:skills_lint/src/pub_archive_loader.dart';
+import 'package:skills_lint/src/reporters/reporter.dart';
+import 'package:skills_lint/src/skill_writer.dart';
 import 'package:skills_lint/src/suggestions/did_you_mean.dart';
+import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
-import 'package:tar/tar.dart';
+import 'package:tar/tar.dart' show TarEntry, TarHeader, tarWriter;
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 
@@ -321,3 +327,35 @@ String billionLaughs({required bool flowStyle}) {
   buffer.writeln('description: *${levels[levels.length - 1]}');
   return buffer.toString();
 }
+
+/// Builds a [ValidationSession] with quiet text defaults and an empty
+/// [Configuration].
+ValidationSession createTestSession({
+  Configuration config = const Configuration(),
+  Map<String, RuleConfigPatch> resolvedRuleConfigs = const {},
+  String? ignoreFileOverride,
+  List<SkillRule> customRules = const [],
+  bool printWarnings = true,
+  bool fastFail = false,
+  bool quiet = true,
+  bool generateBaseline = false,
+  bool fix = false,
+  bool fixApply = false,
+  OutputFormat format = OutputFormat.text,
+  PubArchiveLoader? pubArchiveLoader,
+  SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
+}) => ValidationSession(
+  config: config,
+  resolvedRuleConfigs: resolvedRuleConfigs,
+  ignoreFileOverride: ignoreFileOverride,
+  customRules: customRules,
+  printWarnings: printWarnings,
+  fastFail: fastFail,
+  quiet: quiet,
+  generateBaseline: generateBaseline,
+  fix: fix,
+  fixApply: fixApply,
+  format: format,
+  pubArchiveLoader: pubArchiveLoader,
+  skillWriter: skillWriter,
+);

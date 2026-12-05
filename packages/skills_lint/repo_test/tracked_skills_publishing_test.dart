@@ -10,6 +10,8 @@ import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:test/test.dart';
 
+import '../test/test_utils.dart';
+
 void main() {
   test('all tracked skills have prevent-skills-sh-publishing rule explicitly configured', () async {
     // Explanation:
@@ -42,17 +44,7 @@ void main() {
 
     // 2. Parse configuration
     final Configuration config = await ConfigParser.loadConfig(path: '../../skills_lint.yaml');
-    final session = ValidationSession(
-      config: config,
-      ignoreFileOverride: null,
-      customRules: [],
-      printWarnings: false,
-      fastFail: false,
-      quiet: true,
-      generateBaseline: false,
-      fix: false,
-      fixApply: false,
-    );
+    final ValidationSession session = createTestSession(config: config, printWarnings: false);
 
     for (final skillDir in trackedSkillDirs) {
       final expectedPath = '../../.agents/skills/$skillDir';

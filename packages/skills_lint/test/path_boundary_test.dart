@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
 import 'package:test/test.dart';
 
+import 'test_utils.dart';
+
 /// Guards the boundary canonicalization contract documented on
 /// `canonicalizePath`.
 ///
@@ -177,16 +179,9 @@ void main() {
     /// [workingDirectory] current.
     Map<String, RuleConfig> resolveWithWorkingDirectory(Directory workingDirectory) {
       return IOOverrides.runZoned(() {
-        final session = ValidationSession(
+        final ValidationSession session = createTestSession(
           config: authoredConfiguration,
-          ignoreFileOverride: null,
-          customRules: const <SkillRule>[],
           printWarnings: false,
-          fastFail: false,
-          quiet: true,
-          generateBaseline: false,
-          fix: false,
-          fixApply: false,
         );
         return session.resolveRuleConfigsForPath(p.join(projectDir.path, 'skills', 'a-skill'));
       }, getCurrentDirectory: () => workingDirectory);
@@ -251,16 +246,9 @@ void main() {
       writeConfig(projectDir, target: 'skills');
       final Configuration configuration = await loadFrom(elsewhereDir);
 
-      final session = ValidationSession(
+      final ValidationSession session = createTestSession(
         config: configuration,
-        ignoreFileOverride: null,
-        customRules: const <SkillRule>[],
         printWarnings: false,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
       );
 
       final Map<String, RuleConfig> resolved = session.resolveRuleConfigsForPath(

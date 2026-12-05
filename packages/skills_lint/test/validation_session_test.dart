@@ -8,7 +8,6 @@ import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
-import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/output_format.dart';
@@ -19,7 +18,6 @@ import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/pub_archive_loader.dart';
 import 'package:skills_lint/src/reporters/error_prefixes.dart';
-import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/reporters/result_encoders.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
@@ -31,36 +29,6 @@ import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 
 import 'test_utils.dart';
-
-ValidationSession createTestSession({
-  Configuration? config,
-  Map<String, RuleConfigPatch> resolvedRuleConfigs = const {},
-  String? ignoreFileOverride,
-  List<SkillRule> customRules = const [],
-  bool printWarnings = true,
-  bool fastFail = false,
-  bool quiet = true,
-  bool generateBaseline = false,
-  bool fix = false,
-  bool fixApply = false,
-  OutputFormat format = OutputFormat.text,
-  PubArchiveLoader? pubArchiveLoader,
-  SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
-}) => ValidationSession(
-  config: config ?? const Configuration(),
-  resolvedRuleConfigs: resolvedRuleConfigs,
-  ignoreFileOverride: ignoreFileOverride,
-  customRules: customRules,
-  printWarnings: printWarnings,
-  fastFail: fastFail,
-  quiet: quiet,
-  generateBaseline: generateBaseline,
-  fix: fix,
-  fixApply: fixApply,
-  format: format,
-  pubArchiveLoader: pubArchiveLoader,
-  skillWriter: skillWriter,
-);
 
 void main() {
   group('ValidationSession', () {

@@ -223,17 +223,10 @@ RuleConfig _resolve(CheckType check, Map<Layer, Setting> settings) {
     reason: 'The CLI and the Dart API each supply the same override argument.',
   );
 
-  final session = ValidationSession(
+  final ValidationSession session = createTestSession(
     config: config,
     resolvedRuleConfigs: {...cliPatches, ...apiPatches},
-    ignoreFileOverride: null,
-    customRules: const [],
     printWarnings: false,
-    fastFail: false,
-    quiet: true,
-    generateBaseline: false,
-    fix: false,
-    fixApply: false,
   );
   return session.resolveRuleConfigsForPath(_skillPath)[check.name]!;
 }
