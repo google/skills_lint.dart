@@ -12,18 +12,6 @@ import 'sarif_artifact_location.dart';
 class SarifPhysicalLocation {
   const SarifPhysicalLocation({required this.artifactLocation, this.region});
 
-  /// Constructs a [SarifPhysicalLocation] from a JSON map.
-  factory SarifPhysicalLocation.fromJson(Map<String, Object?> json) {
-    return SarifPhysicalLocation(
-      artifactLocation: SarifArtifactLocation.fromJson(
-        json[keyArtifactLocation]! as Map<String, Object?>,
-      ),
-      region: json[keyRegion] != null
-          ? SourceRegion.fromJson(json[keyRegion]! as Map<String, Object?>)
-          : null,
-    );
-  }
-
   /// JSON key for [artifactLocation].
   static const String keyArtifactLocation = 'artifactLocation';
 

@@ -31,28 +31,8 @@ import 'sarif_run.dart';
 class SarifLog {
   const SarifLog({this.schema = schemaUri, this.version = specVersion, required this.runs});
 
-  /// Constructs a [SarifLog] from a JSON map.
-  factory SarifLog.fromJson(Map<String, Object?> json) {
-    final version = (json[keyVersion] ?? specVersion) as String;
-    if (version != specVersion) {
-      throw FormatException('Unsupported SARIF version: $version (expected $specVersion)');
-    }
-    return SarifLog(
-      schema: (json[keyDollarSchema] ?? json[_keySchema] ?? schemaUri) as String,
-      version: version,
-      runs:
-          (json[keyRuns] as List<Object?>?)
-              ?.map((r) => SarifRun.fromJson(r! as Map<String, Object?>))
-              .toList() ??
-          [],
-    );
-  }
-
   /// JSON key for [schema], as written by SARIF 2.1.0.
   static const String keyDollarSchema = r'$schema';
-
-  /// JSON key read for [schema] when [keyDollarSchema] is absent.
-  static const String _keySchema = 'schema';
 
   /// JSON key for [version].
   static const String keyVersion = 'version';
