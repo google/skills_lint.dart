@@ -12,23 +12,42 @@ import '../src/source_conventions.dart';
 /// pins what the detector reports independently of the package's contents.
 void main() {
   group('string literal keys', () {
-    test('reports string literal map keys and indices', () {
+    test('reports string literal map keys, indices, lookup methods, and map patterns', () {
       final source = Source.snippet('''
-Map<String, Object?> toJson(Map<String, Object?> json) => {
-  'uri': json['uri'],
-  'nested': {'text': 'value'},
-};
+Map<String, Object?> toJson(Map<String, Object?> json) {
+  if (json.containsKey('a')) {
+    json.remove('b');
+    json.putIfAbsent('c', () => 1);
+    json.update('u', (v) => v);
+  }
+  json..remove('d');
+  if (json case {'e': final Object? v}) {
+    return {'uri': json['uri'], 'nested': {'text': v}};
+  }
+  return {};
+}
 ''');
-      expect(_lines(findStringLiteralKeys(source)), [2, 2, 3, 3]);
+      expect(_lines(findStringLiteralKeys(source)), [2, 3, 4, 5, 7, 8, 9, 9, 9, 9]);
     });
 
-    test('ignores constant keys, interpolated keys, and string values', () {
+    test('ignores constant keys, interpolated keys, bare calls, and string values', () {
       final source = Source.snippet(r'''
 const String keyUri = 'uri';
-Map<String, Object?> toJson(Map<String, Object?> json, String id) => {
-  keyUri: json[keyUri],
-  '$id': 'a string value is fine',
-};
+void remove(String item) {}
+Map<String, Object?> toJson(Map<String, Object?> json, String id) {
+  json.containsKey(keyUri);
+  json.remove(keyUri);
+  json.putIfAbsent(keyUri, () => 1);
+  json.update(keyUri, (v) => v);
+  remove('not-a-map-method');
+  if (json case {keyUri: final Object? v}) {
+    return {
+      keyUri: json[keyUri],
+      '$id': v ?? 'a string value is fine',
+    };
+  }
+  return {};
+}
 ''');
       expect(findStringLiteralKeys(source), isEmpty);
     });

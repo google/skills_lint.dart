@@ -20,7 +20,10 @@ import 'models/source.dart';
 
 const Set<String> _forbiddenOverrideNames = {'==', 'hashCode', 'toString'};
 
-/// Reports string literals used as map keys or as indices.
+const Set<String> _mapKeyMethods = {'containsKey', 'remove', 'putIfAbsent', 'update'};
+
+/// Reports string literals used as map keys, indices, keys passed to
+/// `containsKey`, `remove`, `putIfAbsent`, or `update`, or map-pattern keys.
 ///
 /// A key typed as a literal can be misspelled in one place and still
 /// compile, so code that reads and writes the same key can drift apart.
@@ -28,9 +31,19 @@ const Set<String> _forbiddenOverrideNames = {'==', 'hashCode', 'toString'};
 List<ConventionViolation> findStringLiteralKeys(Source source) {
   final List<ConventionViolation> violations = [];
   for (final AstNode node in source.nodes) {
-    final Expression? key = switch (node) {
+    final AstNode? key = switch (node) {
       MapLiteralEntry(:final key) => key,
+      MapPatternEntry(:final key) => key,
       IndexExpression(:final index) => index,
+      MethodInvocation(
+        :final SimpleIdentifier methodName,
+        :final ArgumentList argumentList,
+        :final Expression? realTarget,
+      )
+          when realTarget != null &&
+              _mapKeyMethods.contains(methodName.name) &&
+              argumentList.arguments.isNotEmpty =>
+        argumentList.arguments.first,
       _ => null,
     };
     if (key is SimpleStringLiteral) {
