@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:yaml/yaml.dart';
 
+import '../config_source.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
@@ -132,13 +133,13 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
       message:
           'Unable to resolve enclosing Dart package name. Add a '
           'pubspec.yaml in an ancestor directory, configure the '
-          'package_name parameter in skills_lint.yaml, or disable the '
+          'package_name parameter in $defaultConfigFileName, or disable the '
           'published-skill-name rule.',
       markdownMessage:
           '**Unable to resolve enclosing Dart package name.**\n\n'
           '**How to fix:**\n'
           '- Add a `pubspec.yaml` in an ancestor directory, or\n'
-          '- Configure the `package_name` parameter in `skills_lint.yaml`, or\n'
+          '- Configure the `package_name` parameter in `$defaultConfigFileName`, or\n'
           '- Disable the `published-skill-name` rule.',
     );
   }

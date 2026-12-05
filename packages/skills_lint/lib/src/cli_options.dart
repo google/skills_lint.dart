@@ -6,6 +6,7 @@ import 'package:args/args.dart';
 import 'package:meta/meta.dart';
 import 'package:yaml/yaml.dart';
 
+import 'config_source.dart';
 import 'feature/yaml/yaml_limits.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
@@ -301,12 +302,12 @@ ArgParser createArgParser(String helpFlag) {
       CliOptions.allowMisconfiguredKeysFlag,
       negatable: false,
       hide: true,
-      help: 'Allow misconfigured keys in skills_lint.yaml.',
+      help: 'Allow misconfigured keys in $defaultConfigFileName.',
     )
     ..addOption(
       CliOptions.configOption,
       abbr: 'c',
-      help: 'Path to a custom configuration file (defaults to skills_lint.yaml).',
+      help: 'Path to a custom configuration file (defaults to $defaultConfigFileName).',
     )
     ..addOption(
       CliOptions.formatOption,

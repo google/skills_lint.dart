@@ -218,7 +218,7 @@ class ConfigParser {
   /// file does not exist in the current working directory, an empty [Configuration] is returned.
   static Future<Configuration> loadConfig({String? path}) async {
     final String resolvedPath = canonicalizePath(
-      path ?? 'skills_lint.yaml',
+      path ?? defaultConfigFileName,
       baseDirectory: Directory.current.path,
     );
     final configFile = File(resolvedPath);

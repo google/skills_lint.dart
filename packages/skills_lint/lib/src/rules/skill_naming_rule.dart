@@ -7,6 +7,7 @@ library;
 
 import 'package:yaml/yaml.dart';
 
+import '../config_source.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
 import '../models/check_type.dart';
@@ -140,13 +141,13 @@ class SkillNamingRule extends SkillRule implements FixableRule {
       file: SkillContext.skillFileName,
       message:
           'The $ruleName rule has no convention to check. Set its $prefixParameter or '
-          '$maxLengthParameter parameter in skills_lint.yaml or pass $prefixFlag or '
+          '$maxLengthParameter parameter in $defaultConfigFileName or pass $prefixFlag or '
           '$maxLengthFlag, or disable the rule.',
       markdownMessage:
           '**The `$ruleName` rule has no convention to check.**\n\n'
           '**How to fix:**\n'
           '- Set its `$prefixParameter` or `$maxLengthParameter` parameter in '
-          '`skills_lint.yaml`, or\n'
+          '`$defaultConfigFileName`, or\n'
           '- Pass `$prefixFlag` or `$maxLengthFlag`, or\n'
           '- Disable the `$ruleName` rule.',
       region: region,

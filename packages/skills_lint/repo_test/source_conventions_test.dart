@@ -26,14 +26,9 @@ void main() {
     Iterable<Source> under(List<String> directories) =>
         sources.where((source) => directories.any((d) => source.path.startsWith('$d/')));
 
-    test('map keys and indices under lib/src/models/, lib/src/rules/, and lib/src/skill_name/ '
-        'are not string literals', () {
+    test('map keys and indices under lib/ are not string literals', () {
       final List<ConventionViolation> violations = [];
-      for (final Source source in under(const [
-        'lib/src/models',
-        'lib/src/rules',
-        'lib/src/skill_name',
-      ])) {
+      for (final Source source in under(const ['lib'])) {
         violations.addAll(findStringLiteralKeys(source));
       }
       expectNoViolations(violations, fix: _stringLiteralKeyFix);

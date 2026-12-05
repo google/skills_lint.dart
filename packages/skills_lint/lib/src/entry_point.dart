@@ -13,6 +13,7 @@ import 'package:meta/meta.dart';
 
 import 'cli_options.dart';
 import 'config_parser.dart';
+import 'config_source.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
 import 'models/output_format.dart';
@@ -57,7 +58,7 @@ No skills were found to validate. Get started in one of three ways:
        $_defaultClaudeSkillsDir/<my-skill>/SKILL.md
        $_defaultAgentsSkillsDir/<my-skill>/SKILL.md
 
-For repo-wide config, create skills_lint.yaml with a
+For repo-wide config, create $defaultConfigFileName with a
 `skills_lint.directories` entry.
 
 Spec: https://agentskills.io/specification
