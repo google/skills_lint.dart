@@ -34,7 +34,9 @@ const Set<String> trivialDataClasses = {
 /// that test file.
 ///
 /// Add a file here only after checking that the named test runs it, for
-/// example with `dart test --coverage`. The named test file must exist.
+/// example with `dart test --coverage`. The named test file must exist. When a
+/// test under `test/` imports a listed file directly, remove the entry from
+/// this map.
 const Map<String, String> coveredByIntegrationTests = {
   'cutoff_excerpt.dart': 'test/description_length_limit_test.dart',
   'missing_defaults_exception.dart': 'test/api_boundary_test.dart',
@@ -50,13 +52,9 @@ const Map<String, String> coveredByIntegrationTests = {
   'models/sarif/models/sarif_run.dart': 'test/sarif_format_test.dart',
   'models/sarif/models/sarif_tool.dart': 'test/sarif_format_test.dart',
   'models/sarif/sarif_serializer.dart': 'test/sarif_format_test.dart',
-  'models/validation_result.dart': 'test/validation_result_test.dart',
   'models/validation_target.dart': 'test/api_defaults_test.dart',
   'reporters/json_reporter.dart': 'test/sarif_format_test.dart',
-  'reporters/reporter.dart': 'test/sarif_format_test.dart',
   'reporters/sarif_reporter.dart': 'test/sarif_format_test.dart',
-  'reporters/text_reporter.dart': 'test/reporter_error_prefix_test.dart',
-  'reporters/tool_error_messages.dart': 'test/reporter_error_prefix_test.dart',
 };
 
 /// Files that need a direct test and do not have one yet.
@@ -70,7 +68,8 @@ const String _self = 'repo_test/test_coverage_convention_test.dart';
 
 void main() {
   final Set<String> sources = _libSrcFiles();
-  final Set<String> untested = sources.difference(_importedByTests());
+  final Set<String> importedByTests = _importedByTests();
+  final Set<String> untested = sources.difference(importedByTests);
   final Set<String> integration = coveredByIntegrationTests.keys.toSet();
   final Set<String> listed = {...trivialDataClasses, ...integration, ...untestedAllowlist};
 
@@ -87,6 +86,14 @@ void main() {
       untestedAllowlist.difference(untested),
       'Remove these entries from untestedAllowlist in $_self. A test now imports them '
       'directly, or they no longer exist:',
+    );
+  });
+
+  test('coveredByIntegrationTests only lists files without a direct test', () {
+    _expectNone(
+      integration.intersection(importedByTests),
+      'Remove these entries from coveredByIntegrationTests in $_self. A test under test/ '
+      'imports each file directly:',
     );
   });
 
