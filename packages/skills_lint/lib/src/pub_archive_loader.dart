@@ -12,7 +12,6 @@ import 'package:yaml/yaml.dart';
 
 import 'feature/yaml/yaml_limits.dart';
 import 'models/pub_archive.dart';
-import 'rules/pub_archive_includes_skill_rule.dart';
 
 /// Runs [executable] with [arguments] in [workingDirectory].
 ///
@@ -64,8 +63,7 @@ class PubArchiveLoader {
         'directory.',
       );
     }
-    if (p.dirname(skillPath) !=
-        p.join(packageRoot, PubArchiveIncludesSkillRule.skillsDirectoryName)) {
+    if (!isPublishedPackageSkill(skillPath, packageRoot: packageRoot)) {
       return PubArchiveNotApplicable(packageRoot: packageRoot);
     }
     return _archivesByPackageRoot[packageRoot] ??= _buildArchive(packageRoot).then(

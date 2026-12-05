@@ -46,9 +46,6 @@ class PubArchiveIncludesSkillRule extends SkillRule {
   static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
       PubArchiveIncludesSkillRule(severity: severity);
 
-  /// The directory, under the package root, that holds published skills.
-  static const String skillsDirectoryName = 'skills';
-
   static const String _howToFix =
       'Run `dart pub publish --dry-run` to list the files pub publishes, and check .pubignore '
       'and .gitignore.';
@@ -220,8 +217,10 @@ class PubArchiveIncludesSkillRule extends SkillRule {
 
   /// Whether the skill is a direct child of `<packageRoot>/skills/`.
   static bool _isPublishedSkill(SkillContext context, String packageRoot) =>
-      p.dirname(p.normalize(context.directory.absolute.path)) ==
-      p.join(packageRoot, skillsDirectoryName);
+      isPublishedPackageSkill(
+        p.normalize(context.directory.absolute.path),
+        packageRoot: packageRoot,
+      );
 
   ValidationError _error(String message, {SourceRegion? region}) => ValidationError(
     ruleId: name,
