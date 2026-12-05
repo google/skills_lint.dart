@@ -9,9 +9,10 @@
 ///   paths anchor to the configuration file's directory, and CLI or public API
 ///   paths anchor to the current working directory.
 /// - Code behind those ingest boundaries receives absolute paths; the table
-///   also pins documented `package:path` `absolute` calls in internal files
-///   that must format or resolve paths directly, so no unreviewed file anchors
-///   to the working directory.
+///   also pins documented `package:path` (`absolute`, `current`) and
+///   `FileSystemEntity.absolute` references in internal files that must format
+///   or resolve paths directly, so no unreviewed file anchors through those
+///   APIs.
 /// - Pinning the call count for each boundary file ensures that adding a
 ///   canonicalization point reaches review as an explicit edit to
 ///   [_boundaryFiles].
@@ -30,9 +31,10 @@ import 'src/models/convention_violation.dart';
 import 'src/models/source.dart';
 import 'src/source_conventions.dart';
 
-/// Files under `lib/` permitted to call the canonicalization helpers or
-/// `package:path`'s working-directory anchoring functions (`canonicalize`,
-/// `absolute`), with the role each file owns and its expected call count.
+/// Files under `lib/` permitted to call the canonicalization helpers, use
+/// `package:path`'s working-directory anchoring members (`canonicalize`,
+/// `absolute`, `current`), or read `.absolute` on a `dart:io` entity, with the
+/// role each file owns and its expected call count.
 ///
 /// The count is a tripwire rather than a budget. Anchoring a path at an
 /// additional call site is a design decision that should reach review as an
@@ -61,11 +63,29 @@ const Map<String, ({int calls, String owns})> _boundaryFiles = {
     calls: 2,
     owns: 'normalizes error and root paths to compute relative SARIF %SRCROOT% URIs',
   ),
+  'lib/src/pub_archive_loader.dart': (
+    calls: 1,
+    owns:
+        'resolves skillDirectory to an absolute path before walking parent directories '
+        'for pubspec.yaml when callers pass a relative Directory directly',
+  ),
   'lib/src/rules/relative_paths_rule.dart': (
     calls: 2,
     owns:
         'resolves relative Markdown links against context.directory for callers '
         'that pass an unanchored SkillContext directly',
+  ),
+  'lib/src/rules/pub_archive_includes_skill_rule.dart': (
+    calls: 2,
+    owns:
+        'resolves context.directory to an absolute path when checking <packageRoot>/skills/ '
+        'and computing archive-relative paths for callers that pass an unanchored SkillContext',
+  ),
+  'lib/src/rules/published_skill_name_rule.dart': (
+    calls: 2,
+    owns:
+        'resolves startDirectory to an absolute path for cache keys and parent-directory '
+        'pubspec.yaml discovery for callers that pass an unanchored Directory directly',
   ),
 };
 
@@ -88,7 +108,7 @@ void main() {
           'Paths are anchored once, at the boundary where they enter the tool:\n'
           '${_boundaryFiles.entries.map((e) => '  ${e.key}: ${e.value.owns}').join('\n')}\n'
           'Code behind a boundary receives absolute paths. Anchor the path at the '
-          'boundary it entered through instead of canonicalizing here.',
+          'boundary it entered through instead of anchoring it here.',
     );
   });
 
@@ -106,9 +126,9 @@ void main() {
         hasLength(boundary.value.calls),
         reason:
             '${boundary.key} ${boundary.value.owns}.\n'
-            'Expected ${boundary.value.calls} canonicalization call(s), found ${calls.length}:\n'
+            'Expected ${boundary.value.calls} anchoring reference(s), found ${calls.length}:\n'
             '${calls.map((v) => v.describe()).join('\n')}\n'
-            'Move unintended calls to the boundary where paths enter the tool, or '
+            'Move unintended references to the boundary where paths enter the tool, or '
             'update _boundaryFiles in repo_test/path_boundary_convention_test.dart '
             'if the count for ${boundary.key} legitimately changed.',
       );

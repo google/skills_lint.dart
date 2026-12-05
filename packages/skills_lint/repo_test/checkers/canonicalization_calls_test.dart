@@ -102,7 +102,7 @@ void named({required String absolute}) {}
       },
     );
 
-    test('honors package:path show and hide combinators and ignores non-path absolute access', () {
+    test('honors package:path show and hide combinators and ignores non-path absolute calls', () {
       final source = Source.snippet('''
 import 'dart:io';
 import 'package:path/path.dart' show canonicalize;
@@ -113,7 +113,6 @@ void f(Directory dir, String raw, dynamic other) {
   p.absolute(raw);
   absolute(raw);
   p.canonicalize(raw);
-  dir.absolute.path;
   other.absolute(raw);
   named(absolute: raw);
 }
@@ -125,6 +124,66 @@ void named({required String absolute}) {}
         'lib/src/example.dart:6: calls canonicalize',
         'lib/src/example.dart:7: calls p.absolute',
       ]);
+    });
+
+    test('reports .absolute property reads on simple and chained receivers', () {
+      final source = Source.snippet('''
+import 'dart:io';
+
+void f(Directory dir, File Function() makeFile) {
+  dir.absolute.path;
+  dir.parent.absolute;
+  makeFile().absolute.path;
+}
+''', path: 'lib/src/example.dart');
+
+      expect(_describe(findCanonicalizationCalls(source)), [
+        'lib/src/example.dart:4: reads .absolute',
+        'lib/src/example.dart:5: reads .absolute',
+        'lib/src/example.dart:6: reads .absolute',
+      ]);
+    });
+
+    test('reports bare and prefixed package:path current getter reads', () {
+      final source = Source.snippet('''
+import 'package:path/path.dart';
+import 'package:path/path.dart' as p;
+
+void f() {
+  print(current);
+  print(p.current);
+}
+''', path: 'lib/src/example.dart');
+
+      expect(_describe(findCanonicalizationCalls(source)), [
+        'lib/src/example.dart:5: reads current',
+        'lib/src/example.dart:6: reads p.current',
+      ]);
+    });
+
+    test('ignores non-path current reads, hidden path imports, and non-entity absolute uses', () {
+      final source = Source.snippet('''
+import 'dart:io';
+import 'other.dart' as other;
+import 'package:path/path.dart' as p hide current, absolute;
+
+void f(dynamic box, String raw) {
+  final current = raw;
+  print(current);
+  Directory.current.path;
+  other.current;
+  other.absolute;
+  p.current;
+  p.absolute;
+  box.absolute(raw);
+  box.absolute = raw;
+  named(current: raw, absolute: raw);
+}
+
+void named({required String current, required String absolute}) {}
+''', path: 'lib/src/example.dart');
+
+      expect(_describe(findCanonicalizationCalls(source)), isEmpty);
     });
   });
 }
