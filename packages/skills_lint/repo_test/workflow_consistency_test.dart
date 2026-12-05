@@ -80,6 +80,19 @@ const Map<String, String> _commandsDescribedInProse = {
       'Skill step 5 instructs running Tests in `release/` when `release/` changes.',
 };
 
+/// Commands that the definition-of-done skill quotes and CI runs only in steps
+/// gated by `if:`, mapped to the reason each step is conditional.
+const Map<String, String> _conditionalCiCommands = {
+  'dart run undead --fail-on-undead .':
+      'Runs on ubuntu-latest non-lower-bound only; undead checks Dart source, not OS behavior.',
+  'dart run undead --fail-on-undead ../../release':
+      'Runs on ubuntu-latest only; undead checks Dart source, not OS behavior.',
+  'dart test repo_test':
+      'Runs on success() or after product_tests failure so one run reports every test kind.',
+  'dart test compiled_test':
+      'Runs on success() or after earlier test failures so one run reports every test kind.',
+};
+
 /// Commands that only the definition-of-done skill quotes, mapped to the reason
 /// they do not appear verbatim in `skills_lint_workflow.yaml`.
 const Map<String, String> _docOnlyCommands = {
@@ -138,11 +151,14 @@ void main() {
     });
 
     test('definition-of-done commands match the CI workflow', () {
-      final Set<String> ciCommands = extractWorkflowDartCommands(
-        _getWorkflowFile().readAsStringSync(),
+      final String workflowYaml = _getWorkflowFile().readAsStringSync();
+      final Set<String> ciCommands = extractWorkflowDartCommands(workflowYaml);
+      final Set<String> conditionalCiCommands = extractConditionalWorkflowDartCommands(
+        workflowYaml,
       );
+      final allCiCommands = {...ciCommands, ...conditionalCiCommands};
       expect(
-        ciCommands.where((command) => command.startsWith('dart run undead ')),
+        allCiCommands.where((command) => command.startsWith('dart run undead ')),
         isNotEmpty,
         reason: 'The CI workflow must run `dart run undead`.',
       );
@@ -150,7 +166,7 @@ void main() {
         _definitionOfDoneFile().readAsStringSync(),
       );
 
-      final Set<String> missingFromDoc = ciCommands
+      final Set<String> missingFromDoc = allCiCommands
           .difference(docCommands)
           .difference(_ciOnlyCommands.keys.toSet())
           .difference(_commandsDescribedInProse.keys.toSet());
@@ -166,17 +182,21 @@ void main() {
 
       final Set<String> extraInDoc = docCommands
           .difference(ciCommands)
-          .difference(_docOnlyCommands.keys.toSet());
+          .difference(_docOnlyCommands.keys.toSet())
+          .difference(_conditionalCiCommands.keys.toSet());
       expect(
         extraInDoc,
         isEmpty,
         reason:
             '.agents/skills/definition-of-done/SKILL.md quotes dart commands '
-            'that do not match any step in .github/workflows/skills_lint_workflow.yaml:\n'
+            'that no unconditional step in .github/workflows/skills_lint_workflow.yaml '
+            'runs. Update or remove these commands in the skill, or add an '
+            'unconditional step for them in the CI workflow:\n'
             '  ${extraInDoc.join('\n  ')}',
       );
 
-      final Set<String> staleCiOnly = _ciOnlyCommands.keys.toSet().difference(ciCommands);
+      final Set<String> ciOnlyKeys = _ciOnlyCommands.keys.toSet();
+      final Set<String> staleCiOnly = ciOnlyKeys.difference(allCiCommands);
       expect(
         staleCiOnly,
         isEmpty,
@@ -186,8 +206,19 @@ void main() {
             'does not run them:\n'
             '  ${staleCiOnly.join('\n  ')}',
       );
+      final Set<String> quotedCiOnly = ciOnlyKeys.intersection(docCommands);
+      expect(
+        quotedCiOnly,
+        isEmpty,
+        reason:
+            'Remove these entries from _ciOnlyCommands in '
+            'repo_test/workflow_consistency_test.dart because '
+            '.agents/skills/definition-of-done/SKILL.md quotes them verbatim:\n'
+            '  ${quotedCiOnly.join('\n  ')}',
+      );
 
-      final Set<String> staleProse = _commandsDescribedInProse.keys.toSet().difference(ciCommands);
+      final Set<String> proseKeys = _commandsDescribedInProse.keys.toSet();
+      final Set<String> staleProse = proseKeys.difference(allCiCommands);
       expect(
         staleProse,
         isEmpty,
@@ -197,16 +228,71 @@ void main() {
             'does not run them:\n'
             '  ${staleProse.join('\n  ')}',
       );
+      final Set<String> quotedProse = proseKeys.intersection(docCommands);
+      expect(
+        quotedProse,
+        isEmpty,
+        reason:
+            'Remove these entries from _commandsDescribedInProse in '
+            'repo_test/workflow_consistency_test.dart because '
+            '.agents/skills/definition-of-done/SKILL.md quotes them verbatim:\n'
+            '  ${quotedProse.join('\n  ')}',
+      );
 
-      final Set<String> staleDocOnly = _docOnlyCommands.keys.toSet().difference(docCommands);
+      final Set<String> conditionalKeys = _conditionalCiCommands.keys.toSet();
+      final Set<String> conditionalNotInDoc = conditionalKeys.difference(docCommands);
+      expect(
+        conditionalNotInDoc,
+        isEmpty,
+        reason:
+            '.agents/skills/definition-of-done/SKILL.md does not quote these '
+            'entries in _conditionalCiCommands in '
+            'repo_test/workflow_consistency_test.dart. Copy them back verbatim '
+            'into the skill, or move them to _ciOnlyCommands if the skill should '
+            'not quote them:\n'
+            '  ${conditionalNotInDoc.join('\n  ')}',
+      );
+      final Set<String> conditionalNotInCi = conditionalKeys.difference(conditionalCiCommands);
+      expect(
+        conditionalNotInCi,
+        isEmpty,
+        reason:
+            'Remove these entries from _conditionalCiCommands in '
+            'repo_test/workflow_consistency_test.dart because no conditional '
+            'CI step runs them:\n'
+            '  ${conditionalNotInCi.join('\n  ')}',
+      );
+      final Set<String> unconditionalInConditionalList = conditionalKeys.intersection(ciCommands);
+      expect(
+        unconditionalInConditionalList,
+        isEmpty,
+        reason:
+            'Remove these entries from _conditionalCiCommands in '
+            'repo_test/workflow_consistency_test.dart because an unconditional '
+            'CI step runs them:\n'
+            '  ${unconditionalInConditionalList.join('\n  ')}',
+      );
+
+      final Set<String> docOnlyKeys = _docOnlyCommands.keys.toSet();
+      final Set<String> staleDocOnly = docOnlyKeys.difference(docCommands);
       expect(
         staleDocOnly,
         isEmpty,
         reason:
             'Remove these entries from _docOnlyCommands in '
-            'repo_test/workflow_consistency_test.dart because the '
-            'definition-of-done skill does not quote them:\n'
+            'repo_test/workflow_consistency_test.dart because '
+            '.agents/skills/definition-of-done/SKILL.md does not quote them:\n'
             '  ${staleDocOnly.join('\n  ')}',
+      );
+      final Set<String> docOnlyRunInCi = docOnlyKeys.intersection(allCiCommands);
+      expect(
+        docOnlyRunInCi,
+        isEmpty,
+        reason:
+            'Remove these entries from _docOnlyCommands in '
+            'repo_test/workflow_consistency_test.dart because '
+            '.github/workflows/skills_lint_workflow.yaml runs them:\n'
+            '  ${docOnlyRunInCi.join('\n  ')}',
       );
     });
   });

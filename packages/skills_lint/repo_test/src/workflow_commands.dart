@@ -21,36 +21,53 @@ import 'package:yaml/yaml.dart';
 /// Group 1 is the command without its enclosing backticks.
 final RegExp _quotedDartCommand = RegExp(r'`(dart\s+[^`\r\n]+)`');
 
-/// Distinct `dart` command lines run by `steps[].run` across all jobs in
+/// Distinct `dart` command lines run by unconditional `steps[].run` (steps
+/// without a job-level or step-level `if:` condition) across all jobs in
 /// [workflowYaml].
 ///
 /// Parses [workflowYaml] with `package:yaml` so YAML comments are ignored and
 /// multi-line `run: |` blocks are split into individual trimmed lines. Only
 /// lines starting with `dart ` are collected; compound shell lines such as
 /// `cd dir && dart ...` or backslash continuations are not parsed.
-Set<String> extractWorkflowDartCommands(String workflowYaml) {
+Set<String> extractWorkflowDartCommands(String workflowYaml) =>
+    _partitionWorkflowDartCommands(workflowYaml).unconditional;
+
+/// Distinct `dart` command lines run by conditional `steps[].run` (steps with
+/// a job-level or step-level `if:` condition) across all jobs in
+/// [workflowYaml].
+///
+/// Uses the same line-splitting rules as [extractWorkflowDartCommands].
+Set<String> extractConditionalWorkflowDartCommands(String workflowYaml) =>
+    _partitionWorkflowDartCommands(workflowYaml).conditional;
+
+({Set<String> unconditional, Set<String> conditional}) _partitionWorkflowDartCommands(
+  String workflowYaml,
+) {
   final workflow = loadYaml(workflowYaml) as YamlMap;
   final jobs = workflow['jobs'] as YamlMap;
-  final commands = <String>{};
+  final unconditional = <String>{};
+  final conditional = <String>{};
   for (final YamlMap job in jobs.values.whereType<YamlMap>()) {
     final Object? steps = job['steps'];
     if (steps is! YamlList) {
       continue;
     }
+    final bool jobConditional = job.containsKey('if');
     for (final YamlMap step in steps.whereType<YamlMap>()) {
       final Object? run = step['run'];
       if (run is! String) {
         continue;
       }
+      final target = (jobConditional || step.containsKey('if')) ? conditional : unconditional;
       for (final String rawLine in run.split('\n')) {
         final String line = rawLine.trim();
         if (line.startsWith('dart ')) {
-          commands.add(line);
+          target.add(line);
         }
       }
     }
   }
-  return commands;
+  return (unconditional: unconditional, conditional: conditional);
 }
 
 /// Distinct backtick-quoted `dart` commands found in [markdown].

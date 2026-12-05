@@ -33,6 +33,35 @@ jobs:
         }),
       );
     });
+
+    test('skips steps with a job-level or step-level if condition', () {
+      const workflow = '''
+jobs:
+  check:
+    steps:
+      - run: dart test
+      - name: Conditional analyze
+        if: matrix.lower_bound
+        run: dart analyze --fatal-infos
+      - name: Conditional undead
+        if: matrix.os == 'ubuntu-latest'
+        run: dart run undead --fail-on-undead .
+  pr_only:
+    if: github.event_name == 'pull_request'
+    steps:
+      - run: dart test repo_test/changelog_convention_test.dart
+''';
+
+      expect(extractWorkflowDartCommands(workflow), equals(const {'dart test'}));
+      expect(
+        extractConditionalWorkflowDartCommands(workflow),
+        equals(const {
+          'dart analyze --fatal-infos',
+          'dart run undead --fail-on-undead .',
+          'dart test repo_test/changelog_convention_test.dart',
+        }),
+      );
+    });
   });
 
   group('extractQuotedDartCommands', () {
