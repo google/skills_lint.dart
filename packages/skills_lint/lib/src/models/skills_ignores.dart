@@ -11,23 +11,6 @@ const defaultIgnoreFileName = 'skills_lint_ignore.json';
 class SkillsIgnores {
   SkillsIgnores({required this.skills});
 
-  /// Creates a [SkillsIgnores] from [json].
-  ///
-  /// Throws a [TypeError] when [skillsKey] is missing or not a map, or when any
-  /// skill's entry list or entry has the wrong shape.
-  factory SkillsIgnores.fromJson(Map<String, dynamic> json) {
-    final skillsJson = json[skillsKey]! as Map<String, dynamic>;
-    return SkillsIgnores(
-      skills: {
-        for (final MapEntry<String, dynamic>(key: skill, value: entries) in skillsJson.entries)
-          skill: [
-            for (final Object? entry in entries! as List<dynamic>)
-              IgnoreEntry.tryParse(entry).entry!,
-          ],
-      },
-    );
-  }
-
   static const String skillsKey = 'skills';
 
   /// Map of skill names to their list of ignore entries.

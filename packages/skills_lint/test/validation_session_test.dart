@@ -24,6 +24,7 @@ import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/skill_writer.dart';
+import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
@@ -449,11 +450,14 @@ void main() {
       test('are written to a baseline with each subject', () async {
         await unsuppressedSubjects(generateBaseline: true);
 
-        final ignores = SkillsIgnores.fromJson(
-          jsonDecode(File(p.join(skillDir.path, defaultIgnoreFileName)).readAsStringSync())
-              as Map<String, dynamic>,
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(
+          p.join(skillDir.path, defaultIgnoreFileName),
         );
-        expect(ignores.skills['my-skill']!.map((entry) => entry.subject), ['first', 'second']);
+        expect(loaded.problems, isEmpty);
+        expect(loaded.ignores.skills['my-skill']!.map((entry) => entry.subject), [
+          'first',
+          'second',
+        ]);
       });
     });
 
@@ -477,10 +481,11 @@ void main() {
         );
         await session.processIndividualSkill(skillDir.path);
 
-        final ignores = SkillsIgnores.fromJson(
-          jsonDecode(File(ignorePath()).readAsStringSync()) as Map<String, dynamic>,
-        );
-        expect(ignores.skills['my-skill']!.map((entry) => entry.fileName), ['references/guide.md']);
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(ignorePath());
+        expect(loaded.problems, isEmpty);
+        expect(loaded.ignores.skills['my-skill']!.map((entry) => entry.fileName), [
+          'references/guide.md',
+        ]);
       });
 
       test('are named with forward slashes for a Windows skill directory', () {

@@ -13,6 +13,7 @@ import 'package:skills_lint/src/models/ignore_entry.dart';
 import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/session_ignores.dart';
+import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:test/test.dart';
 
 class _RecordingReporter extends Reporter {
@@ -243,11 +244,14 @@ void main() {
       await rootIgnores.finishAfterFastFail();
 
       expect(reporter.staleIgnores, isEmpty);
-      final saved = SkillsIgnores.fromJson(
-        jsonDecode(File(ignorePath).readAsStringSync()) as Map<String, dynamic>,
-      );
-      expect(saved.skills.keys, containsAll(['new-skill', 'unvisited-skill']));
-      expect(saved.skills.containsKey('old-skill'), isFalse);
+      final IgnoresLoad saved = await SkillsIgnoresStorage().load(ignorePath);
+      expect(saved.problems, isEmpty);
+      expect(saved.ignores.skills.keys, containsAll(['new-skill', 'unvisited-skill']));
+      final rawSkills =
+          (jsonDecode(File(ignorePath).readAsStringSync())
+                  as Map<String, dynamic>)[SkillsIgnores.skillsKey]
+              as Map<String, dynamic>;
+      expect(rawSkills.containsKey('old-skill'), isFalse);
     });
 
     test('saves baseline without reporting stale ignores when generateBaseline is true', () async {
@@ -266,10 +270,9 @@ void main() {
       expect(loaded.ignorePath, equals(ignorePath));
       expect(reporter.staleIgnores, isEmpty);
       expect(File(ignorePath).existsSync(), isTrue);
-      final saved = SkillsIgnores.fromJson(
-        jsonDecode(File(ignorePath).readAsStringSync()) as Map<String, dynamic>,
-      );
-      expect(saved.skills['skill-a']!.single.ruleId, equals('rule-a'));
+      final IgnoresLoad saved = await SkillsIgnoresStorage().load(ignorePath);
+      expect(saved.problems, isEmpty);
+      expect(saved.ignores.skills['skill-a']!.single.ruleId, equals('rule-a'));
     });
   });
 
@@ -317,10 +320,14 @@ void main() {
       expect(reporter.staleIgnores.single.skillName, equals('new-skill'));
       expect(reporter.staleIgnores.single.fullPath, equals(p.absolute(newDir.path)));
 
-      final saved = SkillsIgnores.fromJson(
-        jsonDecode(File(newIgnorePath).readAsStringSync()) as Map<String, dynamic>,
-      );
-      expect(saved.skills.keys, equals(['new-skill']));
+      final IgnoresLoad saved = await SkillsIgnoresStorage().load(newIgnorePath);
+      expect(saved.problems, isEmpty);
+      expect(saved.ignores.skills.keys, equals(['new-skill']));
+      final rawSkills =
+          (jsonDecode(File(newIgnorePath).readAsStringSync())
+                  as Map<String, dynamic>)[SkillsIgnores.skillsKey]
+              as Map<String, dynamic>;
+      expect(rawSkills.keys, equals(['new-skill']));
     });
   });
 }

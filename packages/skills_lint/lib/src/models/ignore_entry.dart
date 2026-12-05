@@ -8,12 +8,6 @@ import 'validation_error.dart';
 class IgnoreEntry {
   IgnoreEntry({required this.ruleId, required this.fileName, this.subject, this.used = false});
 
-  /// Creates an [IgnoreEntry] from [json].
-  ///
-  /// Throws a [TypeError] when [ruleIdKey] or [fileNameKey] is missing or not a
-  /// [String], or when [subjectKey] is non-null and not a [String].
-  factory IgnoreEntry.fromJson(Map<String, dynamic> json) => tryParse(json).entry!;
-
   static const String ruleIdKey = 'rule_id';
   static const String fileNameKey = 'file_name';
   static const String subjectKey = 'subject';

@@ -6,34 +6,8 @@ import 'package:skills_lint/src/models/ignore_entry.dart';
 import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:test/test.dart';
 
-import 'test_utils.dart';
-
 void main() {
   group('IgnoreEntry Serialization', () {
-    test('fromJson parses rule_id and file_name', () {
-      final Map<String, dynamic> json = {
-        IgnoreEntry.ruleIdKey: 'description_too_long',
-        IgnoreEntry.fileNameKey: 'SKILL.md',
-      };
-      final entry = IgnoreEntry.fromJson(json);
-      expect(entry.ruleId, equals('description_too_long'));
-      expect(entry.fileName, equals('SKILL.md'));
-      expect(entry.subject, isNull);
-      expect(entry.used, isFalse); // Default
-    });
-
-    test('fromJson parses optional subject', () {
-      final Map<String, dynamic> json = {
-        IgnoreEntry.ruleIdKey: 'check-relative-paths',
-        IgnoreEntry.fileNameKey: 'SKILL.md',
-        IgnoreEntry.subjectKey: '../../RULES.md',
-      };
-      final entry = IgnoreEntry.fromJson(json);
-      expect(entry.ruleId, equals('check-relative-paths'));
-      expect(entry.fileName, equals('SKILL.md'));
-      expect(entry.subject, equals('../../RULES.md'));
-    });
-
     test('toJson serializes rule_id and file_name and omits null subject', () {
       final entry = IgnoreEntry(ruleId: 'description_too_long', fileName: 'SKILL.md');
       final Map<String, dynamic> json = entry.toJson();
@@ -53,37 +27,17 @@ void main() {
       expect(json[IgnoreEntry.subjectKey], equals('../../RULES.md'));
     });
 
-    test('positive round-trip using expectJsonRoundTrip', () {
-      final entry = IgnoreEntry(ruleId: 'check-absolute-paths', fileName: 'SKILL.md', used: true);
-      expectJsonRoundTrip<IgnoreEntry>(
-        instance: entry,
-        toJson: (e) => e.toJson(),
-        fromJson: IgnoreEntry.fromJson,
-      );
-    });
-
-    test('positive round-trip with a subject using expectJsonRoundTrip', () {
-      final entry = IgnoreEntry(
-        ruleId: 'check-relative-paths',
-        fileName: 'SKILL.md',
-        subject: '../../RULES.md',
-      );
-      expectJsonRoundTrip<IgnoreEntry>(
-        instance: entry,
-        toJson: (e) => e.toJson(),
-        fromJson: IgnoreEntry.fromJson,
-      );
-    });
-
-    test('negative handling on malformed JSON', () {
-      expect(() => IgnoreEntry.fromJson(const {'rule_id': 123}), throwsA(isA<TypeError>()));
-      expect(
-        () => IgnoreEntry.fromJson(const {'rule_id': 'r', 'file_name': 'SKILL.md', 'subject': 7}),
-        throwsA(isA<TypeError>()),
-      );
-    });
-
     test('tryParse parses valid entries and describes malformed ones', () {
+      final ({IgnoreEntry? entry, String? problem}) withoutSubject = IgnoreEntry.tryParse(const {
+        IgnoreEntry.ruleIdKey: 'description-too-long',
+        IgnoreEntry.fileNameKey: 'SKILL.md',
+      });
+      expect(withoutSubject.problem, isNull);
+      expect(withoutSubject.entry?.ruleId, equals('description-too-long'));
+      expect(withoutSubject.entry?.fileName, equals('SKILL.md'));
+      expect(withoutSubject.entry?.subject, isNull);
+      expect(withoutSubject.entry?.used, isFalse);
+
       final ({IgnoreEntry? entry, String? problem}) valid = IgnoreEntry.tryParse(const {
         IgnoreEntry.ruleIdKey: 'rule1',
         IgnoreEntry.fileNameKey: 'SKILL.md',
@@ -95,6 +49,10 @@ void main() {
       expect(valid.entry?.subject, equals('a.md'));
 
       expect(IgnoreEntry.tryParse('not a map').problem, equals('must be a JSON object.'));
+      expect(
+        IgnoreEntry.tryParse(const {IgnoreEntry.ruleIdKey: 123}).problem,
+        equals('"rule_id" must be a string; missing "file_name".'),
+      );
       expect(
         IgnoreEntry.tryParse(const {IgnoreEntry.ruleIdKey: 'rule1'}).problem,
         equals('missing "file_name".'),
@@ -115,20 +73,6 @@ void main() {
   });
 
   group('SkillsIgnores Serialization', () {
-    test('fromJson parses nested skills map', () {
-      final Map<String, dynamic> json = {
-        SkillsIgnores.skillsKey: {
-          'skill-a': [
-            {IgnoreEntry.ruleIdKey: 'rule1', IgnoreEntry.fileNameKey: 'file1.md'},
-          ],
-        },
-      };
-      final ignores = SkillsIgnores.fromJson(json);
-      expect(ignores.skills.containsKey('skill-a'), isTrue);
-      expect(ignores.skills['skill-a']!.length, equals(1));
-      expect(ignores.skills['skill-a']![0].ruleId, equals('rule1'));
-    });
-
     test('toJson serializes nested skills map', () {
       final entry = IgnoreEntry(ruleId: 'rule1', fileName: 'file1.md');
       final ignores = SkillsIgnores(
@@ -144,43 +88,6 @@ void main() {
       final skillAList = skillsJson['skill-a'] as List<dynamic>;
       final firstItem = skillAList[0] as Map<String, dynamic>;
       expect(firstItem[IgnoreEntry.ruleIdKey], equals('rule1'));
-    });
-
-    test('positive round-trip using expectJsonRoundTrip', () {
-      final ignores = SkillsIgnores(
-        skills: {
-          'skill-1': [
-            IgnoreEntry(ruleId: 'rule-a', fileName: 'SKILL.md'),
-            IgnoreEntry(ruleId: 'rule-b', fileName: 'SKILL.md'),
-          ],
-        },
-      );
-      expectJsonRoundTrip<SkillsIgnores>(
-        instance: ignores,
-        toJson: (i) => i.toJson(),
-        fromJson: SkillsIgnores.fromJson,
-      );
-    });
-
-    test('negative handling on malformed JSON', () {
-      expect(
-        () => SkillsIgnores.fromJson(const {'skills': 'not_a_map'}),
-        throwsA(isA<TypeError>()),
-      );
-      expect(
-        () => SkillsIgnores.fromJson(const {
-          'skills': {'skill-a': 'not_a_list'},
-        }),
-        throwsA(isA<TypeError>()),
-      );
-      expect(
-        () => SkillsIgnores.fromJson(const {
-          'skills': {
-            'skill-a': ['not_a_map'],
-          },
-        }),
-        throwsA(isA<TypeError>()),
-      );
     });
   });
 
