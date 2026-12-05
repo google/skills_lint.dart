@@ -3,12 +3,14 @@
 // BSD-style license that can be found in the LICENSE file.
 
 /// Detectors for import cycles, forbidden subsystem dependencies, and process
-/// or terminal access in pure layers.
+/// or terminal access.
 ///
 /// The layering in `architecture_overview.md` separates models, rules, the
 /// validation engine, reporters, and CLI orchestration so validation stays
-/// pure and deterministic. Without an automated check, a single convenience
-/// import can close a cycle or pull CLI and process I/O into rules or models.
+/// pure and deterministic, and confines process and terminal APIs to explicit
+/// boundary files. Without an automated check, a single convenience import can
+/// close a cycle or pull CLI and process I/O into library code outside those
+/// boundaries.
 ///
 /// Change these detectors if `skills_lint` restructures its subsystem
 /// directories or adopts a different boundary mechanism in
@@ -206,7 +208,7 @@ List<ConventionViolation> _checkClosureRule(
   return violations;
 }
 
-/// Top-level `dart:io` process and terminal names disallowed in pure layers.
+/// Top-level `dart:io` process and terminal names restricted to boundary files.
 const Set<String> _forbiddenTopLevelIoNames = {'stdout', 'stderr', 'exit', 'exitCode'};
 
 /// Reports references in [source] to `Process`, `Platform.environment`,

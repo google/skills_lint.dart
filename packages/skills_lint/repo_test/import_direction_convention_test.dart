@@ -9,9 +9,12 @@
 /// - Circular imports tangle subsystems so neither library can be understood or
 ///   tested in isolation.
 /// - Rules, models, and the validation engine are pure analysis layers. Pulling
-///   CLI orchestration, configuration loading, reporters, file writing, ignore
-///   storage, or process and terminal APIs into them breaks determinism and
-///   violates the boundaries in `architecture_overview.md`.
+///   CLI orchestration, configuration loading, reporters, file writing, or
+///   ignore storage into them breaks determinism and violates the boundaries in
+///   `architecture_overview.md`.
+/// - Terminal streams, environment variables, and subprocess execution belong
+///   only to explicit boundary files under `lib/`, so helpers, fix planners,
+///   and rules cannot print to the terminal or read process state directly.
 ///
 /// `checkers/import_direction_test.dart` pins what each detector reports on
 /// inline snippets.
@@ -107,7 +110,18 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
   ),
 ];
 
-const List<String> _pureLayerPrefixes = ['lib/src/rules/', 'lib/src/models/'];
+/// Library files under `lib/` allowed to reference `Process`,
+/// `Platform.environment`, `stdout`, `stderr`, `exit`, or `exitCode`, keyed by
+/// package-relative path with the reason each boundary owns that access.
+const Map<String, String> _allowedProcessOrTerminalFiles = {
+  'lib/src/entry_point.dart': 'The CLI owns standard output, standard error, and the exit code.',
+  'lib/src/reporters/reporter.dart': 'Provides default stdout and stderr sinks for reporters.',
+  'lib/src/git_executable.dart':
+      'Runs git to locate the repository root and reads PATH on Windows.',
+  'lib/src/pub_archive_loader.dart':
+      'Runs dart pub publish to inspect the published package archive.',
+  'lib/src/path_utils.dart': 'Reads the home directory from the environment to expand ~.',
+};
 
 void main() {
   late List<Source> shippedSources;
@@ -128,7 +142,7 @@ void main() {
       missing,
       isEmpty,
       reason:
-          'Update _forbiddenImportRules / _pureLayerPrefixes in '
+          'Update _forbiddenImportRules / _allowedProcessOrTerminalFiles in '
           'repo_test/import_direction_convention_test.dart for renamed or removed paths:\n'
           '${missing.join('\n')}',
     );
@@ -141,12 +155,35 @@ void main() {
     );
   });
 
-  test('no file under lib/src/rules/ or lib/src/models/ accesses process or terminal APIs', () {
+  test('no file under lib/ outside the boundary allowlist accesses process or terminal APIs', () {
     final List<ConventionViolation> violations = [
       for (final Source source in shippedSources)
-        if (_pureLayerPrefixes.any(source.path.startsWith)) ...findProcessOrTerminalAccess(source),
+        if (source.path.startsWith('lib/') &&
+            !_allowedProcessOrTerminalFiles.containsKey(source.path))
+          ...findProcessOrTerminalAccess(source),
     ];
     expectNoViolations(violations, fix: _processAccessFix);
+  });
+
+  test('every file in the process-or-terminal allowlist references one of those APIs', () {
+    final Map<String, Source> libSources = {
+      for (final Source source in shippedSources)
+        if (source.path.startsWith('lib/')) source.path: source,
+    };
+    final List<String> unused = [
+      for (final String path in _allowedProcessOrTerminalFiles.keys)
+        if (libSources[path] == null || findProcessOrTerminalAccess(libSources[path]!).isEmpty)
+          path,
+    ];
+    expect(
+      unused,
+      isEmpty,
+      reason:
+          'Remove these entries from _allowedProcessOrTerminalFiles in '
+          'repo_test/import_direction_convention_test.dart because they do not '
+          'reference Process, Platform.environment, stdout, stderr, exit, or exitCode:\n'
+          '${unused.join('\n')}',
+    );
   });
 }
 
@@ -161,18 +198,19 @@ const String _forbiddenImportFix =
 
 const String _processAccessFix =
     'Move process execution, environment lookups, and terminal I/O to the '
-    'orchestration or reporter layer and pass the resolved data into the '
-    'rule or model as typed parameters.';
+    'CLI orchestration layer (lib/src/entry_point.dart), the reporter layer '
+    '(lib/src/reporters/reporter.dart), or a dedicated boundary helper, and '
+    'pass the resolved data or sink in as typed parameters.';
 
 List<String> _unmatchedRulePaths(Set<String> existing) {
   final Set<String> files = {
+    ..._allowedProcessOrTerminalFiles.keys,
     for (final ForbiddenImportRule rule in _forbiddenImportRules) ...[
       ...rule.sources.files,
       ...rule.forbiddenTargets.files,
     ],
   };
   final Set<String> prefixes = {
-    ..._pureLayerPrefixes,
     for (final ForbiddenImportRule rule in _forbiddenImportRules) ...[
       ...rule.sources.prefixes,
       ...rule.forbiddenTargets.prefixes,
