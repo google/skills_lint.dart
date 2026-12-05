@@ -1490,6 +1490,19 @@ Body with trailing space
       await runAndAssertValidJson(['--ignore-config', '--format=json', '-d', tempDir.path], 0);
     });
 
+    test('--ignore-config with -q suppresses the ignoring configuration file notice', () async {
+      final TestProcess process = await startCli([
+        '--ignore-config',
+        '-q',
+        '-d',
+        tempDir.path,
+      ], workingDirectory: tempDir.path);
+      final String stdoutText = await process.stdoutStream().join('\n');
+      await process.shouldExit(0);
+
+      expect(stdoutText, isNot(contains('Ignoring configuration file')));
+    });
+
     test('--format=sarif with -s (single skill) produces valid JSON', () async {
       // Setup ignore config to trigger "Ignoring configuration file due to ignore-config flag"
       await runAndAssertValidJson([
@@ -1558,6 +1571,20 @@ Body with trailing space
       failsWithFormat('text');
       failsWithFormat('json');
       failsWithFormat('sarif');
+
+      test('reports configuration error before fix-and-format usage error', () async {
+        final ({String stdout, String stderr}) result = await run([
+          '--config',
+          configPath,
+          '--fix',
+          '--format=json',
+          '-d',
+          tempDir.path,
+        ], ExitCode.config.code);
+
+        expect(result.stderr, contains('Configuration error:'));
+        expect(result.stderr, isNot(contains('Cannot combine')));
+      });
 
       test('is a warning with --allow-misconfigured-keys', () async {
         final ({String stdout, String stderr}) result = await run([

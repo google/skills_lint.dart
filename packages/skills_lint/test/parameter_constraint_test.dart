@@ -3,8 +3,8 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:args/args.dart';
+import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/config_parser.dart';
-import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';

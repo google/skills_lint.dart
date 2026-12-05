@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
-import 'package:skills_lint/src/entry_point.dart' show createArgParser;
+import 'package:skills_lint/src/cli_options.dart' show createArgParser;
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';

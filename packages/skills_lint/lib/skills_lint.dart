@@ -4,16 +4,11 @@
 
 // The public names of package:skills_lint. A top-level declaration is public
 // only when a `show` list in this file names it.
+export 'src/cli_options.dart' show resolveRuleConfigsFromCli;
 export 'src/config_parser.dart' show ConfigParser, Configuration, LintTargetConfig;
 export 'src/config_source.dart' show ConfigSource;
 export 'src/entry_point.dart'
-    show
-        firstRunGuideMsg,
-        fixApplyDeprecationMsg,
-        resolveRuleConfigsFromCli,
-        runApp,
-        validateSkills,
-        validateSkillsInternal;
+    show firstRunGuideMsg, fixApplyDeprecationMsg, runApp, validateSkills, validateSkillsInternal;
 export 'src/missing_defaults_exception.dart' show MissingDefaultsException;
 export 'src/models/analysis_severity.dart' show AnalysisSeverity;
 export 'src/models/custom_rule_parameters.dart' show CustomRuleParameters;

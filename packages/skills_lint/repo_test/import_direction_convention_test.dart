@@ -41,6 +41,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
     sources: PathMatcher(prefixes: ['lib/src/rules/']),
     forbiddenTargets: PathMatcher(
       files: {
+        'lib/src/cli_options.dart',
         'lib/src/entry_point.dart',
         'lib/src/validation_session.dart',
         'lib/src/config_parser.dart',
@@ -70,6 +71,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
     ),
     forbiddenTargets: PathMatcher(
       files: {
+        'lib/src/cli_options.dart',
         'lib/src/entry_point.dart',
         'lib/src/validation_session.dart',
         'lib/src/reporters/reporter.dart',
@@ -88,6 +90,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
     sources: PathMatcher(prefixes: ['lib/src/models/']),
     forbiddenTargets: PathMatcher(
       files: {
+        'lib/src/cli_options.dart',
         'lib/src/entry_point.dart',
         'lib/src/validation_session.dart',
         'lib/src/validator.dart',
