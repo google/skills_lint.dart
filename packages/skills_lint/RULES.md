@@ -62,8 +62,8 @@ governs how changes to these rules ship.
   exists on disk, the fixer rewrites the link destination (or the
   referenced `[ref]:` definition) to the equivalent POSIX-style
   relative path from `SKILL.md`, enclosed in `<` and `>` when the path
-  contains whitespace or parentheses, with `<`, `>` and line breaks
-  percent-encoded. If the target does not exist the
+  contains whitespace or parentheses, with `&`, `<` and `>` backslash-escaped
+  and line breaks percent-encoded. If the target does not exist the
   fixer leaves the link untouched. The fixer skips links that an ignore
   entry with a `subject` covers. An ignore entry without a `subject`
   stops the fixer for the whole file.

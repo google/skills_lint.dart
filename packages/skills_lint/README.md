@@ -228,7 +228,7 @@ When resolving which severity and parameters to apply for a rule, `skills_lint` 
    - Rule severity overrides: Explicit flags passed to the CLI (e.g., `--check-trailing-whitespace` or `--no-check-trailing-whitespace`).
    - Rule parameter overrides: Namespaced command-line parameter flags (e.g., `--path-does-not-exist-exclude=".*-workspace"`). Passing an empty string (e.g. `--path-does-not-exist-exclude=""`) explicitly clears the custom parameter.
 2. **Path-Specific Config**: Rules defined under `directories:` or `individual_skills:` in `skills_lint.yaml` for a matching path.
-   - If a target config specifies a **map** (e.g. `path-does-not-exist: { severity: error, exclude: "..." }`), the parameters map completely overrides any global parameters for that rule.
+   - If a target config specifies a **map** (e.g. `path-does-not-exist: { severity: error, exclude: "..." }`), its parameters merge key by key over the global parameters for that rule (set a parameter to `null` to clear an inherited value).
    - If a target config specifies a **simple string** severity (e.g. `path-does-not-exist: error`), the severity is overridden, but the global parameters map is inherited/preserved.
 3. **Global Config**: Rules and parameters defined under the top-level `rules:` in `skills_lint.yaml`.
 4. **Defaults**: The hardcoded defaults for each rule.
