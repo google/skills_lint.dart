@@ -232,12 +232,15 @@ void main() {
       expect(errors[3].region?.endColumn, equals(8));
     });
 
-    test('reports inline comment on key line of a multi-line unquoted value', () async {
+    test('reports inline comment on key or dash line of a multi-line unquoted value', () async {
       const content =
           '---\n'
           'name: my-skill\n'
           'description: #123\n'
           '  second line\n'
+          'tags:\n'
+          '  - #x\n'
+          '    second\n'
           '---\n';
       final SkillContext context = createTestSkillContext(
         directory: Directory('my-skill'),
@@ -245,11 +248,16 @@ void main() {
       );
       final List<ValidationError> errors = await rule.validate(context);
 
-      expect(errors, hasLength(1));
-      expect(errors.single.region?.startLine, equals(3));
-      expect(errors.single.region?.startColumn, equals(14));
-      expect(errors.single.region?.endLine, equals(3));
-      expect(errors.single.region?.endColumn, equals(18));
+      expect(errors, hasLength(2));
+      expect(errors[0].region?.startLine, equals(3));
+      expect(errors[0].region?.startColumn, equals(14));
+      expect(errors[0].region?.endLine, equals(3));
+      expect(errors[0].region?.endColumn, equals(18));
+
+      expect(errors[1].region?.startLine, equals(6));
+      expect(errors[1].region?.startColumn, equals(5));
+      expect(errors[1].region?.endLine, equals(6));
+      expect(errors[1].region?.endColumn, equals(7));
     });
 
     test('allows empty scalars without inline comments and comments after collections', () async {

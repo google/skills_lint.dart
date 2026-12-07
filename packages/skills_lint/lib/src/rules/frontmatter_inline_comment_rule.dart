@@ -34,6 +34,12 @@ class FrontmatterInlineCommentRule extends SkillRule {
   /// comment text.
   static final RegExp _trailingCommentRegex = RegExp(r'([ \t]+)(#[^\r\n]*)');
 
+  /// Matches a block sequence dash `-` followed by horizontal whitespace and a
+  /// `#` comment on its own line before a multi-line unquoted list item.
+  ///
+  /// Group 1 is the prefix up to `#`; group 2 is the `#...` comment text.
+  static final RegExp _dashLineCommentRegex = RegExp(r'((?:^|\n)[ \t]*-[ \t]+)(#[^\r\n]*)');
+
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final YamlMap? yaml = context.parsedYaml;
@@ -57,33 +63,9 @@ class FrontmatterInlineCommentRule extends SkillRule {
   ) sync* {
     switch (node) {
       case YamlMap():
-        for (final MapEntry<Object?, YamlNode> entry in node.nodes.entries) {
-          final Object? key = entry.key;
-          final YamlNode value = entry.value;
-          // When a multi-line unquoted value has a comment on the key's line
-          // (for example `description: #123\n  second line`), package:yaml
-          // drops `#123` and starts `value.span` on the next line.
-          if (key is YamlNode &&
-              value is YamlScalar &&
-              value.style == ScalarStyle.PLAIN &&
-              value.span.start.line > key.span.end.line) {
-            final SourceRegion? keyLineComment = _matchTrailingComment(
-              scanOffset: key.span.end.offset,
-              scanColumn: key.span.end.column,
-              stepPastColonOrDash: true,
-              context: context,
-              frontmatter: frontmatter,
-            );
-            if (keyLineComment != null) {
-              yield keyLineComment;
-            }
-          }
-          yield* _findInlineCommentRegions(value, context, frontmatter);
-        }
+        yield* _findMapCommentRegions(node, context, frontmatter);
       case YamlList():
-        for (final YamlNode item in node.nodes) {
-          yield* _findInlineCommentRegions(item, context, frontmatter);
-        }
+        yield* _findListCommentRegions(node, context, frontmatter);
       case YamlScalar(style: ScalarStyle.PLAIN):
         final SourceRegion? region = _matchTrailingComment(
           scanOffset: node.span.end.offset,
@@ -101,6 +83,90 @@ class FrontmatterInlineCommentRule extends SkillRule {
       case YamlScalar():
         break;
     }
+  }
+
+  static Iterable<SourceRegion> _findMapCommentRegions(
+    YamlMap map,
+    SkillContext context,
+    ({String content, int offset}) frontmatter,
+  ) sync* {
+    for (final MapEntry<Object?, YamlNode> entry in map.nodes.entries) {
+      final Object? key = entry.key;
+      final YamlNode value = entry.value;
+      // When a multi-line unquoted value has a comment on the key's line
+      // (for example `description: #123\n  second line`), package:yaml
+      // drops `#123` and starts `value.span` on the next line.
+      if (key is YamlNode &&
+          value is YamlScalar &&
+          value.style == ScalarStyle.PLAIN &&
+          value.span.start.line > key.span.end.line) {
+        final SourceRegion? keyLineComment = _matchTrailingComment(
+          scanOffset: key.span.end.offset,
+          scanColumn: key.span.end.column,
+          stepPastColonOrDash: true,
+          context: context,
+          frontmatter: frontmatter,
+        );
+        if (keyLineComment != null) {
+          yield keyLineComment;
+        }
+      }
+      yield* _findInlineCommentRegions(value, context, frontmatter);
+    }
+  }
+
+  static Iterable<SourceRegion> _findListCommentRegions(
+    YamlList list,
+    SkillContext context,
+    ({String content, int offset}) frontmatter,
+  ) sync* {
+    for (var i = 0; i < list.nodes.length; i++) {
+      final YamlNode item = list.nodes[i];
+      if (item is YamlScalar && item.style == ScalarStyle.PLAIN) {
+        final int searchStart = i == 0 ? list.span.start.offset : list.nodes[i - 1].span.end.offset;
+        final SourceRegion? dashComment = _matchDashLineComment(
+          searchStart: searchStart,
+          itemStart: item.span.start.offset,
+          context: context,
+          frontmatter: frontmatter,
+        );
+        if (dashComment != null) {
+          yield dashComment;
+        }
+      }
+      yield* _findInlineCommentRegions(item, context, frontmatter);
+    }
+  }
+
+  /// Finds the 1-based [SourceRegion] of an inline `#` comment on a block
+  /// sequence dash line (`- #x\n  second`) between [searchStart] and
+  /// [itemStart], or `null` if none is present.
+  static SourceRegion? _matchDashLineComment({
+    required int searchStart,
+    required int itemStart,
+    required SkillContext context,
+    required ({String content, int offset}) frontmatter,
+  }) {
+    final String yamlContent = frontmatter.content;
+    if (searchStart < 0 || itemStart > yamlContent.length || searchStart >= itemStart) {
+      return null;
+    }
+    final String prefix = yamlContent.substring(searchStart, itemStart);
+    final RegExpMatch? match = _dashLineCommentRegex.firstMatch(prefix);
+    if (match == null) {
+      return null;
+    }
+    final String comment = match.group(2)!;
+    final int commentOffsetInYaml = searchStart + match.start + match.group(1)!.length;
+    final int lineStart = yamlContent.lastIndexOf('\n', commentOffsetInYaml) + 1;
+    final int line = context.offsetToLine(frontmatter.offset + commentOffsetInYaml);
+    final int startColumn = commentOffsetInYaml - lineStart + 1;
+    return SourceRegion(
+      startLine: line,
+      startColumn: startColumn,
+      endLine: line,
+      endColumn: startColumn + comment.length,
+    );
   }
 
   /// Finds the 1-based [SourceRegion] of an inline `#` comment starting at

@@ -188,8 +188,10 @@ governs how changes to these rules ship.
 - **Default severity:** disabled
 - **Fixable:** no
 - **What it checks:** unquoted YAML scalar values in `SKILL.md`
-  frontmatter do not have an inline `#` comment. `#` that YAML reads as
-  text, and comments after quoted values or collections, are allowed.
+  frontmatter do not have an inline `#` comment. A comment on the key
+  line or dash line before a multi-line unquoted value is reported,
+  while `#` that YAML reads as text and comments before block maps,
+  block lists, or quoted values are allowed.
 - **Diagnostic shape:**
   `Line <N> has an inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
 - **Auto-fix behavior:** none. The author must decide whether `#` starts
