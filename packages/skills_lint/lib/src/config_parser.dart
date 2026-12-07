@@ -44,6 +44,9 @@ class ConfigParser {
   @Deprecated('Use RuleConfig.keySeverity')
   static const String severityKey = RuleConfig.keySeverity;
 
+  @Deprecated('Use RuleConfig.keyFix')
+  static const String fixKey = RuleConfig.keyFix;
+
   static const Set<String> _allowedTopLevelKeys = {rulesKey, directoriesKey, individualSkillsKey};
   static const Set<String> _allowedDirectoryKeys = {pathKey, rulesKey, ignoreFileKey};
 

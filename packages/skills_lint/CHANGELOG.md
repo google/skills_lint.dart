@@ -1,3 +1,14 @@
+## 0.5.5-wip
+
+### New features
+
+- Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey` and `ConfigParser.fixKey`.
+
+### Bug fixes
+
+- `skill-naming` and `published-skill-name` read a `name` that YAML loads as a number or boolean as the text written, so `name: 007` and `name: 1e3` are reported and fixed as `007` and `1e3` instead of `7` and `1000.0`.
+- `invalid-skill-name`, `skill-naming`, and `published-skill-name` strip leading YAML tags (such as `!!int`) from non-string `name` values, so `name: !!int 7` is reported and fixed as `7` instead of `!!int 7`.
+
 ## 0.5.4
 
 ### Breaking changes
@@ -25,7 +36,6 @@
 
 - Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 - `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
-- Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey`.
 
 ### Bug fixes
 
@@ -34,8 +44,6 @@
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules resolve backslash escapes and numeric character references in link destinations the way Markdown renderers do, so `[x](my\_file.md)` points to `my_file.md`.
-- `skill-naming` and `published-skill-name` read a `name` that YAML loads as a number or boolean as the text written, so `name: 007` and `name: 1e3` are reported and fixed as `007` and `1e3` instead of `7` and `1000.0`.
-- `invalid-skill-name`, `skill-naming`, and `published-skill-name` strip leading YAML tags (such as `!!int`) from non-string `name` values, so `name: !!int 7` is reported and fixed as `7` instead of `!!int 7`.
 
 ## 0.5.3+1
 

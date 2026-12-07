@@ -217,5 +217,10 @@ void main() {
       expect(configYaml, isA<Map<String, Object?>>());
       expect((configYaml as Map<String, Object?>)[RuleConfig.keyFix], isFalse);
     });
+
+    test('deprecated ConfigParser key constants forward to RuleConfig keys', () {
+      expect(ConfigParser.severityKey, equals('severity'));
+      expect(ConfigParser.fixKey, equals('fix'));
+    });
   });
 }
