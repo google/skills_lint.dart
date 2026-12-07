@@ -310,6 +310,16 @@ Body''');
       );
     }, timeout: const Timeout(Duration(seconds: 20)));
 
+    test('reports a tagged scalar that crashes the YAML loader', () async {
+      final ValidationResult result = await validateFrontmatter(
+        tempDir,
+        'name: tagged\ndescription: Use when testing.\nk: !!float 1\n',
+      );
+
+      expect(result.context?.parsedYaml, isNull);
+      expect(onlyYamlError(result).message, contains('Failed to parse YAML'));
+    });
+
     test('accepts nesting and text with stars and ampersands', () async {
       final ValidationResult result = await validateFrontmatter(tempDir, '''
 name: shared

@@ -6,6 +6,7 @@
 
 ### Bug fixes
 
+- Wrap non-`YamlException` errors thrown by `package:yaml` (such as `RangeError` on `!!float 1`) as `YamlException` so a malformed tagged scalar reports a YAML parse error instead of crashing the run. [#253](https://github.com/google/skills_lint.dart/issues/253)
 - `skill-naming` and `published-skill-name` read a `name` that YAML loads as a number or boolean as the text written, so `name: 007` and `name: 1e3` are reported and fixed as `007` and `1e3` instead of `7` and `1000.0`.
 - `invalid-skill-name` no longer includes leading YAML tags (such as `!!int`) or outer quote delimiters on tagged non-string `name` values, and all three name rules share the same extraction (`name: !!int 7` and `name: !!int "7"` are read as `7`).
 
