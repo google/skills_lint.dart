@@ -35,11 +35,12 @@ const Set<String> scriptExtensions = {
   '.ps1',
   '.bat',
   '.cmd',
+  '.mk',
 };
 
 /// Lowercased file names treated as non-Dart tooling files regardless of
 /// extension.
-const Set<String> scriptFileNames = {'makefile'};
+const Set<String> scriptFileNames = {'makefile', 'gnumakefile', 'justfile'};
 
 /// Whitespace separating tokens on a `#!` interpreter line.
 final RegExp _whitespace = RegExp(r'\s+');
@@ -61,8 +62,8 @@ typedef DartOnlyToolingCheck = ({
 ///
 /// A file counts as non-Dart tooling when its extension is in
 /// [scriptExtensions], its lowercased basename is in [scriptFileNames] (such
-/// as `Makefile`), or its first line returned by [readFirstLine] starts with
-/// `#!` and does not invoke `dart`.
+/// as `Makefile`, `GNUmakefile`, or `justfile`), or its first line returned by
+/// [readFirstLine] starts with `#!` and does not invoke `dart`.
 ///
 /// Keys in [exceptions] are exact repository-relative file paths or directory
 /// prefixes ending in `/`, mapped to the reason each exception exists. Files

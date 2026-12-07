@@ -114,3 +114,16 @@ class DartPackage {
     return p.posix.joinAll(p.split(p.relative(path, from: srcRoot)));
   }
 }
+
+/// Whether [combinators] (`show` and `hide` clauses on an `import` or `export`
+/// directive) expose [name].
+bool importCombinatorsExpose(Iterable<Combinator> combinators, String name) => combinators.every(
+  (combinator) => switch (combinator) {
+    ShowCombinator(:final NodeList<SimpleIdentifier> shownNames) => shownNames.any(
+      (shown) => shown.name == name,
+    ),
+    HideCombinator(:final NodeList<SimpleIdentifier> hiddenNames) => hiddenNames.every(
+      (hidden) => hidden.name != name,
+    ),
+  },
+);

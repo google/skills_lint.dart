@@ -8,14 +8,14 @@
 /// - Relative paths are anchored once, where they enter the tool: configuration
 ///   paths anchor to the configuration file's directory, and CLI or public API
 ///   paths anchor to the current working directory.
-/// - Code behind those ingest boundaries receives absolute paths; the table
-///   also pins documented `package:path` (`absolute`, `current`) and
-///   `FileSystemEntity.absolute` references in internal files that must format
-///   or resolve paths directly, so no unreviewed file anchors through those
-///   APIs.
-/// - Pinning the call count for each boundary file ensures that adding a
+/// - Code behind those ingest boundaries receives absolute paths; a separate
+///   table ([_documentedInternalAnchors]) pins documented `package:path`
+///   (`absolute`, `current`) and `FileSystemEntity.absolute` references in
+///   internal files that format output or defensively anchor direct API inputs,
+///   so no unreviewed file anchors through those APIs.
+/// - Pinning the call count for each listed file ensures that adding a
 ///   canonicalization point reaches review as an explicit edit to
-///   [_boundaryFiles].
+///   [_ingestBoundaries] or [_documentedInternalAnchors].
 ///
 /// `checkers/canonicalization_calls_test.dart` pins what
 /// [findCanonicalizationCalls] reports on inline snippets.
@@ -31,15 +31,14 @@ import 'src/models/convention_violation.dart';
 import 'src/models/source.dart';
 import 'src/source_conventions.dart';
 
-/// Files under `lib/` permitted to call the canonicalization helpers, use
-/// `package:path`'s working-directory anchoring members (`canonicalize`,
-/// `absolute`, `current`), or read `.absolute` on a `dart:io` entity, with the
-/// role each file owns and its expected call count.
+/// Ingest boundary files under `lib/` (plus `lib/src/path_utils.dart`, which
+/// defines the canonicalization helpers) permitted to anchor paths where they
+/// enter the tool, with the role each file owns and its expected call count.
 ///
 /// The count is a tripwire rather than a budget. Anchoring a path at an
 /// additional call site is a design decision that should reach review as an
 /// explicit edit to this table.
-const Map<String, ({int calls, String owns})> _boundaryFiles = {
+const Map<String, ({int calls, String owns})> _ingestBoundaries = {
   'lib/src/path_utils.dart': (
     calls: 2,
     owns: 'implements canonicalizePaths and canonicalizePathOrNull via canonicalizePath',
@@ -55,6 +54,13 @@ const Map<String, ({int calls, String owns})> _boundaryFiles = {
         'funnels path ingestion through _ingestPath, so its other members '
         'compare paths without consulting the working directory',
   ),
+};
+
+/// Internal files behind the ingest boundaries that anchor or format a path
+/// for a documented reason (output formatting or defensive anchoring for direct
+/// API callers passing unanchored `Directory` or `SkillContext` values), with
+/// each file's reason and expected call count.
+const Map<String, ({int calls, String owns})> _documentedInternalAnchors = {
   'lib/src/session_ignores.dart': (
     calls: 1,
     owns: 'formats the skill directory as an absolute path when reporting stale ignores',
@@ -96,42 +102,60 @@ void main() {
     libSources = parseDirectories(['lib']);
   });
 
-  test('no file outside a boundary anchors paths', () {
+  test('no unlisted file anchors paths', () {
     final List<ConventionViolation> violations = [
       for (final Source source in libSources)
-        if (!_boundaryFiles.containsKey(source.path)) ...findCanonicalizationCalls(source),
+        if (!_ingestBoundaries.containsKey(source.path) &&
+            !_documentedInternalAnchors.containsKey(source.path))
+          ...findCanonicalizationCalls(source),
     ];
 
     expectNoViolations(
       violations,
       fix:
           'Paths are anchored once, at the boundary where they enter the tool:\n'
-          '${_boundaryFiles.entries.map((e) => '  ${e.key}: ${e.value.owns}').join('\n')}\n'
+          '${_ingestBoundaries.entries.map((e) => '  ${e.key}: ${e.value.owns}').join('\n')}\n'
           'Code behind a boundary receives absolute paths. Anchor the path at the '
           'boundary it entered through instead of anchoring it here.',
     );
   });
 
-  test('each boundary anchors paths only where it declares', () {
+  test('each listed file anchors paths only where it declares', () {
+    final Set<String> overlap = _ingestBoundaries.keys.toSet().intersection(
+      _documentedInternalAnchors.keys.toSet(),
+    );
+    expect(
+      overlap,
+      isEmpty,
+      reason:
+          'List each file in either _ingestBoundaries or _documentedInternalAnchors, not both:\n'
+          '${overlap.join('\n')}',
+    );
+
     final Map<String, Source> byPath = {
       for (final Source source in libSources) source.path: source,
     };
 
-    for (final MapEntry<String, ({int calls, String owns})> boundary in _boundaryFiles.entries) {
-      final Source? source = byPath[boundary.key];
-      expect(source, isNotNull, reason: 'Boundary file ${boundary.key} was not found under lib/.');
-      final List<ConventionViolation> calls = findCanonicalizationCalls(source!);
-      expect(
-        calls,
-        hasLength(boundary.value.calls),
-        reason:
-            '${boundary.key} ${boundary.value.owns}.\n'
-            'Expected ${boundary.value.calls} anchoring reference(s), found ${calls.length}:\n'
-            '${calls.map((v) => v.describe()).join('\n')}\n'
-            'Move unintended references to the boundary where paths enter the tool, or '
-            'update _boundaryFiles in repo_test/path_boundary_convention_test.dart '
-            'if the count for ${boundary.key} legitimately changed.',
-      );
+    void checkTable(String tableName, Map<String, ({int calls, String owns})> table) {
+      for (final MapEntry<String, ({int calls, String owns})> entry in table.entries) {
+        final Source? source = byPath[entry.key];
+        expect(source, isNotNull, reason: 'Listed file ${entry.key} was not found under lib/.');
+        final List<ConventionViolation> calls = findCanonicalizationCalls(source!);
+        expect(
+          calls,
+          hasLength(entry.value.calls),
+          reason:
+              '${entry.key} ${entry.value.owns}.\n'
+              'Expected ${entry.value.calls} anchoring reference(s), found ${calls.length}:\n'
+              '${calls.map((v) => v.describe()).join('\n')}\n'
+              'Move unintended references to the boundary where paths enter the tool, or '
+              'update $tableName in repo_test/path_boundary_convention_test.dart '
+              'if the count for ${entry.key} legitimately changed.',
+        );
+      }
     }
+
+    checkTable('_ingestBoundaries', _ingestBoundaries);
+    checkTable('_documentedInternalAnchors', _documentedInternalAnchors);
   });
 }

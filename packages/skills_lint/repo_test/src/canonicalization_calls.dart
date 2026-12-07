@@ -19,6 +19,7 @@ library;
 
 import 'package:analyzer/dart/ast/ast.dart';
 
+import 'dart_directives.dart';
 import 'models/convention_violation.dart';
 import 'models/source.dart';
 
@@ -52,7 +53,8 @@ const String entityAbsoluteGetter = 'absolute';
 /// that exposes `current` matches any bare `current` read in that file because
 /// identifiers are not resolved. `.absolute` reads ignore import prefixes and
 /// method invocations on non-`package:path` receivers; `dart:io`
-/// `Directory.current` is not scanned.
+/// `Directory.current` and `package:path` context accesses (`p.posix.…`,
+/// `p.windows.…`, `p.context.…`) are not scanned.
 List<ConventionViolation> findCanonicalizationCalls(Source source) {
   final List<_PathImport> pathImports = [];
   final Set<String> importPrefixes = {};
@@ -197,14 +199,5 @@ class _PathImport {
   final List<Combinator> _combinators;
 
   /// Whether the import's `show` and `hide` combinators let [name] through.
-  bool exposes(String name) => _combinators.every(
-    (combinator) => switch (combinator) {
-      ShowCombinator(:final NodeList<SimpleIdentifier> shownNames) => shownNames.any(
-        (shown) => shown.name == name,
-      ),
-      HideCombinator(:final NodeList<SimpleIdentifier> hiddenNames) => hiddenNames.every(
-        (hidden) => hidden.name != name,
-      ),
-    },
-  );
+  bool exposes(String name) => importCombinatorsExpose(_combinators, name);
 }

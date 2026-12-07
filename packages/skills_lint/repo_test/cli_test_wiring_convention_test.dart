@@ -22,7 +22,8 @@ void main() {
 
   test('every test file that calls startCli declares defineCliTests()', () {
     final List<ConventionViolation> violations = [
-      for (final Source source in testSources) ...findStartCliWithoutCliTests(source),
+      for (final Source source in testSources)
+        if (source.path.endsWith('_test.dart')) ...findStartCliWithoutCliTests(source),
     ];
     expectNoViolations(
       violations,

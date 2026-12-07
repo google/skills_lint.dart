@@ -28,6 +28,7 @@ void main() {
         'tool/a.ps1',
         'tool/a.bat',
         'tool/a.cmd',
+        'tool/rules.mk',
         'tool/UPPER.PY',
       ];
 
@@ -112,18 +113,27 @@ void main() {
       ]);
     });
 
-    test('reports Makefile at any directory level unless excepted', () {
+    test('reports Makefile, GNUmakefile, and justfile at any directory level unless excepted', () {
       final DartOnlyToolingCheck result = checkDartOnlyTooling(
         const [
           'Makefile',
           'tool/makefile',
+          'tool/GNUmakefile',
+          'justfile',
+          'tool/Justfile',
           'packages/skills_lint/benchmark/sample_skills/demo/Makefile',
         ],
         exceptions: const {'packages/skills_lint/benchmark/sample_skills/': 'Sample fixtures.'},
         readFirstLine: _noShebang,
       );
 
-      expect(result.unexpected, ['Makefile', 'tool/makefile']);
+      expect(result.unexpected, [
+        'Makefile',
+        'justfile',
+        'tool/GNUmakefile',
+        'tool/Justfile',
+        'tool/makefile',
+      ]);
       expect(result.stale, isEmpty);
     });
 

@@ -22,19 +22,23 @@ const Set<String> _forbiddenOverrideNames = {'==', 'hashCode', 'toString'};
 
 const Set<String> _mapKeyMethods = {'containsKey', 'remove', 'putIfAbsent', 'update'};
 
-/// Reports string literals used as map keys, indices, keys passed to
+/// Reports string literals used as map keys, indices, first arguments to
 /// `containsKey`, `remove`, `putIfAbsent`, or `update`, or map-pattern keys.
 ///
 /// A key typed as a literal can be misspelled in one place and still
 /// compile, so code that reads and writes the same key can drift apart.
 /// A named constant makes every use refer to one spelling.
+///
+/// Because this detector reads the unresolved syntax tree, the receiver's type
+/// is not known, so a string literal passed to `remove` on a `List` or `Set`
+/// is reported too.
 List<ConventionViolation> findStringLiteralKeys(Source source) {
   final List<ConventionViolation> violations = [];
   for (final AstNode node in source.nodes) {
-    final AstNode? key = switch (node) {
-      MapLiteralEntry(:final key) => key,
-      MapPatternEntry(:final key) => key,
-      IndexExpression(:final index) => index,
+    final ({AstNode key, String? methodName})? match = switch (node) {
+      MapLiteralEntry(:final key) => (key: key, methodName: null),
+      MapPatternEntry(:final key) => (key: key, methodName: null),
+      IndexExpression(:final index) => (key: index, methodName: null),
       MethodInvocation(
         :final SimpleIdentifier methodName,
         :final ArgumentList argumentList,
@@ -43,11 +47,15 @@ List<ConventionViolation> findStringLiteralKeys(Source source) {
           when realTarget != null &&
               _mapKeyMethods.contains(methodName.name) &&
               argumentList.arguments.isNotEmpty =>
-        argumentList.arguments.first,
+        (key: argumentList.arguments.first, methodName: methodName.name),
       _ => null,
     };
-    if (key is SimpleStringLiteral) {
-      violations.add(source.violationAt(key.offset, 'string literal key ${key.toSource()}'));
+    if (match != null && match.key is SimpleStringLiteral) {
+      final key = match.key as SimpleStringLiteral;
+      final problem = match.methodName == 'remove'
+          ? 'string literal argument to remove(${key.toSource()})'
+          : 'string literal key ${key.toSource()}';
+      violations.add(source.violationAt(key.offset, problem));
     }
   }
   return violations;

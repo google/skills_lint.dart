@@ -48,6 +48,36 @@ void main() {
     ];
     expectNoViolations(violations, fix: _frontmatterFix);
   });
+
+  test('rules and skill_name helpers call YamlLimits.loadYaml only at documented call sites', () {
+    final List<ConventionViolation> unexpected = [
+      for (final Source source in shippedSources)
+        if (_noDirectYamlLoadPrefixes.any(source.path.startsWith) &&
+            !_allowedRuleYamlLoads.containsKey(source.path))
+          ...findDirectYamlLoads(source),
+    ];
+    expectNoViolations(unexpected, fix: _ruleYamlLoadFix);
+
+    final Map<String, Source> byPath = {
+      for (final Source source in shippedSources) source.path: source,
+    };
+    for (final MapEntry<String, ({int calls, String reason})> entry
+        in _allowedRuleYamlLoads.entries) {
+      final Source? source = byPath[entry.key];
+      expect(source, isNotNull, reason: 'Listed file ${entry.key} was not found under lib/.');
+      final List<ConventionViolation> calls = findDirectYamlLoads(source!);
+      expect(
+        calls,
+        hasLength(entry.value.calls),
+        reason:
+            '${entry.key}: ${entry.value.reason}\n'
+            'Expected ${entry.value.calls} YamlLimits.loadYaml reference(s), '
+            'found ${calls.length}:\n'
+            '${calls.map((v) => v.describe()).join('\n')}\n'
+            '$_ruleYamlLoadFix',
+      );
+    }
+  });
 }
 
 /// Files that may call the YAML loaders, keyed by package-relative
@@ -64,6 +94,21 @@ const Map<String, String> _allowedFrontmatterLoaders = {
       'Owns SKILL.md frontmatter parsing and produces the typed FrontmatterParseResult.',
 };
 
+/// Prefixes whose files read `SkillContext.parsedYaml` and may not call
+/// `YamlLimits.loadYaml` outside [_allowedRuleYamlLoads].
+const List<String> _noDirectYamlLoadPrefixes = ['lib/src/rules/', 'lib/src/skill_name/'];
+
+/// Counted `YamlLimits.loadYaml` calls allowed under [_noDirectYamlLoadPrefixes],
+/// keyed by package-relative path with expected count and reason.
+const Map<String, ({int calls, String reason})> _allowedRuleYamlLoads = {
+  'lib/src/rules/name_format_rule.dart': (
+    calls: 1,
+    reason:
+        'Checks whether a replacement skill directory name would parse as a non-string '
+        'YAML scalar if written unquoted in SKILL.md frontmatter.',
+  ),
+};
+
 const String _fix =
     'Parse with YamlLimits.loadYaml from lib/src/feature/yaml/yaml_limits.dart, '
     'parseFrontmatter from lib/src/feature/yaml/frontmatter_parser.dart for SKILL.md frontmatter, '
@@ -72,3 +117,7 @@ const String _fix =
 const String _frontmatterFix =
     'Read SkillContext.parsedYaml in rules and helpers, or call parseFrontmatter '
     'from lib/src/feature/yaml/frontmatter_parser.dart at the validation boundary.';
+
+const String _ruleYamlLoadFix =
+    'Read SkillContext.parsedYaml in rules and skill_name helpers instead of '
+    're-parsing YAML with YamlLimits.loadYaml.';

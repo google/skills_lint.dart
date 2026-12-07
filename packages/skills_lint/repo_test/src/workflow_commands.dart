@@ -21,9 +21,9 @@ import 'package:yaml/yaml.dart';
 /// Group 1 is the command without its enclosing backticks.
 final RegExp _quotedDartCommand = RegExp(r'`(dart\s+[^`\r\n]+)`');
 
-/// Distinct `dart` command lines run by unconditional `steps[].run` (steps
-/// without a job-level or step-level `if:` condition) across all jobs in
-/// [workflowYaml].
+/// Distinct `dart` command lines run by unconditional, build-gating
+/// `steps[].run` (steps without a job-level or step-level `if:` condition or
+/// `continue-on-error` enabled) across all jobs in [workflowYaml].
 ///
 /// Parses [workflowYaml] with `package:yaml` so YAML comments are ignored and
 /// multi-line `run: |` blocks are split into individual trimmed lines. Only
@@ -32,9 +32,9 @@ final RegExp _quotedDartCommand = RegExp(r'`(dart\s+[^`\r\n]+)`');
 Set<String> extractWorkflowDartCommands(String workflowYaml) =>
     _partitionWorkflowDartCommands(workflowYaml).unconditional;
 
-/// Distinct `dart` command lines run by conditional `steps[].run` (steps with
-/// a job-level or step-level `if:` condition) across all jobs in
-/// [workflowYaml].
+/// Distinct `dart` command lines run by conditional or non-gating
+/// `steps[].run` (steps with a job-level or step-level `if:` condition or
+/// `continue-on-error` enabled) across all jobs in [workflowYaml].
 ///
 /// Uses the same line-splitting rules as [extractWorkflowDartCommands].
 Set<String> extractConditionalWorkflowDartCommands(String workflowYaml) =>
@@ -52,13 +52,15 @@ Set<String> extractConditionalWorkflowDartCommands(String workflowYaml) =>
     if (steps is! YamlList) {
       continue;
     }
-    final bool jobConditional = job.containsKey('if');
+    final bool jobNonGating = job.containsKey('if') || _isContinueOnError(job['continue-on-error']);
     for (final YamlMap step in steps.whereType<YamlMap>()) {
       final Object? run = step['run'];
       if (run is! String) {
         continue;
       }
-      final target = (jobConditional || step.containsKey('if')) ? conditional : unconditional;
+      final bool stepNonGating =
+          jobNonGating || step.containsKey('if') || _isContinueOnError(step['continue-on-error']);
+      final target = stepNonGating ? conditional : unconditional;
       for (final String rawLine in run.split('\n')) {
         final String line = rawLine.trim();
         if (line.startsWith('dart ')) {
@@ -69,6 +71,13 @@ Set<String> extractConditionalWorkflowDartCommands(String workflowYaml) =>
   }
   return (unconditional: unconditional, conditional: conditional);
 }
+
+bool _isContinueOnError(Object? value) => switch (value) {
+  true => true,
+  false || null => false,
+  String() => value.trim().toLowerCase() != 'false',
+  _ => true,
+};
 
 /// Distinct backtick-quoted `dart` commands found in [markdown].
 Set<String> extractQuotedDartCommands(String markdown) => {

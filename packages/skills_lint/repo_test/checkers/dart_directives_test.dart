@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -135,6 +136,34 @@ void main() {
       expect(package.resolveDirectives(source, exportsOnly: true).map((entry) => entry.target), [
         libPath('src/c.dart'),
       ]);
+    });
+  });
+
+  group('importCombinatorsExpose', () {
+    List<Combinator> combinatorsOf(String importLine) => Source.snippet(
+      '$importLine\n',
+    ).unit.directives.whereType<ImportDirective>().single.combinators;
+
+    test('exposes every name when no combinators are present', () {
+      final List<Combinator> combinators = combinatorsOf("import 'package:a/a.dart';");
+      expect(importCombinatorsExpose(combinators, 'foo'), isTrue);
+    });
+
+    test('honors show, hide, and combined combinators', () {
+      final List<Combinator> shown = combinatorsOf("import 'package:a/a.dart' show foo, bar;");
+      expect(importCombinatorsExpose(shown, 'foo'), isTrue);
+      expect(importCombinatorsExpose(shown, 'baz'), isFalse);
+
+      final List<Combinator> hidden = combinatorsOf("import 'package:a/a.dart' hide foo;");
+      expect(importCombinatorsExpose(hidden, 'foo'), isFalse);
+      expect(importCombinatorsExpose(hidden, 'bar'), isTrue);
+
+      final List<Combinator> both = combinatorsOf(
+        "import 'package:a/a.dart' show foo, bar hide bar;",
+      );
+      expect(importCombinatorsExpose(both, 'foo'), isTrue);
+      expect(importCombinatorsExpose(both, 'bar'), isFalse);
+      expect(importCombinatorsExpose(both, 'baz'), isFalse);
     });
   });
 }

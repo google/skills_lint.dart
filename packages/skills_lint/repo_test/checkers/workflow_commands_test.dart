@@ -62,6 +62,36 @@ jobs:
         }),
       );
     });
+
+    test('treats continue-on-error steps and jobs as non-gating while keeping false gating', () {
+      const workflow = r'''
+jobs:
+  check:
+    steps:
+      - run: dart test
+        continue-on-error: false
+      - name: Non-gating analyze
+        continue-on-error: true
+        run: dart analyze --fatal-infos
+      - name: Expression continue-on-error
+        continue-on-error: ${{ matrix.experimental }}
+        run: dart format --output=none --set-exit-if-changed .
+  advisory:
+    continue-on-error: true
+    steps:
+      - run: dart run undead --fail-on-undead .
+''';
+
+      expect(extractWorkflowDartCommands(workflow), equals(const {'dart test'}));
+      expect(
+        extractConditionalWorkflowDartCommands(workflow),
+        equals(const {
+          'dart analyze --fatal-infos',
+          'dart format --output=none --set-exit-if-changed .',
+          'dart run undead --fail-on-undead .',
+        }),
+      );
+    });
   });
 
   group('extractQuotedDartCommands', () {

@@ -152,7 +152,8 @@ const Map<String, String> _allowedFileSystemMutationFiles = {
       'Creates an empty custom ignore file when the configured file does not exist '
       '(architecture_overview.md: Baseline & Suppression Subsystem, Pattern 4).',
   'lib/src/pub_archive_loader.dart':
-      'Creates and deletes a temporary directory to inspect `dart pub publish --dry-run` output '
+      'Creates and deletes a temporary directory to hold the archive written by '
+      '`dart pub publish --skip-validation --to-archive=...` '
       '(architecture_overview.md: Stateless Validation Engine, Pattern 12).',
 };
 
@@ -256,17 +257,29 @@ void main() {
     );
   });
 
-  test('every non-file call exemption matches a call in its file', () {
+  test('every non-file call exemption matches a call in a non-allowlisted file', () {
     final Map<String, Source> libSources = {
       for (final Source source in shippedSources)
         if (source.path.startsWith('lib/')) source.path: source,
     };
+    final List<String> shadowedByAllowlist = [
+      for (final (String path, String method) in _exemptNonFileCalls.keys)
+        if (_allowedFileSystemMutationFiles.containsKey(path)) '$path ($method)',
+    ];
+    expect(
+      shadowedByAllowlist,
+      isEmpty,
+      reason:
+          'Remove these entries from _exemptNonFileCalls in '
+          'repo_test/import_direction_convention_test.dart because their file is '
+          'already in _allowedFileSystemMutationFiles:\n'
+          '${shadowedByAllowlist.join('\n')}',
+    );
     final List<String> unused = [
       for (final (String path, String method) in _exemptNonFileCalls.keys)
         if (libSources[path] == null ||
-            !findFileSystemMutationAccess(
-              libSources[path]!,
-            ).any((v) => v.problem == 'calls $method()'))
+            findFileSystemMutationAccess(libSources[path]!, exemptMethods: {method}).length >=
+                findFileSystemMutationAccess(libSources[path]!).length)
           '$path ($method)',
     ];
     expect(
@@ -330,7 +343,11 @@ const String _fileSystemMutationFix =
     'Return proposed edits as data from rules and helpers instead of writing '
     'to disk, and keep file-system mutations inside dedicated writer or '
     'storage boundaries (such as lib/src/skill_writer.dart or '
-    'lib/src/skills_ignores_storage.dart).';
+    'lib/src/skills_ignores_storage.dart). Because this scan matches method '
+    'names without type resolution, if the flagged call is on a type that is '
+    'not a dart:io entity (such as Map.update), record the (path, method) pair '
+    'and its reason in _exemptNonFileCalls in '
+    'repo_test/import_direction_convention_test.dart.';
 
 List<String> _unmatchedRulePaths(Set<String> existing) {
   final Set<String> files = {

@@ -27,7 +27,11 @@ Map<String, Object?> toJson(Map<String, Object?> json) {
   return {};
 }
 ''');
-      expect(_lines(findStringLiteralKeys(source)), [2, 3, 4, 5, 7, 8, 9, 9, 9, 9]);
+      final List<ConventionViolation> violations = findStringLiteralKeys(source);
+      expect(_lines(violations), [2, 3, 4, 5, 7, 8, 9, 9, 9, 9]);
+      expect(violations[0].problem, "string literal key 'a'");
+      expect(violations[1].problem, "string literal argument to remove('b')");
+      expect(violations[4].problem, "string literal argument to remove('d')");
     });
 
     test('ignores constant keys, interpolated keys, bare calls, and string values', () {

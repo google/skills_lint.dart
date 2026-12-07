@@ -205,6 +205,41 @@ void run(String text, Other other) {
       expect(findDirectFrontmatterLoads(source), isEmpty);
     });
   });
+
+  group('findDirectYamlLoads', () {
+    test('reports calls and tear-offs of YamlLimits.loadYaml, with or without a prefix', () {
+      final source = Source.snippet('''
+import 'feature/yaml/yaml_limits.dart';
+import 'feature/yaml/yaml_limits.dart' as yl;
+
+void run(String text, List<String> texts) {
+  YamlLimits.loadYaml(text);
+  texts.map(YamlLimits.loadYaml);
+  yl.YamlLimits.loadYaml(text);
+  texts.map(yl.YamlLimits.loadYaml);
+}
+''');
+      final List<ConventionViolation> violations = findDirectYamlLoads(source);
+      expect(_lines(violations), [5, 6, 7, 8]);
+      expect(
+        violations.first.problem,
+        'parses YAML with YamlLimits.loadYaml instead of reading SkillContext.parsedYaml',
+      );
+    });
+
+    test('ignores other YamlLimits methods, other types, and doc comments', () {
+      final source = Source.snippet('''
+/// See [YamlLimits.loadYaml].
+void run(String text, Other other) {
+  YamlLimits.loadFrontmatter(text);
+  YamlLimits.loadPubspec(text);
+  other.loadYaml(text);
+  loadYaml(text);
+}
+''');
+      expect(findDirectYamlLoads(source), isEmpty);
+    });
+  });
 }
 
 List<int> _lines(Iterable<ConventionViolation> violations) => [for (final v in violations) v.line];
