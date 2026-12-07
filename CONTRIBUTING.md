@@ -133,7 +133,7 @@ test would skip the compiled binary.
 
 ### Coverage
 
-CI enforces a minimum line-coverage threshold for `lib/` (currently 73%),
+CI enforces a minimum line-coverage threshold for `lib/` (currently 90%),
 excluding generated `*.g.dart` files. To reproduce the same number locally:
 
 ```bash
