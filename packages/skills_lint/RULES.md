@@ -191,7 +191,7 @@ governs how changes to these rules ship.
   frontmatter do not have an inline `#` comment. `#` that YAML reads as
   text, and comments after quoted values or collections, are allowed.
 - **Diagnostic shape:**
-  `Inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
+  `Line <N> has an inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
 - **Auto-fix behavior:** none. The author must decide whether `#` starts
   a comment or is literal text.
 - **Disable:** `--no-frontmatter-inline-comment` (also the default state).

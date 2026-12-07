@@ -1,3 +1,9 @@
+## 0.5.5-wip
+
+### New rules
+
+- Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
+
 ## 0.5.4
 
 ### Breaking changes
@@ -6,7 +12,6 @@
 
 ### New rules
 
-- Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
 - Added the `skill-naming` rule, disabled by default, for naming conventions a project chooses: a name `prefix`, which `--fix` adds, and a `max-length` for names. [#231](https://github.com/google/skills_lint.dart/issues/231)
 
 ### Behavior changes

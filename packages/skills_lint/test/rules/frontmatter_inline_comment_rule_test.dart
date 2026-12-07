@@ -45,6 +45,7 @@ void main() {
       expect(error.ruleId, equals(FrontmatterInlineCommentRule.ruleName));
       expect(error.severity, equals(AnalysisSeverity.error));
       expect(error.file, equals(SkillContext.skillFileName));
+      expect(error.message, startsWith('Line 3 has an inline YAML comment'));
       expect(error.message, contains('own line'));
       expect(error.message, contains('quote'));
       expect(error.region?.startLine, equals(3));
@@ -229,6 +230,44 @@ void main() {
       expect(errors[3].region?.startColumn, equals(5));
       expect(errors[3].region?.endLine, equals(8));
       expect(errors[3].region?.endColumn, equals(8));
+    });
+
+    test('reports inline comment on key line of a multi-line unquoted value', () async {
+      const content =
+          '---\n'
+          'name: my-skill\n'
+          'description: #123\n'
+          '  second line\n'
+          '---\n';
+      final SkillContext context = createTestSkillContext(
+        directory: Directory('my-skill'),
+        rawContent: content,
+      );
+      final List<ValidationError> errors = await rule.validate(context);
+
+      expect(errors, hasLength(1));
+      expect(errors.single.region?.startLine, equals(3));
+      expect(errors.single.region?.startColumn, equals(14));
+      expect(errors.single.region?.endLine, equals(3));
+      expect(errors.single.region?.endColumn, equals(18));
+    });
+
+    test('allows empty scalars without inline comments and comments after collections', () async {
+      const content =
+          '---\n'
+          'name: my-skill\n'
+          'description:\n'
+          '  # standalone comment\n'
+          'metadata: # block map comment\n'
+          '  author: alice\n'
+          'tags: [a, b] # flow list comment\n'
+          'empty:\n'
+          '---\n';
+      final SkillContext context = createTestSkillContext(
+        directory: Directory('my-skill'),
+        rawContent: content,
+      );
+      expect(await rule.validate(context), isEmpty);
     });
 
     test('allows # inside literal and folded block scalars', () async {
