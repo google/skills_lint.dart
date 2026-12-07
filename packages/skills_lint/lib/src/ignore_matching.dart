@@ -127,9 +127,12 @@ bool _isPathSuffix(String candidate, String full) {
   return true;
 }
 
-/// Mutates [ignores] in place to add baseline entries for the non-ignored
-/// errors in [result] that [_belongsInBaseline] allows, under the
-/// [skillName] key. Pure in-memory operation — does not write to disk.
+/// Adds baseline entries to [ignores] under [skillName] for unsuppressed
+/// findings in [result].
+///
+/// Uses [skillDir] with [baselineFileName] to format each error's file name,
+/// excludes [Validator.unexpectedError], and removes [skillName] from [ignores]
+/// when no entries remain.
 void updateBaselineForSkill(
   SkillsIgnores ignores,
   ValidationResult result,

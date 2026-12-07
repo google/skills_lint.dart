@@ -239,16 +239,13 @@ void main() {
     final ValidationResult initial = await validator.validate(skillDir);
     final workflow = FixWorkflow(reporter: reporter);
 
-    final FixRunResult run = await workflow.preview(
+    await workflow.preview(
       skillDir: skillDir,
       result: initial,
       validator: validator,
       skillIgnores: const [],
     );
 
-    expect(identical(run.result, initial), isTrue);
-    expect(run.writeFailed, isFalse);
-    expect(run.renamed, isFalse);
     expect(File(p.join(skillDir.path, SkillContext.skillFileName)).readAsStringSync(), original);
     expect(reporter.events, [
       'onDryRunProposed:ws-skill->ws-skill',

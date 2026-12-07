@@ -107,11 +107,7 @@ class ValidationSession {
       overrides: this.resolvedRuleConfigs,
       ignoreFileOverride: this.ignoreFileOverride,
     );
-    _ignores = SessionIgnores(
-      reporter: _reporter,
-      generateBaseline: generateBaseline,
-      defaultFileName: defaultIgnoreFileName,
-    );
+    _ignores = SessionIgnores(reporter: _reporter, generateBaseline: generateBaseline);
     _fixWorkflow = FixWorkflow(reporter: _reporter, skillWriterFor: skillWriter);
   }
 
@@ -604,13 +600,13 @@ class ValidationSession {
       return result;
     }
     if (!fixApply) {
-      final FixRunResult preview = await _fixWorkflow.preview(
+      await _fixWorkflow.preview(
         skillDir: skillDir,
         result: result,
         validator: validator,
         skillIgnores: skillIgnores,
       );
-      return preview.result;
+      return result;
     }
 
     final FixRunResult applied = await _fixWorkflow.apply(

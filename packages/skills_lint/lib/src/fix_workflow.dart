@@ -17,7 +17,7 @@ import 'skill_fixer.dart';
 import 'skill_writer.dart';
 import 'validator.dart';
 
-/// Outcome of running [FixWorkflow] for a single skill.
+/// Outcome of running [FixWorkflow.apply] for a single skill.
 @immutable
 class FixRunResult {
   const FixRunResult({
@@ -57,7 +57,7 @@ class FixWorkflow {
   /// dry-run diagnostics when content changes.
   ///
   /// Uses [result], [validator], and [skillIgnores] to plan candidate fixes.
-  Future<FixRunResult> preview({
+  Future<void> preview({
     required Directory skillDir,
     required ValidationResult result,
     required Validator validator,
@@ -70,13 +70,13 @@ class FixWorkflow {
       skillIgnores: skillIgnores,
     );
     if (plan == null) {
-      return FixRunResult(result: result, directory: skillDir);
+      return;
     }
 
     final String currentDirectoryName = p.basename(skillDir.path);
     _reportOutcome(currentDirectoryName, plan.outcome);
     if (plan.outcome.content == plan.context.rawContent) {
-      return FixRunResult(result: result, directory: skillDir);
+      return;
     }
 
     reporter.onDryRunProposed(
@@ -86,7 +86,6 @@ class FixWorkflow {
       currentContent: plan.outcome.content,
     );
     reporter.onFixedSkillValidationComplete(plan.outcome.result, dryRun: true);
-    return FixRunResult(result: result, directory: skillDir);
   }
 
   /// Plans fixes for the skill in [skillDir], applies them to disk, invokes

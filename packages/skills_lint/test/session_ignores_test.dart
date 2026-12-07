@@ -73,11 +73,8 @@ void main() {
     }
   });
 
-  SessionIgnores createStore({bool generateBaseline = false}) => SessionIgnores(
-    reporter: reporter,
-    generateBaseline: generateBaseline,
-    defaultFileName: defaultIgnoreFileName,
-  );
+  SessionIgnores createStore({bool generateBaseline = false}) =>
+      SessionIgnores(reporter: reporter, generateBaseline: generateBaseline);
 
   group('missing ignore files', () {
     test('creates an empty custom ignore file with expected bytes and logs a warning', () async {

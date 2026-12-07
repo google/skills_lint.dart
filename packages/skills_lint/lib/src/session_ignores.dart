@@ -25,13 +25,7 @@ class SessionIgnores {
   ///   and stale-ignore events.
   /// * [generateBaseline] controls whether finishing a skill or root always
   ///   persists the loaded [SkillsIgnores] instead of reporting stale entries.
-  /// * [defaultFileName] is the filename used inside a skill or root directory
-  ///   when no explicit ignore file is configured.
-  SessionIgnores({
-    required this.reporter,
-    required this.generateBaseline,
-    required this.defaultFileName,
-  });
+  SessionIgnores({required this.reporter, required this.generateBaseline});
 
   /// Reporter receiving ignore-file diagnostics and stale-entry notifications.
   final Reporter reporter;
@@ -39,10 +33,6 @@ class SessionIgnores {
   /// Whether finishing a skill or root saves baselines instead of reporting
   /// stale entries.
   final bool generateBaseline;
-
-  /// Filename used inside a skill or root directory when no explicit ignore
-  /// file is configured.
-  final String defaultFileName;
 
   /// Problems found the first time each ignore file was loaded.
   ///
@@ -61,10 +51,10 @@ class SessionIgnores {
 
   /// Resolves the ignore-file path for a target under [defaultDir].
   ///
-  /// Uses [localIgnoreFile] when non-null, or [defaultFileName] inside
+  /// Uses [localIgnoreFile] when non-null, or [defaultIgnoreFileName] inside
   /// [defaultDir] otherwise.
   String resolvePath(String? localIgnoreFile, Directory defaultDir) =>
-      localIgnoreFile ?? p.join(defaultDir.path, defaultFileName);
+      localIgnoreFile ?? p.join(defaultDir.path, defaultIgnoreFileName);
 
   /// Loads the ignore file for a target whose configured ignore file is
   /// [localIgnoreFile] and whose default directory is [defaultDir].
