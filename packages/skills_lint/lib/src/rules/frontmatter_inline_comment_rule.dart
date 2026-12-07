@@ -122,8 +122,18 @@ class FrontmatterInlineCommentRule extends SkillRule {
   ) sync* {
     for (var i = 0; i < list.nodes.length; i++) {
       final YamlNode item = list.nodes[i];
-      if (item is YamlScalar && item.style == ScalarStyle.PLAIN) {
-        final int searchStart = i == 0 ? list.span.start.offset : list.nodes[i - 1].span.end.offset;
+      if (list.style == CollectionStyle.BLOCK &&
+          item is YamlScalar &&
+          item.style == ScalarStyle.PLAIN &&
+          item.span.length > 0) {
+        final int searchStart;
+        if (i == 0) {
+          searchStart = list.span.start.offset;
+        } else {
+          final YamlNode previous = list.nodes[i - 1];
+          // Step past an empty scalar's `-`.
+          searchStart = previous.span.end.offset + (previous.span.length == 0 ? 1 : 0);
+        }
         final SourceRegion? dashComment = _matchDashLineComment(
           searchStart: searchStart,
           itemStart: item.span.start.offset,

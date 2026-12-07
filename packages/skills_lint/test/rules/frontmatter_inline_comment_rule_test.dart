@@ -260,6 +260,36 @@ void main() {
       expect(errors[1].region?.endColumn, equals(7));
     });
 
+    test(
+      'reports both comments when an empty list item precedes a multi-line dash-line comment',
+      () async {
+        const content =
+            '---\n'
+            'name: my-skill\n'
+            'tags:\n'
+            '  - # c1\n'
+            '  - # c2\n'
+            '    second\n'
+            '---\n';
+        final SkillContext context = createTestSkillContext(
+          directory: Directory('my-skill'),
+          rawContent: content,
+        );
+        final List<ValidationError> errors = await rule.validate(context);
+
+        expect(errors, hasLength(2));
+        expect(errors[0].region?.startLine, equals(4));
+        expect(errors[0].region?.startColumn, equals(5));
+        expect(errors[0].region?.endLine, equals(4));
+        expect(errors[0].region?.endColumn, equals(9));
+
+        expect(errors[1].region?.startLine, equals(5));
+        expect(errors[1].region?.startColumn, equals(5));
+        expect(errors[1].region?.endLine, equals(5));
+        expect(errors[1].region?.endColumn, equals(9));
+      },
+    );
+
     test('allows empty scalars without inline comments and comments after collections', () async {
       const content =
           '---\n'
