@@ -43,8 +43,8 @@ abstract final class YamlLimits {
   static const int maxDepth = 64;
 
   /// Parses [yaml] like `package:yaml`'s `loadYaml`, and throws a
-  /// [YamlException] if the document exceeds a size limit or uses an explicit
-  /// (`?`), alias or collection mapping key.
+  /// [YamlException] if parsing fails, the document exceeds a size limit, or
+  /// the document uses an explicit (`?`), alias or collection mapping key.
   ///
   /// Anchors and aliases used as values are allowed, and count toward
   /// [maxNodes] once expanded.
@@ -180,11 +180,18 @@ abstract final class YamlLimits {
     yamlWarningCallback = _ignoreYamlWarning;
     try {
       return loadYamlNode(yaml, sourceUrl: sourceUrl);
+    } on YamlException {
+      rethrow;
     } on StackOverflowError {
       // Block nesting such as `- - - x` has no cheap bound before parsing,
       // and the parser recurses once per level. The VM unwinds a stack
       // overflow cleanly, so report it as nesting over the limit.
       throw YamlException(_tooDeepMessage, null);
+    } on Object catch (error) {
+      // `package:yaml` can throw non-YamlException errors (such as a
+      // RangeError on `!!float 1`) while parsing a document. Report any
+      // loader failure as a YamlException for that document.
+      throw YamlException('Invalid YAML: $error', null);
     } finally {
       yamlWarningCallback = previousWarning;
     }
