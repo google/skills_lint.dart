@@ -185,6 +185,26 @@ void named({required String current, required String absolute}) {}
 
       expect(_describe(findCanonicalizationCalls(source)), isEmpty);
     });
+
+    test(
+      'ignores import prefixes and constructor field initializers named current or canonicalize',
+      () {
+        final source = Source.snippet('''
+import 'package:path/path.dart';
+import 'other.dart' as current;
+import 'other.dart' as canonicalize;
+
+class Example {
+  Example() : current = '', canonicalize = '';
+
+  final String current;
+  final String canonicalize;
+}
+''', path: 'lib/src/example.dart');
+
+        expect(_describe(findCanonicalizationCalls(source)), isEmpty);
+      },
+    );
   });
 }
 

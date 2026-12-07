@@ -19,12 +19,14 @@ List<String> readmeVersions(String readme, RegExp line) => [
   for (final Match m in line.allMatches(readme)) m[1]!,
 ];
 
+final RegExp _changelogHeadingPattern = RegExp(r'^## (\S+)\s*$', multiLine: true);
+
 /// The newest `## <version>` heading in [changelog] that is not a
 /// prerelease: one without a `-` suffix such as `-wip` or `-dev.1`.
 ///
 /// Is `null` if there is no such heading.
 String? newestRelease(String changelog) {
-  for (final Match m in RegExp(r'^## (\S+)\s*$', multiLine: true).allMatches(changelog)) {
+  for (final Match m in _changelogHeadingPattern.allMatches(changelog)) {
     final String version = m[1]!;
     if (!version.contains('-')) {
       return version;

@@ -14,6 +14,14 @@ void main() {
     test('reports an unknown heading', () {
       expect(changelogHeadingProblems(['### Misc', '- a']), [contains('is not one of the')]);
     });
+    test('reports an empty unknown heading without also reporting no entries', () {
+      expect(changelogHeadingProblems(['### Misc']), [contains('is not one of the')]);
+    });
+    test('reports a non-### heading without also reporting no entries', () {
+      expect(changelogHeadingProblems(['### New rules', '- a', '#### Detail']), [
+        contains('is not one of the'),
+      ]);
+    });
     test('reports headings out of order', () {
       expect(changelogHeadingProblems(['### Bug fixes', '- a', '### New rules', '- b']), [
         contains('out of order'),

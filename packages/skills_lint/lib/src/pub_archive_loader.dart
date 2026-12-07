@@ -13,10 +13,7 @@ import 'package:yaml/yaml.dart';
 import 'feature/yaml/yaml_limits.dart';
 import 'models/pub_archive.dart';
 
-/// Runs [executable] with [arguments] in [workingDirectory].
-///
-/// [Process.run] fits this type. Tests pass a fake.
-typedef ProcessRunner =
+typedef _ProcessRunner =
     Future<ProcessResult> Function(
       String executable,
       List<String> arguments, {
@@ -33,14 +30,23 @@ typedef ProcessRunner =
 /// One loader serves one validation run. It builds each package's archive at
 /// most once.
 class PubArchiveLoader {
-  PubArchiveLoader({ProcessRunner? runProcess}) : _runProcess = runProcess ?? Process.run;
+  /// Creates a loader that invokes [runProcess] (defaulting to [Process.run])
+  /// to build package archives.
+  PubArchiveLoader({
+    Future<ProcessResult> Function(
+      String executable,
+      List<String> arguments, {
+      String? workingDirectory,
+    })?
+    runProcess,
+  }) : _runProcess = runProcess ?? Process.run;
 
   static const String _pubspecFileName = 'pubspec.yaml';
   static const String _dartExecutable = 'dart';
   static const String _publishToNone = 'none';
   static const String _archiveFileName = 'package.tar.gz';
 
-  final ProcessRunner _runProcess;
+  final _ProcessRunner _runProcess;
 
   /// Archives by package root, so skills in one package share one pub run.
   final Map<String, Future<PubArchive>> _archivesByPackageRoot = {};

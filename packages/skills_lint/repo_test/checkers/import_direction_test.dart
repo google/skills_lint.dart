@@ -229,6 +229,22 @@ class Safe {
 ''');
       expect(findProcessOrTerminalAccess(source), isEmpty);
     });
+
+    test('ignores import prefixes and constructor field initializers named exit or exitCode', () {
+      final source = Source.snippet('''
+import 'dart:io';
+import 'other.dart' as exit;
+import 'other.dart' as exitCode;
+
+class Safe {
+  Safe() : exit = 0, exitCode = 1;
+
+  final int exit;
+  final int exitCode;
+}
+''');
+      expect(findProcessOrTerminalAccess(source), isEmpty);
+    });
   });
 
   group('findFileSystemMutationAccess', () {

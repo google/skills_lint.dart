@@ -165,7 +165,8 @@ _Access? _classifyAccess(SimpleIdentifier node) {
   }
   final AstNode? parent = node.parent;
   return switch (parent) {
-    Combinator() || Label() => null,
+    Combinator() || Label() || ImportDirective() => null,
+    ConstructorFieldInitializer(:final SimpleIdentifier fieldName) when fieldName == node => null,
     AssignmentExpression(:final Expression leftHandSide) when leftHandSide == node => null,
     MethodInvocation(:final SimpleIdentifier methodName, :final Expression? target)
         when methodName == node =>

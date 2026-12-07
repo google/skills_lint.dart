@@ -5,7 +5,7 @@
 /// Prefixes that start an error message and say what kind of failure the
 /// message reports.
 abstract final class ErrorPrefixes {
-  /// Prefix of a message for an internal tool failure: a bug in skills_lint
+  /// Prefix of a message for an internal tool failure: a bug in `skills_lint`
   /// or in a custom rule.
   static const String tool = 'skills_lint internal error:';
 

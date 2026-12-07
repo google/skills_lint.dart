@@ -63,11 +63,12 @@ class SessionIgnores {
     required Directory defaultDir,
   }) async {
     final String ignorePath = resolvePath(localIgnoreFile, defaultDir);
-    final SkillsIgnores ignores = localIgnoreFile != null
-        ? await loadCustom(ignorePath)
-        : await load(ignorePath);
+    final SkillsIgnores ignores = await _loadResolved(ignorePath, localIgnoreFile);
     return (ignorePath: ignorePath, ignores: ignores);
   }
+
+  Future<SkillsIgnores> _loadResolved(String ignorePath, String? localIgnoreFile) =>
+      localIgnoreFile != null ? loadCustom(ignorePath) : load(ignorePath);
 
   /// Loads the ignore JSON at [ignorePath], returning empty ignores when the
   /// file does not exist.
@@ -224,56 +225,50 @@ class RootIgnores {
 
   final SessionIgnores _owner;
   final Directory _rootDir;
-  final Map<String, SkillsIgnores> _loadedCache = {};
+  final Map<String, Future<SkillsIgnores>> _loadedCache = {};
 
   /// Loads or returns the cached ignore file for a skill under this root whose
   /// resolved override is [localIgnoreFile].
   Future<({String ignorePath, SkillsIgnores ignores})> loadForSkill(String? localIgnoreFile) async {
     final String ignorePath = _owner.resolvePath(localIgnoreFile, _rootDir);
-    final SkillsIgnores? cached = _loadedCache[ignorePath];
-    if (cached != null) {
-      return (ignorePath: ignorePath, ignores: cached);
-    }
-
-    final SkillsIgnores ignores = localIgnoreFile != null
-        ? await _owner.loadCustom(ignorePath)
-        : await _owner.load(ignorePath);
-    _loadedCache[ignorePath] = ignores;
-    return (ignorePath: ignorePath, ignores: ignores);
+    final Future<SkillsIgnores> future = _loadedCache.putIfAbsent(
+      ignorePath,
+      () => _owner._loadResolved(ignorePath, localIgnoreFile),
+    );
+    return (ignorePath: ignorePath, ignores: await future);
   }
 
   /// Saves baselines or rename-updated ignore files and reports stale entries
   /// for every ignore file loaded under this root.
   Future<void> finish() async {
-    for (final MapEntry<String, SkillsIgnores> entry in _loadedCache.entries) {
+    for (final MapEntry<String, Future<SkillsIgnores>> entry in _loadedCache.entries) {
       final String ignorePath = entry.key;
-      final SkillsIgnores ignores = entry.value;
-      if (_owner.generateBaseline) {
-        await _owner.save(ignorePath, ignores);
-        continue;
+      final SkillsIgnores ignores = await entry.value;
+      final bool savedBaseline = await _saveIfNeeded(ignorePath, ignores);
+      if (!savedBaseline) {
+        _owner._reportStaleIgnoresForRoot(ignores, _rootDir);
       }
-      if (_owner._renamedIgnorePaths.remove(ignorePath)) {
-        await _owner.save(ignorePath, ignores);
-      }
-      _owner._reportStaleIgnoresForRoot(ignores, _rootDir);
     }
   }
 
   /// Saves baselines or rename-updated ignore files after a fast-fail stop
   /// without reporting stale entries.
   Future<void> finishAfterFastFail() async {
-    for (final MapEntry<String, SkillsIgnores> entry in _loadedCache.entries) {
-      final String ignorePath = entry.key;
-      final SkillsIgnores ignores = entry.value;
-      if (_owner.generateBaseline) {
-        await _owner.save(ignorePath, ignores);
-        continue;
-      }
-      // A rename moved this file's keys, so it is saved even after a
-      // fast-fail stop; unused entries may belong to skills that did not run.
-      if (_owner._renamedIgnorePaths.remove(ignorePath)) {
-        await _owner.save(ignorePath, ignores);
-      }
+    for (final MapEntry<String, Future<SkillsIgnores>> entry in _loadedCache.entries) {
+      await _saveIfNeeded(entry.key, await entry.value);
     }
+  }
+
+  Future<bool> _saveIfNeeded(String ignorePath, SkillsIgnores ignores) async {
+    if (_owner.generateBaseline) {
+      await _owner.save(ignorePath, ignores);
+      return true;
+    }
+    // A rename moved this file's keys, so it is saved even after a
+    // fast-fail stop; unused entries may belong to skills that did not run.
+    if (_owner._renamedIgnorePaths.remove(ignorePath)) {
+      await _owner.save(ignorePath, ignores);
+    }
+    return false;
   }
 }

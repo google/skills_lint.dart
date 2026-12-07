@@ -30,7 +30,7 @@ PositiveTriggersCheck checkPositiveTriggers(
 }) {
   final prompts = <String>{};
   final errors = <String>[];
-  if (raw is! List<dynamic>) {
+  if (raw is! List<Object?>) {
     return (prompts: prompts, errors: ['positive_triggers must be a List.']);
   }
   if (raw.isEmpty) {
@@ -56,7 +56,7 @@ String? _entryPrompt(Object? item, String skill, Set<String> knownSkills, List<S
   switch (item) {
     case final String prompt:
       return prompt.trim();
-    case final Map<String, dynamic> entry:
+    case final Map<String, Object?> entry:
       return _objectEntryPrompt(entry, skill, knownSkills, errors);
     default:
       errors.add(
@@ -68,14 +68,14 @@ String? _entryPrompt(Object? item, String skill, Set<String> knownSkills, List<S
 }
 
 String? _objectEntryPrompt(
-  Map<String, dynamic> entry,
+  Map<String, Object?> entry,
   String skill,
   Set<String> knownSkills,
   List<String> errors,
 ) {
-  const Set<String> expectedKeys = {keyPrompt, keyPermittedCoTriggers};
-  final Set<String> keys = entry.keys.toSet();
-  if (keys.length != expectedKeys.length || !keys.containsAll(expectedKeys)) {
+  if (entry.length != 2 ||
+      !entry.containsKey(keyPrompt) ||
+      !entry.containsKey(keyPermittedCoTriggers)) {
     errors.add(
       'Object entry in positive_triggers must have exactly the keys '
       '"$keyPrompt" and "$keyPermittedCoTriggers": $entry',
@@ -92,7 +92,7 @@ String? _objectEntryPrompt(
 }
 
 void _checkCoTriggers(Object? raw, String skill, Set<String> knownSkills, List<String> errors) {
-  if (raw is! List<dynamic> || raw.isEmpty) {
+  if (raw is! List<Object?> || raw.isEmpty) {
     errors.add('"$keyPermittedCoTriggers" must be a non-empty list of skill names.');
     return;
   }

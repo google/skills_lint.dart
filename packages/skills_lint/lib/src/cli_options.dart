@@ -69,11 +69,11 @@ class CliOptions {
   final bool quiet;
   final bool generateBaseline;
 
-  /// Whether `--fix` and `--dry-run` were both passed.
+  /// Whether `--fix` and `--dry-run` preview fixes without writing to disk.
   ///
-  /// When [writeFixes] is also `true` (because `--fix-apply` was passed
-  /// alongside `--fix` and `--dry-run`), [writeFixes] takes precedence and
-  /// files are written.
+  /// Is `false` when [writeFixes] is `true` (for example, when `--fix-apply`
+  /// is passed alongside `--fix` and `--dry-run`), because [writeFixes] takes
+  /// precedence.
   final bool previewFixes;
 
   /// Whether `--fix` (without `--dry-run`) or `--fix-apply` writes fixes to disk.
@@ -176,8 +176,8 @@ CliParseResult parseCliArgs(List<String> args) {
   // --fix writes fixes to disk; pair with --dry-run to preview without
   // writing. --fix-apply is a deprecated alias for --fix that writes fixes
   // (with a deprecation notice on stderr).
-  final bool previewFixes = fixFlag && dryRun;
   final bool writeFixes = (fixFlag && !dryRun) || fixApplyAlias;
+  final bool previewFixes = fixFlag && dryRun && !writeFixes;
 
   final String? ignoreFileOverride = results.wasParsed(CliOptions.ignoreFileOption)
       ? results[CliOptions.ignoreFileOption] as String?
@@ -332,67 +332,49 @@ String _formatHelp(OutputFormat format) => switch (format) {
   OutputFormat.sarif => 'Standard SARIF 2.1.0 JSON document for CI / GitHub Code Scanning.',
 };
 
+/// Resolves rule severity, parameter, and fix overrides from parsed CLI
+/// [results].
 @visibleForTesting
 Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {
   final configs = <String, RuleConfigPatch>{};
-
-  // 1. Resolve severities from CLI flags (e.g. --path-does-not-exist)
-  final severityOverrides = <String, AnalysisSeverity>{};
   for (final CheckType check in RuleRegistry.allChecks) {
-    final String name = check.name;
-    if (results.options.contains(name) && results.wasParsed(name)) {
-      final Object? value = results[name];
-      if (value is bool) {
-        severityOverrides[name] = value ? AnalysisSeverity.error : AnalysisSeverity.disabled;
-      }
+    final RuleConfigPatch? patch = _resolveConfigForCheck(check, results);
+    if (patch != null) {
+      configs[check.name] = patch;
     }
   }
-
-  // 2. Resolve parameter overrides from CLI flags (e.g. --path-does-not-exist-exclude)
-  final parameterOverrides = <String, Map<String, Object?>>{};
-  for (final CheckType check in RuleRegistry.allChecks) {
-    final Map<String, Object?> checkOverrides = _resolveParametersForCheck(check, results);
-    if (checkOverrides.isNotEmpty) {
-      parameterOverrides[check.name] = checkOverrides;
-    }
-  }
-
-  // 3. Resolve mayFix overrides from CLI flags (e.g. --no-check-absolute-paths-fix)
-  final Map<String, bool> mayFixOverrides = _resolveMayFixOverrides(results);
-
-  // 4. Combine into RuleConfigPatch overrides
-  final Set<String> allRuleNames = {
-    ...severityOverrides.keys,
-    ...parameterOverrides.keys,
-    ...mayFixOverrides.keys,
-  };
-  for (final ruleName in allRuleNames) {
-    configs[ruleName] = RuleConfigPatch(
-      severity: severityOverrides[ruleName],
-      mayFix: mayFixOverrides[ruleName],
-      parameters: parameterOverrides.containsKey(ruleName)
-          ? CustomRuleParameters(parameterOverrides[ruleName])
-          : null,
-    );
-  }
-
   return configs;
 }
 
-/// The [RuleConfig.mayFix] setting of each fixable rule whose
-/// `--[no-]<rule>-fix` flag was passed in [results].
-Map<String, bool> _resolveMayFixOverrides(ArgResults results) {
-  final overrides = <String, bool>{};
-  for (final CheckType check in RuleRegistry.allChecks) {
-    if (!RuleRegistry.fixableRuleNames.contains(check.name)) {
-      continue;
-    }
-    final String flag = check.parameterFlag(RuleConfig.keyFix);
-    if (results.options.contains(flag) && results.wasParsed(flag)) {
-      overrides[check.name] = results[flag] as bool;
-    }
+RuleConfigPatch? _resolveConfigForCheck(CheckType check, ArgResults results) {
+  final String name = check.name;
+  final bool? severityFlag = _parsedBoolOption(results, name);
+  final AnalysisSeverity? severity = severityFlag == null
+      ? null
+      : (severityFlag ? AnalysisSeverity.error : AnalysisSeverity.disabled);
+
+  final Map<String, Object?> checkOverrides = _resolveParametersForCheck(check, results);
+
+  final bool? mayFix = RuleRegistry.fixableRuleNames.contains(name)
+      ? _parsedBoolOption(results, check.parameterFlag(RuleConfig.keyFix))
+      : null;
+
+  if (severity == null && checkOverrides.isEmpty && mayFix == null) {
+    return null;
   }
-  return overrides;
+  return RuleConfigPatch(
+    severity: severity,
+    mayFix: mayFix,
+    parameters: checkOverrides.isNotEmpty ? CustomRuleParameters(checkOverrides) : null,
+  );
+}
+
+bool? _parsedBoolOption(ArgResults results, String name) {
+  if (!results.options.contains(name) || !results.wasParsed(name)) {
+    return null;
+  }
+  final Object? value = results[name];
+  return value is bool ? value : null;
 }
 
 Map<String, Object?> _resolveParametersForCheck(CheckType check, ArgResults results) {

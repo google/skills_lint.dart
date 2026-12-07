@@ -9,15 +9,22 @@ import '../src/rule_files.dart';
 
 void main() {
   group('publicTypeNames', () {
-    test('lists public classes, enums, mixins, and extension types', () {
+    test('lists public classes, enums, mixins, extension types, and class type aliases', () {
       final source = Source.snippet('''
 class ExampleRule {}
+class ExampleAlias = Object with RuleHelper;
 enum RuleMode { a, b }
 mixin RuleHelper {}
 extension type RuleId(String value) {}
 ''', path: 'lib/src/rules/example_rule.dart');
 
-      expect(publicTypeNames(source), ['ExampleRule', 'RuleMode', 'RuleHelper', 'RuleId']);
+      expect(publicTypeNames(source), [
+        'ExampleRule',
+        'ExampleAlias',
+        'RuleMode',
+        'RuleHelper',
+        'RuleId',
+      ]);
     });
 
     test('ignores private types and non-type top-level declarations', () {

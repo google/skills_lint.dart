@@ -16,6 +16,9 @@ import 'validator.dart';
 /// [skillDir] is the anchored directory of the skill under validation, and
 /// gives each error a portable name to compare against.
 void applyIgnores(ValidationResult result, List<IgnoreEntry> ignores, Directory skillDir) {
+  if (ignores.isEmpty) {
+    return;
+  }
   final List<({IgnoreEntry entry, String normalizedFileName})> preNormalizedIgnores = [
     for (final ignore in ignores) (entry: ignore, normalizedFileName: p.normalize(ignore.fileName)),
   ];
@@ -139,7 +142,10 @@ void updateBaselineForSkill(
   String skillName,
   Directory skillDir,
 ) {
-  final List<IgnoreEntry> entries = ignores.skills[skillName] ?? [];
+  final entries = List<IgnoreEntry>.of(ignores.skills[skillName] ?? const []);
+  final existing = <(String, String, String?)>{
+    for (final IgnoreEntry entry in entries) entry.identity,
+  };
   final Iterable<ValidationError> unsuppressed = result.validationErrors.where(
     (error) => !error.isIgnored && _belongsInBaseline(error),
   );
@@ -149,8 +155,7 @@ void updateBaselineForSkill(
       fileName: baselineFileName(error.file, skillDir),
       subject: error.subject,
     );
-    final bool alreadyListed = entries.any((entry) => entry.identity == newEntry.identity);
-    if (!alreadyListed) {
+    if (existing.add(newEntry.identity)) {
       entries.add(newEntry);
     }
   }

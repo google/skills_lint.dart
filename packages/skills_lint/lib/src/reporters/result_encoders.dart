@@ -15,9 +15,10 @@ import '../rule_registry.dart';
 /// Formats the output with two-space indentation when [pretty] is `true`, or
 /// compact single-line JSON when [pretty] is `false`.
 String encodeJsonResults(List<ValidationResult> results, {bool pretty = true}) {
-  final List<Map<String, Object?>> jsonList = results.map((r) => r.toJson()).toList();
-  final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
-  return encoder.convert(jsonList);
+  final List<Map<String, Object?>> jsonList = [
+    for (final ValidationResult r in results) r.toJson(),
+  ];
+  return _jsonEncoder(pretty: pretty).convert(jsonList);
 }
 
 /// Encodes [results] as a SARIF 2.1.0 JSON string.
@@ -41,6 +42,8 @@ String encodeSarifResults(
     toolVersion: toolVersion,
     customRules: customRules,
   );
-  final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
-  return encoder.convert(sarif.toJson());
+  return _jsonEncoder(pretty: pretty).convert(sarif.toJson());
 }
+
+JsonEncoder _jsonEncoder({required bool pretty}) =>
+    pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();

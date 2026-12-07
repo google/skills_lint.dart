@@ -56,6 +56,7 @@ List<String> changelogHeadingProblems(List<String> section) {
   var lastIndex = -1;
   String? current;
   var currentHasBullets = false;
+  var sawHeading = false;
   void closeHeading() {
     if (current != null && !currentHasBullets) {
       problems.add('- "### $current" has no entries. Leave it out.');
@@ -65,18 +66,20 @@ List<String> changelogHeadingProblems(List<String> section) {
   for (final line in section) {
     if (line.startsWith('#')) {
       closeHeading();
+      sawHeading = true;
       current = line.startsWith('### ') ? line.substring(4).trim() : line;
       currentHasBullets = false;
       final int index = sectionHeadings.indexOf(current);
       if (index == -1) {
         problems.add('- "$line" is not one of the "### " headings.');
+        current = null;
       } else if (index <= lastIndex) {
         problems.add('- "$line" is out of order or repeated.');
       } else {
         lastIndex = index;
       }
     } else if (line.startsWith('- ')) {
-      if (current == null) {
+      if (!sawHeading) {
         problems.add('${changelogBulletPreview(line.substring(2).trim())} is not under a heading.');
       }
       currentHasBullets = true;

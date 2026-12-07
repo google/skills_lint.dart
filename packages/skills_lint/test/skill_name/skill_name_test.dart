@@ -121,9 +121,10 @@ void main() {
       ("'123'", '123'),
       ('!!int 7', '7'),
       ('!!int\t7', '7'),
-      ('!!int "7"', '"7"'),
-      ("!!int '7'", "'7'"),
+      ('!!int "7"', '7'),
+      ("!!int '7'", '7'),
       ('!!bool true', 'true'),
+      ('!!bool "true"', 'true'),
       ('!!float 1e3', '1e3'),
       ('!!str 7', '7'),
       ('!local 7', '7'),
@@ -153,6 +154,10 @@ void main() {
     test('skillNameOf returns null for missing or null name', () {
       expect(skillNameOf(null), isNull);
       expect(skillNameOf(getNameNode(loadYamlNode('name:') as YamlMap)), isNull);
+    });
+
+    test('skillNameOf falls back to value string for non-scalar name nodes', () {
+      expect(skillNameOf(getNameNode(loadYamlNode('name: [a, b]') as YamlMap)), '[a, b]');
     });
   });
 

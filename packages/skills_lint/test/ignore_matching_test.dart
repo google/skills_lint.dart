@@ -202,5 +202,14 @@ void main() {
 
       expect(ignores.skills.containsKey('my-skill'), isFalse);
     });
+
+    test('copies an unmodifiable entry list before adding new baseline entries', () {
+      final ignores = SkillsIgnores(skills: {'my-skill': const <IgnoreEntry>[]});
+      final ValidationResult result = _resultFor([_error(file: p.join(skillDir.path, 'SKILL.md'))]);
+
+      updateBaselineForSkill(ignores, result, 'my-skill', skillDir);
+
+      expect(ignores.skills['my-skill']!.map((e) => e.identity), [('test-rule', 'SKILL.md', null)]);
+    });
   });
 }

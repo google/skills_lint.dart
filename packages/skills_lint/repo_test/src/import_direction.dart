@@ -314,7 +314,11 @@ String? _forbiddenIoReference(AstNode node, Set<String> ioPrefixes) {
   if (node is! SimpleIdentifier) {
     return null;
   }
-  if (node.parent is Combinator || node.parent is Label) {
+  if (switch (node.parent) {
+    Combinator() || Label() || ImportDirective() => true,
+    ConstructorFieldInitializer(:final SimpleIdentifier fieldName) when fieldName == node => true,
+    _ => false,
+  }) {
     return null;
   }
   final String name = node.name;

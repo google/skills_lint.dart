@@ -109,6 +109,39 @@ void main() {
       );
     });
 
+    test('rejects an object entry with a non-String prompt', () {
+      expect(
+        errorsFor([
+          {
+            keyPrompt: 42,
+            keyPermittedCoTriggers: ['peer-skill'],
+          },
+        ]),
+        [contains('must be a String')],
+      );
+    });
+
+    test('rejects an object entry whose permitted_co_triggers is not a List', () {
+      expect(
+        errorsFor([
+          {keyPrompt: 'Author a rule', keyPermittedCoTriggers: 'peer-skill'},
+        ]),
+        [contains('non-empty list')],
+      );
+    });
+
+    test('rejects non-String entries inside permitted_co_triggers', () {
+      expect(
+        errorsFor([
+          {
+            keyPrompt: 'Author a rule',
+            keyPermittedCoTriggers: [42],
+          },
+        ]),
+        [contains('entries must be Strings')],
+      );
+    });
+
     test('rejects a duplicate prompt across string and object entries', () {
       expect(
         errorsFor([

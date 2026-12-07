@@ -114,24 +114,24 @@ class FixWorkflow {
 
     final String currentDirectoryName = p.basename(skillDir.path);
     FixOutcome outcome = plan.outcome;
-    ApplyResult applied = plan.preflight;
-    if (outcome.content != plan.context.rawContent) {
-      applied = await plan.writer.apply(skillDir, outcome.content, outcome.directoryName);
-      if (applied is RenameBlocked) {
-        // Only the rename failed, before anything was written.
-        outcome = await _planWithoutRename(plan.fixer, result, applied);
-        if (outcome.content != plan.context.rawContent) {
-          // The plan keeps the directory name, so this apply only writes.
-          applied = await plan.writer.apply(skillDir, outcome.content, outcome.directoryName);
-        }
-      }
-    }
-
-    _reportOutcome(currentDirectoryName, outcome);
     if (outcome.content == plan.context.rawContent) {
+      _reportOutcome(currentDirectoryName, outcome);
       return FixRunResult(result: result, directory: skillDir);
     }
 
+    ApplyResult applied = await plan.writer.apply(skillDir, outcome.content, outcome.directoryName);
+    if (applied is RenameBlocked) {
+      // Only the rename failed, before anything was written.
+      outcome = await _planWithoutRename(plan.fixer, result, applied);
+      if (outcome.content == plan.context.rawContent) {
+        _reportOutcome(currentDirectoryName, outcome);
+        return FixRunResult(result: result, directory: skillDir);
+      }
+      // The plan keeps the directory name, so this apply only writes.
+      applied = await plan.writer.apply(skillDir, outcome.content, outcome.directoryName);
+    }
+
+    _reportOutcome(currentDirectoryName, outcome);
     return _finishApply(
       applied: applied,
       skillDir: skillDir,
@@ -164,7 +164,7 @@ class FixWorkflow {
     if (preflight is RenameBlocked) {
       outcome = await _planWithoutRename(fixer, result, preflight);
     }
-    return (context: context, fixer: fixer, writer: writer, outcome: outcome, preflight: preflight);
+    return (context: context, fixer: fixer, writer: writer, outcome: outcome);
   }
 
   static SkillContext? _fixableContext(Directory skillDir, ValidationResult result) {
@@ -269,5 +269,4 @@ typedef _FixPlan = ({
   SkillFixer fixer,
   SkillWriter writer,
   FixOutcome outcome,
-  ApplyResult preflight,
 });

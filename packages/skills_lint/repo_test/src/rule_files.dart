@@ -18,6 +18,7 @@ List<String> publicTypeNames(Source source) => [
 
 String? _typeName(CompilationUnitMember member) => switch (member) {
   final ClassDeclaration type => type.namePart.typeName.lexeme,
+  final ClassTypeAlias type => type.name.lexeme,
   final EnumDeclaration type => type.namePart.typeName.lexeme,
   final MixinDeclaration type => type.name.lexeme,
   final ExtensionTypeDeclaration type => type.primaryConstructor.typeName.lexeme,

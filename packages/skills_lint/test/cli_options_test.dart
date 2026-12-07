@@ -6,7 +6,10 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/output_format.dart';
+import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
+import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
+import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:test/test.dart';
 
 CliOptions _expectRun(List<String> args) {
@@ -165,7 +168,7 @@ void main() {
       (args: ['--fix', '--fix-apply'], preview: false, write: true, deprecatedAlias: true),
       (
         args: ['--fix', '--fix-apply', '--dry-run'],
-        preview: true,
+        preview: false,
         write: true,
         deprecatedAlias: true,
       ),
@@ -197,6 +200,27 @@ void main() {
     test('preserves empty string when --ignore-file= is passed', () {
       final CliOptions options = _expectRun(const ['--ignore-file=']);
       expect(options.ignoreFileOverride, '');
+    });
+  });
+
+  group('rule severity and fix flag overrides', () {
+    test('maps --no-<rule> to AnalysisSeverity.disabled', () {
+      final CliOptions options = _expectRun(const ['--no-${ValidYamlMetadataRule.ruleName}']);
+
+      expect(
+        options.resolvedRuleConfigs[ValidYamlMetadataRule.ruleName]?.severity,
+        AnalysisSeverity.disabled,
+      );
+    });
+
+    test('maps --<rule>-fix and --no-<rule>-fix to mayFix overrides', () {
+      final CliOptions options = _expectRun(const [
+        '--${NameFormatRule.ruleName}-fix',
+        '--no-${AbsolutePathsRule.ruleName}-fix',
+      ]);
+
+      expect(options.resolvedRuleConfigs[NameFormatRule.ruleName]?.mayFix, isTrue);
+      expect(options.resolvedRuleConfigs[AbsolutePathsRule.ruleName]?.mayFix, isFalse);
     });
   });
 }
