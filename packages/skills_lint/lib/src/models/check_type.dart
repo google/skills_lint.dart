@@ -37,12 +37,12 @@ class CheckType {
   /// [parameterName] for this check.
   String parameterFlag(String parameterName) => '$name-$parameterName';
 
-  /// Validates the given [parameters] against this check's [parameterSchema]
-  /// and [parameterConstraints].
+  /// Validates the given [parameters] against [parameterSchema] and
+  /// [parameterConstraints].
   ///
-  /// Returns a list of error messages for any unrecognized parameters, type
-  /// mismatches, or values that break a [ParameterConstraint]. Null values
-  /// clear a parameter and are not checked.
+  /// Produces an error message for each unrecognized parameter, type mismatch,
+  /// or value that breaks a [ParameterConstraint]. Null values clear a
+  /// parameter and are not checked.
   List<String> validateParameters(CustomRuleParameters parameters) {
     final List<String> errors = [];
     for (final String key in parameters.params.keys) {
@@ -50,7 +50,7 @@ class CheckType {
         errors.add('Unrecognized parameter "$key" for rule "$name".');
         continue;
       }
-      final String? error = _validateValue(key, parameters.params[key]);
+      final String? error = validateParameterValue(key, parameters.params[key]);
       if (error != null) {
         errors.add(error);
       }
@@ -58,22 +58,15 @@ class CheckType {
     return errors;
   }
 
-  /// Validates only the parameters in [parameters] that declare a
-  /// [ParameterConstraint], checking both their [RuleParameterType] and the
-  /// constraint.
+  /// Validates the values of every recognized parameter in [parameters]
+  /// against [parameterSchema] and [parameterConstraints].
   ///
-  /// Unconstrained and unrecognized parameters are ignored. CLI flags and
-  /// parameters supplied through the Dart API use this so that only
-  /// parameters that need validation are rejected before a rule is built.
-  List<String> validateConstrainedParameters(CustomRuleParameters parameters) {
+  /// Unrecognized parameters are ignored. Null values clear a parameter and
+  /// are not checked.
+  List<String> validateParameterValues(CustomRuleParameters parameters) {
     final List<String> errors = [];
     for (final String key in parameters.params.keys) {
-      final bool isConstrained =
-          parameterConstraints.containsKey(key) && parameterSchema.containsKey(key);
-      if (!isConstrained) {
-        continue;
-      }
-      final String? error = _validateValue(key, parameters.params[key]);
+      final String? error = validateParameterValue(key, parameters.params[key]);
       if (error != null) {
         errors.add(error);
       }
@@ -81,11 +74,16 @@ class CheckType {
     return errors;
   }
 
-  String? _validateValue(String key, Object? actualValue) {
+  /// Validation error for [actualValue] of parameter [key], or `null` if
+  /// [actualValue] is valid, `null`, or [key] is not in [parameterSchema].
+  String? validateParameterValue(String key, Object? actualValue) {
     if (actualValue == null) {
       return null;
     }
-    final RuleParameterType expectedType = parameterSchema[key]!;
+    final RuleParameterType? expectedType = parameterSchema[key];
+    if (expectedType == null) {
+      return null;
+    }
     if (!expectedType.isValid(actualValue)) {
       return 'Invalid value/type for parameter "$key" in rule "$name". '
           'Expected ${expectedType.description}, got "$actualValue".';

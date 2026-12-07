@@ -6,7 +6,6 @@ import 'fixable_rule.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/custom_rule_parameters.dart';
-import 'models/parameter_constraint.dart';
 import 'models/rule_parameter_type.dart';
 import 'models/skill_rule.dart';
 import 'rules/absolute_paths_rule.dart';
@@ -118,10 +117,10 @@ class RuleRegistry {
 
   /// Creates a rule instance by name, or returns null if not a class-based rule.
   ///
-  /// Throws an [ArgumentError] if a parameter in [parameters] that declares a
-  /// [ParameterConstraint] fails [CheckType.validateConstrainedParameters].
-  /// Configuration files and CLI flags are validated earlier; this check
-  /// covers parameters supplied through the Dart API.
+  /// Throws an [ArgumentError] if a parameter in [parameters] fails
+  /// [CheckType.validateParameterValues]. Configuration files and CLI flags
+  /// are validated earlier; this check covers parameters supplied through the
+  /// Dart API.
   static SkillRule? createRule(
     String name,
     AnalysisSeverity severity, [
@@ -184,7 +183,7 @@ class RuleRegistry {
       return;
     }
     final CheckType? check = allChecks.where((CheckType c) => c.name == name).firstOrNull;
-    final List<String> errors = check?.validateConstrainedParameters(parameters) ?? const [];
+    final List<String> errors = check?.validateParameterValues(parameters) ?? const [];
     if (errors.isNotEmpty) {
       throw ArgumentError(errors.join('\n'));
     }

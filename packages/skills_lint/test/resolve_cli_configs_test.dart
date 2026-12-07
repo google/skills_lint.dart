@@ -180,5 +180,19 @@ void main() {
         ),
       );
     });
+
+    test('throws FormatException when regExp parameter is passed an invalid pattern', () {
+      final ArgResults results = createParser().parse(['--$mockCheckName-pattern=[']);
+      expect(
+        () => resolveRuleConfigsFromCli(results),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('"pattern"'), contains('Expected RegExp')),
+          ),
+        ),
+      );
+    });
   });
 }
