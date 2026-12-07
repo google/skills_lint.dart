@@ -69,7 +69,8 @@ class PubArchiveIncludesSkillRule extends SkillRule {
       case PubArchiveNotApplicable():
         return const [];
       case PubArchiveUnavailable(:final String? packageRoot)
-          when packageRoot != null && !_isPublishedSkill(context, packageRoot):
+          when packageRoot != null &&
+              !isPublishedPackageSkill(_skillPath(context), packageRoot: packageRoot):
         return const [];
       case PubArchiveUnavailable(:final String reason):
         return [_error(reason)];
@@ -83,10 +84,10 @@ class PubArchiveIncludesSkillRule extends SkillRule {
     required String packageRoot,
     required Set<String> files,
   }) {
-    if (!_isPublishedSkill(context, packageRoot)) {
+    final String skillPath = _skillPath(context);
+    if (!isPublishedPackageSkill(skillPath, packageRoot: packageRoot)) {
       return const [];
     }
-    final String skillPath = p.normalize(context.directory.absolute.path);
     final String skillFile = archivePathOf(
       p.join(skillPath, SkillContext.skillFileName),
       packageRoot: packageRoot,
@@ -215,12 +216,8 @@ class PubArchiveIncludesSkillRule extends SkillRule {
     };
   }
 
-  /// Whether the skill is a direct child of `<packageRoot>/skills/`.
-  static bool _isPublishedSkill(SkillContext context, String packageRoot) =>
-      isPublishedPackageSkill(
-        p.normalize(context.directory.absolute.path),
-        packageRoot: packageRoot,
-      );
+  /// Normalized absolute path of [context]'s skill directory.
+  static String _skillPath(SkillContext context) => p.normalize(context.directory.absolute.path);
 
   ValidationError _error(String message, {SourceRegion? region}) => ValidationError(
     ruleId: name,

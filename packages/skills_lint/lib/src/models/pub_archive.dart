@@ -6,11 +6,13 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 /// Directory under a Dart package root that holds published skills.
+@internal
 const String publishedSkillsDirectoryName = 'skills';
 
 /// Whether [skillPath] is a direct child of `<packageRoot>/skills/`.
 ///
 /// [skillPath] and [packageRoot] must be normalized absolute paths.
+@internal
 bool isPublishedPackageSkill(String skillPath, {required String packageRoot}) =>
     p.dirname(skillPath) == p.join(packageRoot, publishedSkillsDirectoryName);
 

@@ -53,20 +53,36 @@ String? resolveGitExecutable({
 /// The directory that SARIF `%SRCROOT%` and relative artifact URIs resolve
 /// against by default.
 ///
-/// Runs `git rev-parse --show-toplevel` and falls back to [Directory.current]
+/// Runs `git rev-parse --show-toplevel` using [gitExecutable] and [runProcess],
+/// and falls back to [fallbackDirectory] (defaulting to [Directory.current])
 /// when `git` is unavailable or the working directory is outside a git
 /// repository.
-String resolveDefaultRootDirectory() => _findGitRoot() ?? Directory.current.path;
+///
+/// The parameters default to the host's values.
+String resolveDefaultRootDirectory({
+  String? Function()? gitExecutable,
+  ProcessResult Function(String executable, List<String> arguments)? runProcess,
+  String? fallbackDirectory,
+}) =>
+    _findGitRoot(
+      gitExecutable: gitExecutable ?? resolveGitExecutable,
+      runProcess: runProcess ?? Process.runSync,
+    ) ??
+    fallbackDirectory ??
+    Directory.current.path;
 
-String? _findGitRoot() {
-  final String? git = resolveGitExecutable();
+String? _findGitRoot({
+  required String? Function() gitExecutable,
+  required ProcessResult Function(String executable, List<String> arguments) runProcess,
+}) {
+  final String? git = gitExecutable();
   if (git == null) {
     // No `git.exe` outside the current directory on Windows.
     return null;
   }
   final ProcessResult result;
   try {
-    result = Process.runSync(git, ['rev-parse', '--show-toplevel']);
+    result = runProcess(git, const ['rev-parse', '--show-toplevel']);
   } on ProcessException {
     // `git` is not installed or not on PATH.
     return null;

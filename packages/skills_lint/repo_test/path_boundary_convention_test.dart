@@ -76,7 +76,7 @@ const Map<String, ({int calls, String owns})> _boundaryFiles = {
         'that pass an unanchored SkillContext directly',
   ),
   'lib/src/rules/pub_archive_includes_skill_rule.dart': (
-    calls: 2,
+    calls: 1,
     owns:
         'resolves context.directory to an absolute path when checking <packageRoot>/skills/ '
         'and computing archive-relative paths for callers that pass an unanchored SkillContext',
