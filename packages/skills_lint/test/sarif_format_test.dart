@@ -590,6 +590,8 @@ Body content
       final baseIds = run['originalUriBaseIds']! as Map<String, Object?>;
       final srcRoot = baseIds['%SRCROOT%']! as Map<String, Object?>;
       expect(srcRoot['uri'], equals(Uri.directory(tempDir.path).toString()));
+      final srcRootDescription = srcRoot['description']! as Map<String, Object?>;
+      expect(srcRootDescription['text'], equals('The root directory for all project files.'));
 
       final firstResult = (run['results']! as List<Object?>).first! as Map<String, Object?>;
       final firstLoc = (firstResult['locations']! as List<Object?>).first! as Map<String, Object?>;

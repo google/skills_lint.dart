@@ -30,11 +30,11 @@ import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/skill_fixer.dart';
-import 'package:skills_lint/src/skill_writer.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 
+import 'src/fake_skill_writers.dart';
 import 'test_utils.dart';
 
 /// A rule with one error per missing `x` up to [target], whose fix adds a
@@ -82,18 +82,6 @@ class _ThrowingFixRule extends SkillRule implements FixableRule {
   @override
   Future<String> fix(SkillContext context, {Set<String> ignoredSubjects = const {}}) =>
       throw StateError('broken fixer');
-}
-
-/// A writer that renames the skill, then fails as if both the write and
-/// undoing the rename failed.
-class _RenamesThenFailsWriter extends SkillWriter {
-  _RenamesThenFailsWriter(super.reporter);
-
-  @override
-  Future<ApplyResult> apply(Directory skill, String content, String wantedName) async {
-    final Directory renamed = await skill.rename(p.join(skill.parent.path, wantedName));
-    return WriteFailed(const FileSystemException('Cannot open file'), dir: renamed);
-  }
 }
 
 void main() {
@@ -352,7 +340,7 @@ void main() {
       },
       fix: true,
       fixApply: true,
-      skillWriter: _RenamesThenFailsWriter.new,
+      skillWriter: RenamesThenFailsWriter.new,
     );
 
     await IOOverrides.runZoned(

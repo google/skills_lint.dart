@@ -244,6 +244,7 @@ void main() {
       final IgnoresLoad saved = await SkillsIgnoresStorage().load(ignorePath);
       expect(saved.problems, isEmpty);
       expect(saved.ignores.skills.keys, containsAll(['new-skill', 'unvisited-skill']));
+      // Check raw JSON too because SkillsIgnoresStorage.load omits skills with empty entry lists.
       final rawSkills =
           (jsonDecode(File(ignorePath).readAsStringSync())
                   as Map<String, dynamic>)[SkillsIgnores.skillsKey]
@@ -320,6 +321,7 @@ void main() {
       final IgnoresLoad saved = await SkillsIgnoresStorage().load(newIgnorePath);
       expect(saved.problems, isEmpty);
       expect(saved.ignores.skills.keys, equals(['new-skill']));
+      // Check raw JSON too because SkillsIgnoresStorage.load omits skills with empty entry lists.
       final rawSkills =
           (jsonDecode(File(newIgnorePath).readAsStringSync())
                   as Map<String, dynamic>)[SkillsIgnores.skillsKey]

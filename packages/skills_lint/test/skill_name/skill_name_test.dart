@@ -120,6 +120,7 @@ void main() {
       ('0x1f', '0x1f'),
       ("'123'", '123'),
       ('!!int 7', '7'),
+      ('!!int\t7', '7'),
       ('!!int "7"', '"7"'),
       ("!!int '7'", "'7'"),
       ('!!bool true', 'true'),
@@ -131,7 +132,10 @@ void main() {
       ('!!int  # comment\n  7', '7'),
       ('!!int\r\n  # comment\r\n  7', '7'),
     ]) {
-      final String label = name.replaceAll('\r', r'\r').replaceAll('\n', r'\n');
+      final String label = name
+          .replaceAll('\r', r'\r')
+          .replaceAll('\n', r'\n')
+          .replaceAll('\t', r'\t');
       test('skillNameOf reads name: $label as "$text"', () {
         final SkillContext context = createTestSkillContext(
           directory: Directory(p.join('skills', 'my-skill')),

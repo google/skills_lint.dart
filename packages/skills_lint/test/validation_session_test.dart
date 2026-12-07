@@ -23,12 +23,12 @@ import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
-import 'package:skills_lint/src/skill_writer.dart';
 import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 
+import 'src/fake_skill_writers.dart';
 import 'test_utils.dart';
 
 void main() {
@@ -198,25 +198,34 @@ void main() {
         sarifSession.emitFormattedOutput(sarifBuffer);
         expect(sarifBuffer.toString(), equals('${sarifSession.toSarifJson()}\n'));
 
-        expect(
-          encodeJsonResults(jsonSession.results, pretty: false),
-          equals(jsonSession.toJsonOutput(pretty: false)),
+        final String compactJson = encodeJsonResults(jsonSession.results, pretty: false);
+        expect(compactJson, isNot(contains('\n')));
+        expect(jsonDecode(compactJson), isA<List<Object?>>());
+        expect(jsonSession.toJsonOutput(pretty: false), equals(compactJson));
+
+        final String compactSarif = encodeSarifResults(
+          sarifSession.results,
+          customRules: sarifSession.customRules,
+          pretty: false,
+          toolVersion: '1.2.3',
+          rootDirectory: rootDir.path,
         );
+        expect(compactSarif, isNot(contains('\n')));
+        final decodedSarif = jsonDecode(compactSarif) as Map<String, Object?>;
+        final run = (decodedSarif['runs']! as List<Object?>).single! as Map<String, Object?>;
+        final tool = run['tool']! as Map<String, Object?>;
+        final driver = tool['driver']! as Map<String, Object?>;
+        expect(driver['version'], equals('1.2.3'));
+        final baseIds = run['originalUriBaseIds']! as Map<String, Object?>;
+        final srcRoot = baseIds['%SRCROOT%']! as Map<String, Object?>;
+        expect(srcRoot['uri'], equals(Uri.directory(rootDir.path).toString()));
         expect(
-          encodeSarifResults(
-            sarifSession.results,
-            customRules: sarifSession.customRules,
+          sarifSession.toSarifJson(
             pretty: false,
             toolVersion: '1.2.3',
             rootDirectory: rootDir.path,
           ),
-          equals(
-            sarifSession.toSarifJson(
-              pretty: false,
-              toolVersion: '1.2.3',
-              rootDirectory: rootDir.path,
-            ),
-          ),
+          equals(compactSarif),
         );
       },
     );
@@ -827,7 +836,7 @@ void _registerSessionStateTableTests() {
               severity: AnalysisSeverity.warning,
             ),
           },
-          skillWriter: _WriteFailingWriter.new,
+          skillWriter: WriteFailingWriter.new,
         );
 
         final bool shouldContinue = await session.processSkillRoot(root.path);
@@ -839,14 +848,6 @@ void _registerSessionStateTableTests() {
       },
     );
   });
-}
-
-class _WriteFailingWriter extends SkillWriter {
-  _WriteFailingWriter(super.reporter);
-
-  @override
-  Future<ApplyResult> apply(Directory skill, String content, String wantedName) async =>
-      WriteFailed(const FileSystemException('Cannot open file'), dir: skill);
 }
 
 /// Sets POSIX permission [mode] on [path].

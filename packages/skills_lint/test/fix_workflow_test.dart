@@ -16,6 +16,7 @@ import 'package:skills_lint/src/skill_fixer.dart';
 import 'package:skills_lint/src/skill_writer.dart';
 import 'package:test/test.dart';
 
+import 'src/fake_skill_writers.dart';
 import 'test_utils.dart';
 
 class _RecordingReporter extends Reporter {
@@ -75,36 +76,18 @@ class _RecordingReporter extends Reporter {
   }
 
   @override
+  void onRenamedButNotWritten({
+    required String fromPath,
+    required String toPath,
+    required Object writeError,
+    required Object undoError,
+  }) {
+    events.add('onRenamedButNotWritten:${p.basename(fromPath)}->${p.basename(toPath)}');
+  }
+
+  @override
   void onSessionComplete(List<ValidationResult> results, {List<SkillRule> customRules = const []}) {
     // Unused by FixWorkflow tests.
-  }
-}
-
-class _WriteFailingWriter extends SkillWriter {
-  _WriteFailingWriter(this._reporter) : super(_reporter);
-
-  final Reporter _reporter;
-
-  @override
-  Future<ApplyResult> apply(Directory skill, String content, String wantedName) async {
-    _reporter.onWriteFailed(
-      skillMdPath: p.join(skill.path, SkillContext.skillFileName),
-      error: const FileSystemException('Cannot open file'),
-    );
-    return WriteFailed(const FileSystemException('Cannot open file'), dir: skill);
-  }
-}
-
-class _RenamesThenFailsWriter extends SkillWriter {
-  _RenamesThenFailsWriter(this._reporter) : super(_reporter);
-
-  final Reporter _reporter;
-
-  @override
-  Future<ApplyResult> apply(Directory skill, String content, String wantedName) async {
-    final Directory renamed = await skill.rename(p.join(skill.parent.path, wantedName));
-    _reporter.onSkillRenamed(p.basename(skill.path), wantedName);
-    return WriteFailed(const FileSystemException('Cannot open file'), dir: renamed);
   }
 }
 
@@ -415,7 +398,7 @@ void main() {
     );
     final Validator validator = trailingWhitespaceValidator();
     final ValidationResult initial = await validator.validate(skillDir);
-    final workflow = FixWorkflow(reporter: reporter, skillWriterFor: _WriteFailingWriter.new);
+    final workflow = FixWorkflow(reporter: reporter, skillWriterFor: WriteFailingWriter.new);
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
@@ -443,7 +426,7 @@ void main() {
     );
     final Validator validator = renameAndWhitespaceValidator();
     final ValidationResult initial = await validator.validate(skillDir);
-    final workflow = FixWorkflow(reporter: reporter, skillWriterFor: _RenamesThenFailsWriter.new);
+    final workflow = FixWorkflow(reporter: reporter, skillWriterFor: RenamesThenFailsWriter.new);
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
@@ -462,7 +445,7 @@ void main() {
     expect(p.basename(run.directory.path), equals('pkg-target'));
     expect(identical(run.result, initial), isFalse);
     expect(reporter.events, [
-      'onSkillRenamed:target->pkg-target',
+      'onRenamedButNotWritten:target->pkg-target',
       'onRenamed:pkg-target',
       'revalidate:pkg-target',
       'onFixedSkillValidationComplete:dryRun=false:valid=false',
