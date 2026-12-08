@@ -4,6 +4,7 @@
 
 import 'package:source_span/source_span.dart';
 
+import 'cli_options.dart';
 import 'models/config_location.dart';
 import 'models/config_problem.dart';
 
@@ -38,7 +39,7 @@ String configProblemReport(List<ConfigProblem> problems, {required bool ignored}
   lines.add(
     ignored
         ? 'skills_lint ran without ${total == 1 ? 'this entry' : 'these $total entries'}$inFile '
-              'because of --allow-misconfigured-keys.'
+              'because of --${CliOptions.allowMisconfiguredKeysFlag}.'
         : 'skills_lint did not run. Fix ${total == 1 ? 'this error' : 'these $total errors'}$inFile '
               'and run again.',
   );

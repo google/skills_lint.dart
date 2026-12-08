@@ -171,7 +171,9 @@ Future<Configuration?> _loadConfig({
       config = await ConfigParser.loadConfig(path: configPath);
     } on FileSystemException catch (e) {
       if (format == OutputFormat.json) {
-        _writeConfigErrorsJson([ConfigProblem(e.message)], fallbackFile: e.path ?? '');
+        _writeConfigErrorsJson([
+          ConfigProblem(e.message),
+        ], fallbackFile: e.path ?? resolveConfigPath(path: configPath));
       } else {
         skillsLintLogger.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
       }

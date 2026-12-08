@@ -618,6 +618,7 @@ class ConfigParser {
   ) {
     final Object? fix = value[RuleConfig.keyFix];
     if (fix != null && !RuleRegistry.fixableRuleNames.contains(ruleName)) {
+      // `fix` is set, so a key named `fix` exists and firstWhere finds it.
       final Object? fixKeyNode = value.nodes.keys.firstWhere(
         (Object? key) => key.toString() == RuleConfig.keyFix,
       );
