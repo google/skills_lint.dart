@@ -152,7 +152,7 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `-c`, `--config`: Path to a configuration file. Defaults to `skills_lint.yaml` in the current directory. Paths declared inside a configuration file resolve relative to that file's directory.
 - `--ignore-config`: Ignore the YAML configuration file entirely.
 - `--ignore-file`: Path to a JSON file listing lints to ignore for the run. Each entry names a `rule_id` and a `file_name`. An optional `subject` limits the entry to the findings about one thing in that file; [`RULES.md`](RULES.md) says which rules set one, and in what format.
-- `--allow-write`: A directory that `--fix` and `--generate-baseline` may write in, in addition to the directories being scanned. Can be passed multiple times. `--allow-write /` turns the check off.
+- `--allow-write`: A directory that `--fix` and `--generate-baseline` may write in, in addition to the directories being scanned. Takes a directory path, not a glob or regular expression, and can be passed multiple times. Writes still go through the check, but every path is under `/`, so `--allow-write /` allows writes anywhere.
 - `--generate-baseline`: Write every current error into `skills_lint_ignore.json` so existing violations are ignored on future runs. Entries it can't read are not carried over, and it prints a message naming the skills they belonged to.
 - `--[no-]check-trailing-whitespace`: Enable/disable checking for trailing whitespace. (Disabled by default).
 - `--[no-]frontmatter-inline-comment`: Enable/disable checking for inline YAML comments on unquoted frontmatter values. (Disabled by default).

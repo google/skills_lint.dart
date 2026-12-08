@@ -97,9 +97,10 @@ class CliOptions {
   /// An empty string indicates `--ignore-file=` was passed explicitly.
   final String? ignoreFileOverride;
 
-  /// Directories passed with `--allow-write`, unanchored.
+  /// Directory paths passed with `--allow-write`, unanchored.
   ///
-  /// The file system root allows writes anywhere.
+  /// Each is a path, not a glob or pattern. Every path under the file system
+  /// root passes the write check, so the root allows writes anywhere.
   final List<String> allowWrite;
 
   /// Per-rule severity, fixability, and parameter overrides from CLI flags.
@@ -380,8 +381,8 @@ ArgParser createArgParser() {
       CliOptions.allowWriteOption,
       help:
           'A directory that --fix and --generate-baseline may write in, in addition to '
-          'the directories being scanned. Pass the file system root, such as /, to '
-          'allow writes anywhere.',
+          'the directories being scanned. Takes a path, not a glob or pattern. The file '
+          'system root, such as /, allows every path.',
     )
     ..addFlag(
       CliOptions.generateBaselineFlag,

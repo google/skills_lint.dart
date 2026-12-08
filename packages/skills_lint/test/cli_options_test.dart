@@ -119,6 +119,12 @@ void main() {
       expect((result as CliUsageError).message, contains('--not-a-flag'));
     });
 
+    test('reports usage error for --no-allow-write', () {
+      final CliParseResult result = parseCliArgs(const ['--no-allow-write']);
+      expect(result, isA<CliUsageError>());
+      expect((result as CliUsageError).message, contains('--no-allow-write'));
+    });
+
     test('reports usage error for an invalid --format value', () {
       final CliParseResult result = parseCliArgs(const ['--format', 'xml']);
       expect(result, isA<CliUsageError>());

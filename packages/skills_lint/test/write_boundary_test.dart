@@ -107,6 +107,12 @@ void main() {
       expect(boundary.refusal(p.join(root.path, 'other.json')), isNotNull);
     });
 
+    test('reads an allowed directory as a path, not a glob', () {
+      final boundary = WriteBoundary(inside.path, allowed: [p.join(root.path, '*')]);
+
+      expect(boundary.refusal(p.join(outside.path, 'a.json')), isNotNull);
+    });
+
     test('accepts anything without a boundary', () {
       expect(const WriteBoundary.none().refusal(p.join(outside.path, 'a.json')), isNull);
     });

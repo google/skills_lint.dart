@@ -106,30 +106,7 @@ void defineCliTests() {
       expect(stderr, refused(p.join(skill.path, 'SKILL.md')));
     });
 
-    test('--fix --dry-run fails for a refused write when only warnings remain', () async {
-      final Directory real = await createDummySkill(
-        outside,
-        name: 'real',
-        skillContent: '${_skillNamed('evil')}Trailing space \n',
-      );
-      final skills = Directory(p.join(repo.path, 'skills'))..createSync();
-      Link(p.join(skills.path, 'evil')).createSync(real.path);
-      writeConfig(
-        path: 'skills',
-        rules: const {
-          'check-trailing-whitespace': RuleConfigPatch(severity: AnalysisSeverity.warning),
-        },
-      );
-
-      // Without --fix, the warning alone passes the run.
-      await run([], exitCode: 0);
-      final String stderr = await run(['--fix', '--dry-run'], exitCode: 1);
-
-      expect(stderr, refused(p.join(skills.path, 'evil', 'SKILL.md')));
-      expect(File(p.join(real.path, 'SKILL.md')).readAsStringSync(), contains('Trailing space \n'));
-    });
-
-    test('--allow-write with the file system root turns the check off', () async {
+    test('--allow-write with the file system root allows writes anywhere', () async {
       final Directory real = await createDummySkill(
         outside,
         name: 'real',
@@ -433,7 +410,7 @@ void defineCliTests() {
       expect(File(p.join(skill.path, 'SKILL.md')).readAsStringSync(), contains('Trailing space\n'));
     });
 
-    test('--fix fails for a refused rename when only warnings remain', () async {
+    test('a refused write fails --fix and --fix --dry-run when only warnings remain', () async {
       File(p.join(repo.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
       final skills = Directory(p.join(repo.path, 'skills'))..createSync();
       await createDummySkill(
@@ -452,9 +429,11 @@ void defineCliTests() {
 
       // Without --fix, the warning alone passes the run.
       await run([], exitCode: 0);
-      final String stderr = await run(['--fix'], exitCode: 1);
+      final String dryRunStderr = await run(['--fix', '--dry-run'], exitCode: 1);
+      final String fixStderr = await run(['--fix'], exitCode: 1);
 
-      expect(stderr, refused(p.join(skills.path, 'test-pkg-setup')));
+      expect(dryRunStderr, refused(p.join(skills.path, 'test-pkg-setup')));
+      expect(fixStderr, refused(p.join(skills.path, 'test-pkg-setup')));
       expect(Directory(escaped).existsSync(), isFalse);
     });
 
