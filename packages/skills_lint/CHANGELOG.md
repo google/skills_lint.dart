@@ -6,6 +6,7 @@
 
 ### Behavior changes
 
+- `--fast-fail` with `--generate-baseline` exits with usage error `64`, and `validateSkills` and `ValidationSession` throw `ArgumentError`, instead of exiting `1` or writing a partial baseline. [#242](https://github.com/google/skills_lint.dart/issues/242)
 - Callers driving `ValidationSession` directly now call `reportStaleIgnores()` after processing targets to emit stale ignore entries; `processIndividualSkill` and `processSkillRoot` no longer emit them. After a `--fast-fail` stop, only unused entries of validated skills are reported.
 
 ### Bug fixes

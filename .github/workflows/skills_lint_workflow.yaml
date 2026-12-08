@@ -201,7 +201,7 @@ jobs:
         uses: VeryGoodOpenSource/very_good_coverage@c953fca3e24a915e111cc6f55f03f756dcb3964c # v3 # zizmor: ignore[archived-uses]
         with:
           path: packages/skills_lint/coverage/lcov.info
-          min_coverage: 73
+          min_coverage: 90
           exclude: '**/*.g.dart'
 
   formatting:
