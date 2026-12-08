@@ -1803,6 +1803,7 @@ skills_lint:
         valid-yaml-metadat: error
     - path: other
       rules: not-a-map
+      write_allow: [ok, 8]
     - path: 5
 ''', reason: 'Tests error locations for invalid directory entry keys and types.'),
       );
@@ -1812,6 +1813,7 @@ skills_lint:
         startsWith('7'),
         startsWith('valid-yaml-metadat'),
         startsWith('not-a-map'),
+        startsWith('8]'),
         startsWith('5'),
       ], reason: config.parsingErrors.join('\n'));
     });
