@@ -623,15 +623,15 @@ skills_lint:
       expect(directory?.declaredPath, '.agents/skills');
       expect(directory?.source?.file, expectedFile);
       // Line 6: `directories:` on line 5 is followed by its entry.
-      expect(directory?.source?.line, 6);
+      expect(directory?.source?.region.startLine, 6);
       // Column 13: the quoted path value after `    - path: `.
-      expect(directory?.source?.column, 13);
+      expect(directory?.source?.region.startColumn, 13);
       expect(directory?.anchorDirectory, expectedAnchor);
 
       final TargetDeclaration? skill = declarationOf(config.individualSkillConfigs.single);
       expect(skill?.declaredPath, 'one/skill');
       // Line 8: `individual_skills:` on line 7 is followed by its entry.
-      expect(skill?.source?.line, 8);
+      expect(skill?.source?.region.startLine, 8);
     });
 
     test('records the line of an entry in a flow-style list', () {
@@ -644,9 +644,15 @@ skills_lint:
         sourcePath: p.join(tempDir.path, 'skills_lint.yaml'),
       );
 
-      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.line), [2, 2]);
+      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.region.startLine), [
+        2,
+        2,
+      ]);
       // Columns of `a` and `b`, the two path values on that line.
-      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.column), [24, 35]);
+      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.region.startColumn), [
+        24,
+        35,
+      ]);
     });
 
     test('names no file for content parsed without a source path', () {

@@ -11,7 +11,6 @@ import 'package:skills_lint/skills_lint.dart';
 import 'package:skills_lint/src/config_parser.dart' show configProblemsOf;
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/check_type.dart';
-import 'package:skills_lint/src/models/config_location.dart';
 import 'package:skills_lint/src/models/config_problem.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
@@ -1723,21 +1722,21 @@ skills_lint:
       return ConfigParser.loadConfig(path: configFile.path);
     }
 
-    /// The location of [problem], which must have one.
-    ConfigLocation locationOf(ConfigProblem problem) {
-      expect(problem.location, isNotNull, reason: 'No location for: ${problem.text}');
-      return problem.location!;
+    /// The region of [problem], which must have one.
+    SourceRegion locationOf(ConfigProblem problem) {
+      expect(problem.region, isNotNull, reason: 'No location for: ${problem.text}');
+      return problem.region!;
     }
 
     /// Reads the location of [problem] back from disk and returns the text
     /// from that line and column to the end of the line, so a test can check
     /// that the location points at the offending YAML.
     String textAt(ConfigProblem problem) {
-      final ConfigLocation location = locationOf(problem);
-      final int? column = location.column;
+      final SourceRegion region = locationOf(problem);
+      final int? column = region.startColumn;
       expect(column, isNotNull, reason: 'No column for: ${problem.text}');
-      final List<String> lines = File(location.file).readAsLinesSync();
-      return lines[location.line - 1].substring(column! - 1);
+      final List<String> lines = File(problem.file!).readAsLinesSync();
+      return lines[region.startLine - 1].substring(column! - 1);
     }
 
     test('point each top-level error at its line in the file', () async {
@@ -1766,11 +1765,15 @@ skills_lint:
         rawConfigYaml('just text\n', reason: 'Tests a configuration that is not a YAML map.'),
       );
 
-      final ConfigLocation location = locationOf(configProblemsOf(config).single);
-      expect(p.basename(location.file), 'skills_lint.yaml');
-      expect(location.line, 1);
-      expect(location.column, isNull, reason: 'The problem is about the whole document.');
-      expect(location.span, isNull);
+      final ConfigProblem problem = configProblemsOf(config).single;
+      expect(p.basename(problem.file!), 'skills_lint.yaml');
+      expect(locationOf(problem).startLine, 1);
+      expect(
+        problem.region?.startColumn,
+        isNull,
+        reason: 'The problem is about the whole document.',
+      );
+      expect(problem.span, isNull);
     });
 
     test('point each parameter error at its own key, not the rule', () async {
@@ -1859,7 +1862,7 @@ skills_lint:
         startsWith('loud'),
       ], reason: config.parsingErrors.join('\n'));
       final List<int> lines = [
-        for (final ConfigProblem problem in configProblemsOf(config)) locationOf(problem).line,
+        for (final ConfigProblem problem in configProblemsOf(config)) locationOf(problem).startLine,
       ];
       for (var i = 1; i < lines.length; i++) {
         expect(lines[i], greaterThan(lines[i - 1]), reason: config.parsingErrors.join('\n'));
@@ -1876,7 +1879,7 @@ skills_lint:
       );
 
       expect({
-        for (final ConfigProblem problem in configProblemsOf(config)) locationOf(problem).line,
+        for (final ConfigProblem problem in configProblemsOf(config)) locationOf(problem).startLine,
       }, hasLength(1));
       expect(config.parsingErrors, [contains('"zeta"'), contains('"alpha"')]);
     });
@@ -1901,7 +1904,7 @@ skills_lint:
       );
 
       expect(config.parsingErrors.single, contains('invalid YAML'));
-      expect(locationOf(configProblemsOf(config).single).line, greaterThan(1));
+      expect(locationOf(configProblemsOf(config).single).startLine, greaterThan(1));
     });
 
     test('suggest the closest name for a mistyped key, parameter or severity', () async {

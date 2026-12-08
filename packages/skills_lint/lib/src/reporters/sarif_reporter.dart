@@ -22,7 +22,11 @@ import 'text_reporter.dart';
 class SarifReporter extends Reporter {
   SarifReporter({super.out, super.err, this.quiet = false, this.printWarnings = true});
 
+  /// Whether the summary on [err] leaves out skill headers, as `-q` does
+  /// for `--format=text`.
   final bool quiet;
+
+  /// Whether the summary on [err] includes warnings.
   final bool printWarnings;
 
   /// Formats human-readable messages for [err] the way `--format=text` does.

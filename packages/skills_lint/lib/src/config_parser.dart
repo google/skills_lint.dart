@@ -18,6 +18,7 @@ import 'models/config_location.dart';
 import 'models/config_problem.dart';
 import 'models/custom_rule_parameters.dart';
 import 'models/rule_config.dart';
+import 'models/source_region.dart';
 import 'models/target_declaration.dart';
 import 'path_utils.dart';
 import 'rule_registry.dart';
@@ -116,10 +117,7 @@ class ConfigParser {
       final SourceSpan? span = e.span;
       final problem = sourceFile == null || span == null
           ? ConfigProblem('Failed to parse ${sourceFile ?? 'content'}: $e')
-          : ConfigProblem(
-              'invalid YAML: ${e.message}',
-              location: ConfigLocation.ofSpan(sourceFile, span),
-            );
+          : ConfigProblem.at('invalid YAML: ${e.message}', file: sourceFile, span: span);
       return Configuration._parsed(problems: [problem]);
     }
   }
@@ -151,19 +149,17 @@ class ConfigParser {
     if (yaml is! YamlMap) {
       // The problem is about the whole document. A scalar document loads as
       // a plain value without a span, so its problem is on line 1.
-      final ConfigLocation? location = switch (sourceFile) {
-        null => null,
-        final String file => ConfigLocation.ofDocument(
-          file,
-          line: yaml is YamlNode ? yaml.span.start.line + 1 : 1,
-        ),
-      };
+      final message = 'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.';
       return Configuration._parsed(
         problems: [
-          ConfigProblem(
-            'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.',
-            location: location,
-          ),
+          switch (sourceFile) {
+            null => ConfigProblem(message),
+            final String file => ConfigProblem.inDocument(
+              message,
+              file: file,
+              line: yaml is YamlNode ? yaml.span.start.line + 1 : 1,
+            ),
+          },
         ],
       );
     }
@@ -557,9 +553,9 @@ class ConfigParser {
       anchorDirectory,
     );
 
-    final ConfigLocation? source = sourceFile == null
+    final ({String file, SourceRegion region})? source = sourceFile == null
         ? null
-        : ConfigLocation.ofSpan(sourceFile, (dir.nodes[pathKey] ?? dir).span);
+        : (file: sourceFile, region: regionOf((dir.nodes[pathKey] ?? dir).span));
     return LintTargetConfig._parsed(
       path: canonicalizePath(path, baseDirectory: anchorDirectory),
       ruleConfigs: ruleConfigs,
@@ -774,8 +770,8 @@ class _ParsingErrors {
     // List.sort is not stable, so the recording order breaks ties.
     final order = List<int>.generate(_recorded.length, (int i) => i)
       ..sort((int a, int b) {
-        final int byLine = (_recorded[a].location?.line ?? 0).compareTo(
-          _recorded[b].location?.line ?? 0,
+        final int byLine = (_recorded[a].region?.startLine ?? 0).compareTo(
+          _recorded[b].region?.startLine ?? 0,
         );
         return byLine != 0 ? byLine : a.compareTo(b);
       });
@@ -793,7 +789,7 @@ class _ParsingErrors {
       _recorded.add(ConfigProblem(context == null ? message : '$context: $message'));
       return;
     }
-    _recorded.add(ConfigProblem(message, location: ConfigLocation.ofSpan(file, node.span)));
+    _recorded.add(ConfigProblem.at(message, file: file, span: node.span));
   }
 }
 

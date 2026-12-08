@@ -7,6 +7,7 @@ import 'package:source_span/source_span.dart';
 import 'cli_options.dart';
 import 'models/config_location.dart';
 import 'models/config_problem.dart';
+import 'models/source_region.dart';
 
 /// The text that the CLI prints for [problems].
 ///
@@ -21,7 +22,7 @@ String configProblemReport(List<ConfigProblem> problems, {required bool ignored}
   final kind = ignored ? 'warning' : 'error';
   final groups = <String?, List<ConfigProblem>>{};
   for (final problem in problems) {
-    (groups[problem.location?.file] ??= []).add(problem);
+    (groups[problem.file] ??= []).add(problem);
   }
   final lines = <String>[];
   for (final MapEntry<String?, List<ConfigProblem>> group in groups.entries) {
@@ -55,8 +56,8 @@ String configProblemReport(List<ConfigProblem> problems, {required bool ignored}
 Iterable<String> _problemLines(List<ConfigProblem> problems) {
   final List<String> locations = [
     for (final problem in problems)
-      if (problem.location case final ConfigLocation location)
-        formatConfigLocation(location)
+      if ((problem.file, problem.region) case (final String file, final SourceRegion region))
+        formatConfigLocation(file, region)
       else
         '',
   ];
@@ -71,7 +72,7 @@ Iterable<String> _problemLines(List<ConfigProblem> problems) {
           '  ${problems[i].message}'
         else
           '  ${locations[i].padRight(width)}  ${problems[i].message}',
-        ..._excerpt(problems[i].location?.span),
+        ..._excerpt(problems[i].span),
       ],
   ];
   final bool separate = blocks.any((List<String> block) => block.length > 1);
