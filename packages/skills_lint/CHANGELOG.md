@@ -1,5 +1,9 @@
 ## 0.5.5-wip
 
+### New rules
+
+- Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
+
 ### Bug fixes
 
 - Wrap non-`YamlException` errors thrown by `package:yaml` (such as `RangeError` on `!!float 1`) as `YamlException` so a malformed tagged scalar reports a YAML parse error instead of crashing the run. [#253](https://github.com/google/skills_lint.dart/issues/253)
