@@ -38,6 +38,9 @@ class CheckType {
   /// [RuleParameterType].
   final Map<String, ParameterConstraint> parameterConstraints;
 
+  // Formats the CLI option name for this check; move to lib/src/cli_options.dart
+  // before exporting CheckType.
+  // TODO(reidbaker-agent): https://github.com/google/skills_lint.dart/issues/163
   /// The CLI option name, without the leading `--`, that overrides
   /// [parameterName] for this check.
   String parameterFlag(String parameterName) => '$name-$parameterName';

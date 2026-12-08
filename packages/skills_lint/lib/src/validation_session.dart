@@ -62,8 +62,10 @@ class ValidationSession {
   ///   skill.
   /// * [quiet] controls whether success messages and other info logs are silenced.
   /// * [generateBaseline] controls whether the validation should output/update baseline ignores.
-  /// * [fix] controls whether to apply fixable rule modifications directly to files.
-  /// * [fixApply] is the deprecated flag indicating if fixes should be automatically applied.
+  /// * [fix] controls whether fixable rule modifications are previewed
+  ///   without writing to disk when [fixApply] is `false`.
+  /// * [fixApply] controls whether fixable rule modifications are written to
+  ///   disk, taking precedence over [fix].
   // TODO(reidbaker): Remove deprecated fixApply parameter on next major version bump. #73
   /// * [format] specifies the output format for diagnostics ([OutputFormat.text], [OutputFormat.json], [OutputFormat.sarif]).
   /// * [pubArchiveLoader] lists the files pub publishes. Tests pass one with a

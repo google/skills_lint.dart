@@ -9,18 +9,18 @@ library;
 
 import 'models/rule_config.dart';
 import 'models/skill_rule.dart';
+import 'models/validation_error.dart';
 import 'rule_registry.dart';
 import 'suggestions/closest_name.dart';
 import 'suggestions/did_you_mean.dart';
-import 'validator.dart';
 
 /// The rule names that a configuration can set.
 ///
-/// These are the built-in checks plus [Validator.skillFileInaccessible].
+/// These are the built-in checks plus [ValidationError.skillFileInaccessible].
 /// That one is not a check, but the validator reads its severity.
 Set<String> get configurableRuleNames => {
   ...RuleRegistry.ruleNames,
-  Validator.skillFileInaccessible,
+  ValidationError.skillFileInaccessible,
 };
 
 /// Describes [name], a configured rule name that is not in

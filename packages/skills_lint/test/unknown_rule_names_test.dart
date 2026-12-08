@@ -14,7 +14,7 @@ void main() {
   group('configurableRuleNames', () {
     test('includes built-in checks and skill-file-inaccessible', () {
       expect(configurableRuleNames, containsAll(RuleRegistry.ruleNames));
-      expect(configurableRuleNames, contains(Validator.skillFileInaccessible));
+      expect(configurableRuleNames, contains(ValidationError.skillFileInaccessible));
     });
 
     test('reflects changes to RuleRegistry.allChecks', () {

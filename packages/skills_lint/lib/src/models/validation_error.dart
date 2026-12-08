@@ -56,6 +56,9 @@ class ValidationError {
   /// JSON key for [markdownMessage].
   static const String keyMarkdownMessage = 'markdownMessage';
 
+  /// Rule ID reported when a `SKILL.md` file cannot be read.
+  static const String skillFileInaccessible = 'skill-file-inaccessible';
+
   /// The unique rule ID (e.g., 'description-too-long').
   final String ruleId;
 

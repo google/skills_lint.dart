@@ -11,6 +11,7 @@
 ### New features
 
 - Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey` and `ConfigParser.fixKey`.
+- Added `ValidationError.skillFileInaccessible` for the inaccessible-file rule ID, and deprecated `Validator.skillFileInaccessible`.
 
 ### Bug fixes
 

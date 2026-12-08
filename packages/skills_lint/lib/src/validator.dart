@@ -102,7 +102,8 @@ class Validator {
   static const String pathDoesNotExist = 'path-does-not-exist';
 
   /// The name of the special check for inaccessible files.
-  static const String skillFileInaccessible = 'skill-file-inaccessible';
+  @Deprecated('Use ValidationError.skillFileInaccessible instead.')
+  static const String skillFileInaccessible = ValidationError.skillFileInaccessible;
 
   /// The name of the special check for unexpected errors.
   static const String unexpectedError = 'unexpected-error';
@@ -227,10 +228,10 @@ class Validator {
     } on FileSystemException catch (e) {
       fatalErrors.add(
         ValidationError(
-          ruleId: skillFileInaccessible,
+          ruleId: ValidationError.skillFileInaccessible,
           file: skillMdFile.path,
           message: 'Failed to read ${SkillContext.skillFileName}: $e',
-          severity: _getSeverity(skillFileInaccessible, AnalysisSeverity.error),
+          severity: _getSeverity(ValidationError.skillFileInaccessible, AnalysisSeverity.error),
         ),
       );
       return null;

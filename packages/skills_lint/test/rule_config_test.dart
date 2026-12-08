@@ -222,5 +222,9 @@ void main() {
       expect(ConfigParser.severityKey, equals('severity'));
       expect(ConfigParser.fixKey, equals('fix'));
     });
+
+    test('deprecated Validator.skillFileInaccessible forwards to ValidationError', () {
+      expect(Validator.skillFileInaccessible, equals(ValidationError.skillFileInaccessible));
+    });
   });
 }
