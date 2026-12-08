@@ -100,26 +100,86 @@ void _setupLogger() {
   });
 }
 
-/// Validates that auto-fixing flags are not combined with structured machine formats.
-///
-/// Emits a usage error and returns  if an invalid combination is detected.
-bool _hasInvalidFixFormatCombination(
-  ArgResults results,
-  OutputFormat format,
-  ArgParser parser,
-  String formatStr,
-) {
-  final fixFlag = results[_fixFlag] as bool;
-  final fixApplyAlias = results[_fixApplyFlag] as bool;
-  if (hasInvalidFixFormatCombination(fix: fixFlag || fixApplyAlias, format: format)) {
-    _printUsage(
-      parser,
-      'Cannot combine --$_fixFlag with --$_formatOption=$formatStr: '
-      'applying fixes modifies files described by the report.',
-    );
-    return true;
+/// A CLI option condition built from a registered [Option] (a boolean flag
+/// with optional deprecated flag aliases, or a single-valued option matched
+/// against a specific value) that participates in an incompatible flag set.
+typedef _FlagCondition = ({Option option, String? value, List<Option> aliases});
+
+/// A set of mutually exclusive CLI flags with the user-facing explanation and
+/// next-step guidance shown when every flag in the set is active.
+typedef _IncompatibleFlagSet = ({List<_FlagCondition> flags, String reason, String guidance});
+
+_FlagCondition _flagCondition(Option option, {String? value, List<Option> aliases = const []}) =>
+    (option: option, value: value, aliases: aliases);
+
+/// Builds the sets of CLI flags that cannot be combined from the [Option]
+/// definitions registered on [parser].
+List<_IncompatibleFlagSet> _incompatibleFlagSets(ArgParser parser) {
+  Option optionOf(String name) => parser.options[name]!;
+
+  final Option fixOption = optionOf(_fixFlag);
+  final Option fixApplyOption = optionOf(_fixApplyFlag);
+  final Option formatOption = optionOf(_formatOption);
+  final Option fastFailOption = optionOf(_fastFailFlag);
+  final Option generateBaselineOption = optionOf(_generateBaselineFlag);
+
+  return [
+    for (final OutputFormat format in OutputFormat.values)
+      if (hasInvalidFixFormatCombination(fix: true, format: format))
+        (
+          flags: [
+            _flagCondition(fixOption, aliases: [fixApplyOption]),
+            _flagCondition(formatOption, value: format.name),
+          ],
+          reason: 'applying fixes modifies files described by the report.',
+          guidance: 'Drop --${fixOption.name}, or use --${formatOption.name}=$_formatText.',
+        ),
+    (
+      flags: [_flagCondition(fastFailOption), _flagCondition(generateBaselineOption)],
+      reason: 'generating a baseline must validate every skill.',
+      guidance:
+          'Drop --${fastFailOption.name} to write a baseline, or drop '
+          '--${generateBaselineOption.name} to stop on the first failing skill.',
+    ),
+  ];
+}
+
+/// Whether [condition] is active in parsed CLI [results].
+bool _isFlagActive(ArgResults results, _FlagCondition condition) {
+  if (condition.option.isFlag) {
+    return results.flag(condition.option.name) ||
+        condition.aliases.any((Option alias) => results.flag(alias.name));
   }
-  return false;
+  return results.option(condition.option.name) == condition.value;
+}
+
+/// First incompatible CLI flag set active in [results].
+///
+/// Is `null` when all flags in [results] are compatible.
+_IncompatibleFlagSet? _findIncompatibleFlagSet(ArgParser parser, ArgResults results) {
+  for (final _IncompatibleFlagSet set in _incompatibleFlagSets(parser)) {
+    if (set.flags.every((_FlagCondition condition) => _isFlagActive(results, condition))) {
+      return set;
+    }
+  }
+  return null;
+}
+
+/// CLI spelling of [condition] for user-facing error messages.
+String _formatFlag(_FlagCondition condition) => condition.option.isFlag
+    ? '--${condition.option.name}'
+    : '--${condition.option.name}=${condition.value}';
+
+/// User-facing error message explaining why [conflict] cannot be combined.
+String _formatIncompatibleFlagError(_IncompatibleFlagSet conflict) {
+  final List<String> flagNames = [
+    for (final _FlagCondition condition in conflict.flags) _formatFlag(condition),
+  ];
+  final String combined = switch (flagNames) {
+    [final String first, final String second] => '$first with $second',
+    _ => flagNames.join(', '),
+  };
+  return 'Cannot combine $combined: ${conflict.reason} ${conflict.guidance}';
 }
 
 /// Main entrypoint execution logic for the CLI tool.
@@ -159,6 +219,13 @@ Future<void> runApp(List<String> args) async {
     return;
   }
 
+  final _IncompatibleFlagSet? flagConflict = _findIncompatibleFlagSet(parser, results);
+  if (flagConflict != null) {
+    _printUsage(parser, _formatIncompatibleFlagError(flagConflict));
+    exitCode = ExitCode.usage.code;
+    return;
+  }
+
   final Configuration? config = await _loadConfig(results, format: format);
   if (config == null) {
     // Errors in a skill exit with 1. Configuration errors exit with 78, so
@@ -180,11 +247,6 @@ Future<void> runApp(List<String> args) async {
   final fixFlag = results[_fixFlag] as bool;
   final dryRun = results[_dryRunFlag] as bool;
   final fixApplyAlias = results[_fixApplyFlag] as bool;
-
-  if (_hasInvalidFixFormatCombination(results, format, parser, formatStr)) {
-    exitCode = ExitCode.usage.code;
-    return;
-  }
 
   if (fixApplyAlias) {
     stderr.writeln(fixApplyDeprecationMsg);
@@ -282,7 +344,9 @@ ArgParser createArgParser(String helpFlag) {
     ..addFlag(
       _fastFailFlag,
       negatable: false,
-      help: 'Fail immediately on the first skill validation error.',
+      help:
+          'Fail immediately on the first skill validation error. '
+          'Cannot be combined with --$_generateBaselineFlag.',
     )
     ..addFlag(
       _quietFlag,
@@ -410,7 +474,8 @@ Future<Configuration?> _loadConfig(
 /// Each key that names no built-in rule is printed to standard error as a
 /// `Configuration warning:` line.
 /// [printWarnings] controls whether to print validation warnings.
-/// [fastFail] causes validation to stop on the first error.
+/// [fastFail] causes validation to stop after the first failing skill.
+/// Cannot be combined with [generateBaseline].
 /// [quiet] suppresses non-error/warning output.
 /// [generateBaseline] writes current errors to a baseline file instead of reporting them.
 /// [ignoreFileOverride] is an optional path to a baseline file to use.
@@ -423,6 +488,8 @@ Future<Configuration?> _loadConfig(
 /// [Configuration.parsingErrors] is empty.
 /// [customRules] contains programmatically injected custom skill rule checks.
 /// [format] specifies the output format for diagnostics (`text`, `json`, `sarif`).
+///
+/// Throws an [ArgumentError] if flags that are incompatible are used.
 ///
 /// Returns a [Future] that resolves to `true` if all skills validated successfully
 /// (or if [generateBaseline] is true), and `false` if any validation failures
@@ -509,6 +576,23 @@ Future<bool> validateSkillsInternal({
     baseDirectory: workingDirectory,
   );
 
+  // Construct the session before discovering targets so incompatible option
+  // combinations (such as fastFail with generateBaseline) throw ArgumentError
+  // instead of MissingDefaultsException when no default directories exist.
+  final session = ValidationSession(
+    config: config ?? const Configuration(),
+    resolvedRuleConfigs: resolvedRuleConfigs,
+    ignoreFileOverride: canonicalIgnoreFileOverride,
+    customRules: customRules,
+    printWarnings: printWarnings,
+    fastFail: fastFail,
+    quiet: quiet,
+    generateBaseline: generateBaseline,
+    fix: fix,
+    fixApply: fixApply,
+    format: format,
+  );
+
   final bool hasCliTargets =
       canonicalSkillDirPaths.isNotEmpty || canonicalIndividualSkillPaths.isNotEmpty;
   final List<ValidationTarget> effectiveIndividualSkills = [
@@ -525,19 +609,6 @@ Future<bool> validateSkillsInternal({
     workingDirectory: workingDirectory,
   );
 
-  final session = ValidationSession(
-    config: config ?? const Configuration(),
-    resolvedRuleConfigs: resolvedRuleConfigs,
-    ignoreFileOverride: canonicalIgnoreFileOverride,
-    customRules: customRules,
-    printWarnings: printWarnings,
-    fastFail: fastFail,
-    quiet: quiet,
-    generateBaseline: generateBaseline,
-    fix: fix,
-    fixApply: fixApply,
-    format: format,
-  );
   _reportConfigurationWarnings(session, enabled: warnOnParsingErrors);
 
   for (final skill in effectiveIndividualSkills) {
