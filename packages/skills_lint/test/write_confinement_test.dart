@@ -103,6 +103,30 @@ void defineCliTests() {
       expect(stderr, refused(p.join(skill.path, 'SKILL.md')));
     });
 
+    test('--fix --dry-run fails for a refused write when only warnings remain', () async {
+      final Directory real = await createDummySkill(
+        outside,
+        name: 'real',
+        skillContent: '${_skillNamed('evil')}Trailing space \n',
+      );
+      final skills = Directory(p.join(repo.path, 'skills'))..createSync();
+      Link(p.join(skills.path, 'evil')).createSync(real.path);
+      File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync('''
+skills_lint:
+  rules:
+    check-trailing-whitespace: warning
+  directories:
+    - path: skills
+''');
+
+      // Without --fix, the warning alone passes the run.
+      await run([], exitCode: 0);
+      final String stderr = await run(['--fix', '--dry-run'], exitCode: 1);
+
+      expect(stderr, refused(p.join(skills.path, 'evil', 'SKILL.md')));
+      expect(File(p.join(real.path, 'SKILL.md')).readAsStringSync(), contains('Trailing space \n'));
+    });
+
     test('--fix writes a skill whose real directory is named with -s', () async {
       final Directory real = await createDummySkill(
         outside,
@@ -391,6 +415,34 @@ void defineCliTests() {
       expect(stderr, refused(p.join(skills.path, 'test-pkg-setup')));
       expect(Directory(escaped).existsSync(), isFalse);
       expect(File(p.join(skill.path, 'SKILL.md')).readAsStringSync(), contains('Trailing space\n'));
+    });
+
+    test('--fix fails for a refused rename when only warnings remain', () async {
+      File(p.join(repo.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
+      final skills = Directory(p.join(repo.path, 'skills'))..createSync();
+      await createDummySkill(
+        skills,
+        name: 'dart-test-pkg-setup',
+        skillContent: _skillNamed('dart-test-pkg-setup'),
+      );
+      // The rename to test-pkg-setup would follow a dangling link out of the
+      // repository.
+      final String escaped = p.join(outside.path, 'test-pkg-setup');
+      Link(p.join(skills.path, 'test-pkg-setup')).createSync(escaped);
+      File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync('''
+skills_lint:
+  rules:
+    published-skill-name: warning
+  directories:
+    - path: skills
+''');
+
+      // Without --fix, the warning alone passes the run.
+      await run([], exitCode: 0);
+      final String stderr = await run(['--fix'], exitCode: 1);
+
+      expect(stderr, refused(p.join(skills.path, 'test-pkg-setup')));
+      expect(Directory(escaped).existsSync(), isFalse);
     });
 
     test('--fix renames a symlinked skill named with -s next to the link', () async {

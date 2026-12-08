@@ -1,6 +1,6 @@
 # write
 
-Encapsulates all file writes, baseline persistence, and write-confinement checks
+Encapsulates the `--fix` and baseline writes, and the write-confinement checks
 for `--fix` and `--generate-baseline`:
 
 - `WriteBoundary`: checks, after symlinks are resolved, that every written or renamed path stays inside the scanned
