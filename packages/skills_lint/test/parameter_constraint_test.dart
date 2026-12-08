@@ -60,13 +60,13 @@ void main() {
     });
   });
 
-  group('CheckType.validateParameters with a constraint', () {
+  group('CheckType.validateParameterValues with a constraint', () {
     test('accepts a value that meets the constraint', () {
-      expect(_mockCheck.validateParameters(_params({'count': 4})), isEmpty);
+      expect(_mockCheck.validateParameterValues(_params({'count': 4})), isEmpty);
     });
 
     test('rejects a value that breaks the constraint, naming the accepted values', () {
-      final List<String> errors = _mockCheck.validateParameters(_params({'count': 3}));
+      final List<String> errors = _mockCheck.validateParameterValues(_params({'count': 3}));
 
       expect(errors, [
         allOf(contains('"count"'), contains('"mock-rule"'), contains('an even integer')),
@@ -74,13 +74,13 @@ void main() {
     });
 
     test('reports a wrong type once, without also applying the constraint', () {
-      final List<String> errors = _mockCheck.validateParameters(_params({'count': 'x'}));
+      final List<String> errors = _mockCheck.validateParameterValues(_params({'count': 'x'}));
 
       expect(errors, [allOf(contains('Expected int'), isNot(contains('an even integer')))]);
     });
 
     test('skips null values, which clear a parameter', () {
-      expect(_mockCheck.validateParameters(_params({'count': null})), isEmpty);
+      expect(_mockCheck.validateParameterValues(_params({'count': null})), isEmpty);
     });
   });
 

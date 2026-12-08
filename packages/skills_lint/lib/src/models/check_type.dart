@@ -37,27 +37,6 @@ class CheckType {
   /// [parameterName] for this check.
   String parameterFlag(String parameterName) => '$name-$parameterName';
 
-  /// Validates the given [parameters] against [parameterSchema] and
-  /// [parameterConstraints].
-  ///
-  /// Produces an error message for each unrecognized parameter, type mismatch,
-  /// or value that breaks a [ParameterConstraint]. Null values clear a
-  /// parameter and are not checked.
-  List<String> validateParameters(CustomRuleParameters parameters) {
-    final List<String> errors = [];
-    for (final String key in parameters.params.keys) {
-      if (!parameterSchema.containsKey(key)) {
-        errors.add('Unrecognized parameter "$key" for rule "$name".');
-        continue;
-      }
-      final String? error = validateParameterValue(key, parameters.params[key]);
-      if (error != null) {
-        errors.add(error);
-      }
-    }
-    return errors;
-  }
-
   /// Validates the values of every recognized parameter in [parameters]
   /// against [parameterSchema] and [parameterConstraints].
   ///
