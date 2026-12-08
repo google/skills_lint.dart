@@ -1,5 +1,9 @@
 ## 0.5.5-wip
 
+### New rules
+
+- Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
+
 ### Bug fixes
 
 - An invalid rule parameter value from a CLI flag or `--allow-misconfigured-keys` no longer crashes the CLI. [#252](https://github.com/google/skills_lint.dart/issues/252)

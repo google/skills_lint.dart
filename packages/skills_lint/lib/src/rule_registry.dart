@@ -11,6 +11,7 @@ import 'models/skill_rule.dart';
 import 'rules/absolute_paths_rule.dart';
 import 'rules/description_length_rule.dart';
 import 'rules/disallowed_field_rule.dart';
+import 'rules/frontmatter_inline_comment_rule.dart';
 import 'rules/name_format_rule.dart';
 import 'rules/path_does_not_exist_rule.dart';
 import 'rules/prevent_skills_sh_publishing_rule.dart';
@@ -52,6 +53,11 @@ class RuleRegistry {
       name: DisallowedFieldRule.ruleName,
       defaultSeverity: DisallowedFieldRule.defaultSeverity,
       help: 'Check for disallowed fields in YAML metadata.',
+    ),
+    const CheckType(
+      name: FrontmatterInlineCommentRule.ruleName,
+      defaultSeverity: FrontmatterInlineCommentRule.defaultSeverity,
+      help: 'Check for inline YAML comments on unquoted frontmatter values.',
     ),
     const CheckType(
       name: PreventSkillsShPublishingRule.ruleName,
@@ -146,6 +152,8 @@ class RuleRegistry {
         );
       case DisallowedFieldRule.ruleName:
         return DisallowedFieldRule(severity: severity);
+      case FrontmatterInlineCommentRule.ruleName:
+        return FrontmatterInlineCommentRule(severity: severity);
       case PreventSkillsShPublishingRule.ruleName:
         return PreventSkillsShPublishingRule(severity: severity);
       case NameFormatRule.ruleName:
