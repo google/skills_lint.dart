@@ -12,11 +12,9 @@ import '../reporters/fix_io_messages.dart';
 
 /// The directory that skills_lint may write in for one scan target.
 ///
-/// The files under a scan target choose paths that `--fix` and
-/// `--generate-baseline` write to: directory names,
-/// frontmatter `name` values, symlinks, and the target's `skills_lint.yaml`.
-/// Every such write and rename is checked here, after symlinks are resolved,
-/// so that content in a scanned repository can't reach files outside it.
+/// Code that writes or renames a path chosen by scanned content checks the
+/// path with [refusal] first. [refusal] resolves symlinks, so content in a
+/// scanned repository can't reach files outside the boundary.
 ///
 /// The check runs before the write, so a process that swaps in a symlink in
 /// between can still redirect it. Guarding against other local processes is

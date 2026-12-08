@@ -152,7 +152,7 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `-c`, `--config`: Path to a configuration file. Defaults to `skills_lint.yaml` in the current directory. Paths declared inside a configuration file resolve relative to that file's directory.
 - `--ignore-config`: Ignore the YAML configuration file entirely.
 - `--ignore-file`: Path to a JSON file listing lints to ignore for the run. Each entry names a `rule_id` and a `file_name`. An optional `subject` limits the entry to the findings about one thing in that file; [`RULES.md`](RULES.md) says which rules set one, and in what format.
-- `--allow-write`: A directory that `--fix` and `--generate-baseline` may write in, in addition to the directories being scanned. Can be passed multiple times. See [Controlling where `--fix` writes](#controlling-where---fix-writes).
+- `--allow-write`: A directory that `--fix` and `--generate-baseline` may write in, in addition to the directories being scanned. Can be passed multiple times. `--allow-write /` turns the check off.
 - `--generate-baseline`: Write every current error into `skills_lint_ignore.json` so existing violations are ignored on future runs. Entries it can't read are not carried over, and it prints a message naming the skills they belonged to.
 - `--[no-]check-trailing-whitespace`: Enable/disable checking for trailing whitespace. (Disabled by default).
 - `--[no-]frontmatter-inline-comment`: Enable/disable checking for inline YAML comments on unquoted frontmatter values. (Disabled by default).
@@ -219,24 +219,10 @@ Then you can simply run:
 dart run skills_lint
 ```
 
-`skills_lint` reads `~/.agents/skills` and its ignore file but doesn't write there, because the path comes from `skills_lint.yaml` and is outside the repository. A missing ignore file means no ignores; only `--generate-baseline` creates one. To let `--fix` or `--generate-baseline` write there, pass `--allow-write ~/.agents/skills`.
+`--fix` and `--generate-baseline` write only inside scanned directories that sit in the directory holding `skills_lint.yaml`. They check `~/.agents/skills` above, and read its ignore file, but write there only with `--allow-write ~/.agents/skills`. To let them write elsewhere in the repository, such as the real directory behind a symlinked skill, list it under the target's `write_allow:`.
 
 A rule name that matches no built-in rule is a configuration error. Custom
 rules can't be configured in `skills_lint.yaml`.
-
-### Controlling where `--fix` writes
-
-`--fix` and `--generate-baseline` write only inside the write boundary. A write outside it is skipped with an `Error:` message, and the run fails. The boundary holds the directory being scanned, or for an individual skill, the skill's parent directory. `write_allow:` on a `directories` or `individual_skills` entry adds directories to that entry's boundary. Each must be inside the directory that holds `skills_lint.yaml`; a path outside that directory, including one reached through a symlink, is a configuration error. `--allow-write` adds directories for every target in the run, including the targets named on the command line, and for a configured `ignore_file`.
-
-```yaml
-skills_lint:
-  directories:
-    - path: .claude/skills
-      # The skills here are symlinks to skills in skills/.
-      write_allow: [skills]
-```
-
-`write_allow` is only allowed on a target, not at the top level, so a configuration can't widen the boundary of a directory named on the command line.
 
 ### Rule Precedence
 

@@ -614,7 +614,8 @@ class ConfigParser {
       }
       parsingErrors.add(
         '$entryLabelCap "$writeAllowKey" for "$path" has "$entry", which is not a '
-        'path inside the directory of the configuration file. Ignoring it.',
+        'path inside the directory of the configuration file. Ignoring it. '
+        'Pass --allow-write to write there.',
       );
     }
     return (authored: authored, resolved: resolved);
@@ -732,7 +733,8 @@ class LintTargetConfig {
   ///
   /// On a target [ConfigParser] produced, absolute and inside the directory
   /// of the configuration file. Whatever the caller supplied on a target built
-  /// directly.
+  /// directly. A configuration has no top-level `write_allow`, so it can't
+  /// widen the boundary of a directory named on the command line.
   final List<String> writeAllow;
 
   /// [path] as spelled in the configuration file, or `null` for a target built

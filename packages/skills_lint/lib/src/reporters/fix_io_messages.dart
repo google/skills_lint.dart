@@ -32,13 +32,8 @@ abstract final class FixIoMessages {
   /// says why, readable as the end of a sentence.
   static String writeRefused({required String action, required String reason}) =>
       '${ErrorPrefixes.user} did not $action: $reason.\n'
-      '  $writeOutsideHint';
-
-  /// What a user does to write outside a boundary on purpose.
-  static const String writeOutsideHint =
-      'skills_lint writes only inside the directories it scans. To write to that '
-      'path anyway, name it with -s, -d or --ignore-file, or pass --allow-write <dir>. '
-      'write_allow in skills_lint.yaml also works for directories next to that file.';
+      '  To allow writes there, list the directory under write_allow in '
+      'skills_lint.yaml, or pass --allow-write <dir>.';
 
   /// Message for a skill directory that `--fix` renamed, then couldn't write
   /// or rename back.

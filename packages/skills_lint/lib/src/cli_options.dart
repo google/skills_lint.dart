@@ -98,6 +98,8 @@ class CliOptions {
   final String? ignoreFileOverride;
 
   /// Directories passed with `--allow-write`, unanchored.
+  ///
+  /// The file system root allows writes anywhere.
   final List<String> allowWrite;
 
   /// Per-rule severity, fixability, and parameter overrides from CLI flags.
@@ -378,7 +380,8 @@ ArgParser createArgParser() {
       CliOptions.allowWriteOption,
       help:
           'A directory that --fix and --generate-baseline may write in, in addition to '
-          'the directories being scanned.',
+          'the directories being scanned. Pass the file system root, such as /, to '
+          'allow writes anywhere.',
     )
     ..addFlag(
       CliOptions.generateBaselineFlag,

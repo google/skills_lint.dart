@@ -129,6 +129,20 @@ void defineCliTests() {
       expect(File(p.join(real.path, 'SKILL.md')).readAsStringSync(), contains('Trailing space \n'));
     });
 
+    test('--allow-write with the file system root turns the check off', () async {
+      final Directory real = await createDummySkill(
+        outside,
+        name: 'real',
+        skillContent: _skillNamed('real'),
+      );
+      final skills = Directory(p.join(repo.path, 'skills'))..createSync();
+      Link(p.join(skills.path, 'evil')).createSync(real.path);
+
+      await run(['--fix', '-d', 'skills', '--allow-write', p.rootPrefix(repo.path)], exitCode: 0);
+
+      expect(File(p.join(real.path, 'SKILL.md')).readAsStringSync(), _skillNamed('evil'));
+    });
+
     test('--fix writes a skill whose real directory is named with -s', () async {
       final Directory real = await createDummySkill(
         outside,
