@@ -278,7 +278,10 @@ List<ConventionViolation> findFileSystemMutationAccess(
 /// Reads the unresolved syntax tree ([Source.nodes]), so comments, string
 /// literals, and doc comment references do not match. Prefixed references
 /// (`io.Process`, `io.Platform.environment`, `io.stdout`, and so on) are
-/// reported when the prefix names a `dart:io` import.
+/// reported when the prefix names a `dart:io` import. Because the checker reads
+/// an unresolved AST, bare identifier reads of locals, fields, or parameters
+/// sharing a forbidden `dart:io` name (such as `exitCode` or `stdout`) are also
+/// flagged.
 List<ConventionViolation> findProcessOrTerminalAccess(Source source) {
   final Set<String> ioPrefixes = _dartIoPrefixes(source);
   final violations = <ConventionViolation>[];

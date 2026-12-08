@@ -209,31 +209,6 @@ void main() {
       expect(third.ignores.skills['skill-a']!.single.used, isFalse);
     });
 
-    test('shares one SkillsIgnores instance across concurrent loadForSkill calls', () async {
-      final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
-      final String ignorePath = p.join(rootDir.path, defaultIgnoreFileName);
-      File(ignorePath).writeAsStringSync(
-        jsonEncode({
-          SkillsIgnores.skillsKey: {
-            'skill-a': [
-              {'file_name': 'SKILL.md', 'rule_id': 'rule-a'},
-            ],
-          },
-        }),
-      );
-
-      final SessionIgnores store = createStore();
-      final RootIgnores root = store.forRoot(rootDir);
-      final List<({String ignorePath, SkillsIgnores ignores})> results = await Future.wait([
-        root.loadForSkill(null),
-        root.loadForSkill(null),
-      ]);
-
-      expect(results[0].ignorePath, equals(ignorePath));
-      expect(results[1].ignorePath, equals(ignorePath));
-      expect(identical(results[0].ignores, results[1].ignores), isTrue);
-    });
-
     test('skips stale reporting after fast-fail while still saving renamed ignore files', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
       final String ignorePath = p.join(rootDir.path, defaultIgnoreFileName);

@@ -122,6 +122,7 @@ void main() {
       ('!!int 7', '7'),
       ('!!int\t7', '7'),
       ('!!int "7"', '7'),
+      ('!!int "7\n  "', '7'),
       ("!!int '7'", '7'),
       ('!!bool true', 'true'),
       ('!!bool "true"', 'true'),

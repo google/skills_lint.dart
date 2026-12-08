@@ -74,23 +74,26 @@ String? skillNameOf(YamlNode? nameNode) => switch (nameNode) {
   YamlScalar(value: final String skillName) => skillName,
   YamlScalar(value: null) => null,
   // The spec defines a name as text, and a number or boolean is one token with
-  // no whitespace inside. Reading the last token drops any leading YAML tag
-  // and comments, as well as trailing spaces at the end of the document.
-  final YamlScalar scalar => _stripMatchingQuotes(
-    scalar.span.text.trim().split(_whitespace).last,
-    scalar.style,
-  ),
+  // no whitespace inside. Trailing comments are outside the scalar's span;
+  // slicing a quoted scalar or taking the last whitespace-separated token drops
+  // any leading YAML tag and any comment lines between the tag and the value,
+  // as well as trailing spaces.
+  final YamlScalar scalar => _nonStringScalarText(scalar),
   _ => nameNode?.value?.toString(),
 };
 
-String _stripMatchingQuotes(String token, ScalarStyle style) {
-  final String? quote = switch (style) {
+String _nonStringScalarText(YamlScalar scalar) {
+  final String trimmed = scalar.span.text.trim();
+  final String? quote = switch (scalar.style) {
     ScalarStyle.DOUBLE_QUOTED => '"',
     ScalarStyle.SINGLE_QUOTED => "'",
     _ => null,
   };
-  if (quote != null && token.length >= 2 && token.startsWith(quote) && token.endsWith(quote)) {
-    return token.substring(1, token.length - 1);
+  if (quote != null && trimmed.length >= 2 && trimmed.endsWith(quote)) {
+    final int open = trimmed.lastIndexOf(quote, trimmed.length - 2);
+    if (open != -1) {
+      return trimmed.substring(open + 1, trimmed.length - 1).trim();
+    }
   }
-  return token;
+  return trimmed.split(_whitespace).last;
 }

@@ -225,25 +225,28 @@ class RootIgnores {
 
   final SessionIgnores _owner;
   final Directory _rootDir;
-  final Map<String, Future<SkillsIgnores>> _loadedCache = {};
+  final Map<String, SkillsIgnores> _loadedCache = {};
 
   /// Loads or returns the cached ignore file for a skill under this root whose
   /// resolved override is [localIgnoreFile].
   Future<({String ignorePath, SkillsIgnores ignores})> loadForSkill(String? localIgnoreFile) async {
     final String ignorePath = _owner.resolvePath(localIgnoreFile, _rootDir);
-    final Future<SkillsIgnores> future = _loadedCache.putIfAbsent(
-      ignorePath,
-      () => _owner._loadResolved(ignorePath, localIgnoreFile),
-    );
-    return (ignorePath: ignorePath, ignores: await future);
+    final SkillsIgnores? cached = _loadedCache[ignorePath];
+    if (cached != null) {
+      return (ignorePath: ignorePath, ignores: cached);
+    }
+
+    final SkillsIgnores ignores = await _owner._loadResolved(ignorePath, localIgnoreFile);
+    _loadedCache[ignorePath] = ignores;
+    return (ignorePath: ignorePath, ignores: ignores);
   }
 
   /// Saves baselines or rename-updated ignore files and reports stale entries
   /// for every ignore file loaded under this root.
   Future<void> finish() async {
-    for (final MapEntry<String, Future<SkillsIgnores>> entry in _loadedCache.entries) {
+    for (final MapEntry<String, SkillsIgnores> entry in _loadedCache.entries) {
       final String ignorePath = entry.key;
-      final SkillsIgnores ignores = await entry.value;
+      final SkillsIgnores ignores = entry.value;
       final bool savedBaseline = await _saveIfNeeded(ignorePath, ignores);
       if (!savedBaseline) {
         _owner._reportStaleIgnoresForRoot(ignores, _rootDir);
@@ -254,8 +257,8 @@ class RootIgnores {
   /// Saves baselines or rename-updated ignore files after a fast-fail stop
   /// without reporting stale entries.
   Future<void> finishAfterFastFail() async {
-    for (final MapEntry<String, Future<SkillsIgnores>> entry in _loadedCache.entries) {
-      await _saveIfNeeded(entry.key, await entry.value);
+    for (final MapEntry<String, SkillsIgnores> entry in _loadedCache.entries) {
+      await _saveIfNeeded(entry.key, entry.value);
     }
   }
 

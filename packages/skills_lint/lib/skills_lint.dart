@@ -4,9 +4,14 @@
 
 // The public names of package:skills_lint. A top-level declaration is public
 // only when a `show` list in this file names it.
+// Exported for backwards compatibility despite being @visibleForTesting.
+// TODO(reidbaker-agent): https://github.com/google/skills_lint.dart/issues/261
 export 'src/cli_options.dart' show resolveRuleConfigsFromCli;
 export 'src/config_parser.dart' show ConfigParser, Configuration, LintTargetConfig;
 export 'src/config_source.dart' show ConfigSource;
+// validateSkillsInternal is exported for backwards compatibility despite being
+// @visibleForTesting.
+// TODO(reidbaker-agent): https://github.com/google/skills_lint.dart/issues/261
 export 'src/entry_point.dart'
     show firstRunGuideMsg, fixApplyDeprecationMsg, runApp, validateSkills, validateSkillsInternal;
 export 'src/missing_defaults_exception.dart' show MissingDefaultsException;

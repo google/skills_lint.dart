@@ -37,22 +37,21 @@ const DartPackage _package = DartPackage(name: 'skills_lint', srcRoot: 'lib/src'
 
 /// Forbidden dependency rows, each citing the `architecture_overview.md` rule
 /// it enforces.
-const List<ForbiddenImportRule> _forbiddenImportRules = [
+final List<ForbiddenImportRule> _forbiddenImportRules = [
   ForbiddenImportRule(
-    sources: PathMatcher(prefixes: ['lib/src/rules/']),
+    sources: const PathMatcher(prefixes: ['lib/src/rules/']),
     forbiddenTargets: PathMatcher(
       files: {
         'lib/src/cli_options.dart',
-        'lib/src/entry_point.dart',
         'lib/src/validation_session.dart',
         'lib/src/config_parser.dart',
-        'lib/src/reporters/reporter.dart',
-        'lib/src/reporters/text_reporter.dart',
-        'lib/src/reporters/json_reporter.dart',
-        'lib/src/reporters/sarif_reporter.dart',
-        'lib/src/skill_writer.dart',
-        'lib/src/skills_ignores_storage.dart',
+        'lib/src/fix_workflow.dart',
+        ...{
+          ..._allowedProcessOrTerminalFiles.keys,
+          ..._allowedFileSystemMutationFiles.keys,
+        }.difference(_exemptRuleBoundaryTargets.keys.toSet()),
       },
+      prefixes: const ['lib/src/reporters/'],
     ),
     scope: ImportScope.closure,
     architectureRule:
@@ -61,7 +60,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'command-line arguments, environment variables, or global process state, '
         'and must never perform raw disk writes, delete files, or execute subprocesses',
   ),
-  ForbiddenImportRule(
+  const ForbiddenImportRule(
     sources: PathMatcher(
       files: {
         'lib/src/validator.dart',
@@ -87,7 +86,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'operates as a pure analysis unit without side effects, remaining '
         'decoupled from CLI arguments, terminal I/O, or session orchestration',
   ),
-  ForbiddenImportRule(
+  const ForbiddenImportRule(
     sources: PathMatcher(prefixes: ['lib/src/models/']),
     forbiddenTargets: PathMatcher(
       files: {
@@ -104,7 +103,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'Pattern 1 (Separation of Validation from Orchestration): '
         'files under lib/src/models/ do not directly import validation, rules, reporters, or orchestration',
   ),
-  ForbiddenImportRule(
+  const ForbiddenImportRule(
     sources: PathMatcher(prefixes: ['lib/src/skill_name/']),
     forbiddenTargets: PathMatcher(prefixes: ['lib/src/rules/']),
     scope: ImportScope.direct,
@@ -112,7 +111,7 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'Pattern 12 (Acyclic, One-Way Subsystem Imports): '
         'a helper that rules share must not depend on a rule',
   ),
-  ForbiddenImportRule(
+  const ForbiddenImportRule(
     sources: PathMatcher(prefixes: ['lib/src/rules/', 'lib/src/skill_name/']),
     forbiddenTargets: PathMatcher(files: {'lib/src/feature/yaml/frontmatter_parser.dart'}),
     scope: ImportScope.closure,
@@ -122,6 +121,14 @@ const List<ForbiddenImportRule> _forbiddenImportRules = [
         'parse frontmatter themselves',
   ),
 ];
+
+/// Process/terminal or file-system boundary files that `lib/src/rules/` may
+/// reach, keyed by package-relative path with the reason.
+const Map<String, String> _exemptRuleBoundaryTargets = {
+  'lib/src/path_utils.dart':
+      'Rules call the pure isAtOrWithin helper; path_utils.dart is in '
+      '_allowedProcessOrTerminalFiles only for expandPath.',
+};
 
 /// Library files under `lib/` allowed to reference `Process`,
 /// `Platform.environment`, `stdin`, `stdout`, `stderr`, `exit`, or `exitCode`,
@@ -186,9 +193,10 @@ void main() {
       missing,
       isEmpty,
       reason:
-          'Update _forbiddenImportRules / _allowedProcessOrTerminalFiles / '
-          '_allowedFileSystemMutationFiles / _exemptNonFileCalls in '
-          'repo_test/import_direction_convention_test.dart for renamed or removed paths:\n'
+          'Update _forbiddenImportRules / _exemptRuleBoundaryTargets / '
+          '_allowedProcessOrTerminalFiles / _allowedFileSystemMutationFiles / '
+          '_exemptNonFileCalls in repo_test/import_direction_convention_test.dart '
+          'for renamed or removed paths:\n'
           '${missing.join('\n')}',
     );
   });
@@ -197,6 +205,29 @@ void main() {
     expectNoViolations(
       findForbiddenImports(shippedSources, package: _package, rules: _forbiddenImportRules),
       fix: _forbiddenImportFix,
+    );
+  });
+
+  test('every rule boundary exemption is backed by a boundary file and reached by a rule', () {
+    final List<String> notBoundary = _nonBoundaryRuleExemptions();
+    expect(
+      notBoundary,
+      isEmpty,
+      reason:
+          'Remove these entries from _exemptRuleBoundaryTargets in '
+          'repo_test/import_direction_convention_test.dart because they are not '
+          'in _allowedProcessOrTerminalFiles or _allowedFileSystemMutationFiles:\n'
+          '${notBoundary.join('\n')}',
+    );
+    final List<String> unused = _unusedRuleBoundaryExemptions(shippedSources);
+    expect(
+      unused,
+      isEmpty,
+      reason:
+          'Remove these stale entries from _exemptRuleBoundaryTargets in '
+          'repo_test/import_direction_convention_test.dart because no file '
+          'under lib/src/rules/ reaches them:\n'
+          '${unused.join('\n')}',
     );
   });
 
@@ -299,6 +330,34 @@ Set<String> _exemptMethodsFor(String path) => {
     if (entryPath == path) method,
 };
 
+List<String> _nonBoundaryRuleExemptions() {
+  final Set<String> boundaryFiles = {
+    ..._allowedProcessOrTerminalFiles.keys,
+    ..._allowedFileSystemMutationFiles.keys,
+  };
+  return [
+    for (final String path in _exemptRuleBoundaryTargets.keys)
+      if (!boundaryFiles.contains(path)) path,
+  ];
+}
+
+List<String> _unusedRuleBoundaryExemptions(List<Source> sources) => [
+  for (final String path in _exemptRuleBoundaryTargets.keys)
+    if (findForbiddenImports(
+      sources,
+      package: _package,
+      rules: [
+        ForbiddenImportRule(
+          sources: const PathMatcher(prefixes: ['lib/src/rules/']),
+          forbiddenTargets: PathMatcher(files: {path}),
+          scope: ImportScope.closure,
+          architectureRule: 'rule boundary exemption check',
+        ),
+      ],
+    ).isEmpty)
+      path,
+];
+
 List<ConventionViolation> _violationsOutsideAllowlist(
   List<Source> sources,
   Map<String, String> allowlist,
@@ -351,6 +410,7 @@ const String _fileSystemMutationFix =
 
 List<String> _unmatchedRulePaths(Set<String> existing) {
   final Set<String> files = {
+    ..._exemptRuleBoundaryTargets.keys,
     ..._allowedProcessOrTerminalFiles.keys,
     ..._allowedFileSystemMutationFiles.keys,
     for (final (String path, _) in _exemptNonFileCalls.keys) path,
