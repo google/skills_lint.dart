@@ -11,6 +11,7 @@ import 'models/skill_rule.dart';
 import 'rules/absolute_paths_rule.dart';
 import 'rules/description_length_rule.dart';
 import 'rules/disallowed_field_rule.dart';
+import 'rules/frontmatter_inline_comment_rule.dart';
 import 'rules/name_format_rule.dart';
 import 'rules/path_does_not_exist_rule.dart';
 import 'rules/prevent_skills_sh_publishing_rule.dart';
@@ -32,6 +33,7 @@ class RuleRegistry {
     AbsolutePathsRule.check,
     DescriptionLengthRule.check,
     DisallowedFieldRule.check,
+    FrontmatterInlineCommentRule.check,
     PreventSkillsShPublishingRule.check,
     NameFormatRule.check,
     PublishedSkillNameRule.check,

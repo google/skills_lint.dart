@@ -183,6 +183,21 @@ governs how changes to these rules ship.
   field) so it requires a human decision.
 - **Disable:** `--no-disallowed-field` (also the default state).
 
+## frontmatter-inline-comment
+
+- **Default severity:** disabled
+- **Fixable:** no
+- **What it checks:** unquoted YAML scalar values in `SKILL.md`
+  frontmatter do not have an inline `#` comment. A comment on the key
+  line or dash line before a multi-line unquoted value is reported,
+  while `#` that YAML reads as text and comments on collections or
+  quoted values are allowed.
+- **Diagnostic shape:**
+  `Line <N> has an inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
+- **Auto-fix behavior:** none. The author must decide whether `#` starts
+  a comment or is literal text.
+- **Disable:** `--no-frontmatter-inline-comment` (also the default state).
+
 ## prevent-skills-sh-publishing
 
 - **Default severity:** disabled

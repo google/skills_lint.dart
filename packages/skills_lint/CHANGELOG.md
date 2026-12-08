@@ -1,5 +1,9 @@
 ## 0.5.5-wip
 
+### New rules
+
+- Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
+
 ### New features
 
 - Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey` and `ConfigParser.fixKey`.

@@ -93,7 +93,7 @@ Future<List<ValidationError>> _validateFixture() async {
         'name: Bad\n'
         'description: ${'x' * (DescriptionLengthRule.maxDescriptionLength + 1)}\n'
         'compatibility: ${'x' * (ValidYamlMetadataRule.maxCompatibilityLength + 1)}\n'
-        'owner: me\n'
+        'owner: me # inline comment\n'
         // No `metadata: internal: true`, for prevent-skills-sh-publishing.
         '---\n'
         '\n'
