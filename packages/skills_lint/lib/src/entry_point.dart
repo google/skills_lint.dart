@@ -111,19 +111,6 @@ Future<void> runApp(List<String> args) async {
     return;
   }
 
-  if (hasInvalidFixFormatCombination(
-    fix: options.previewFixes || options.writeFixes,
-    format: options.format,
-  )) {
-    _printUsageError(
-      'Cannot combine --${CliOptions.fixFlag} with '
-      '--${CliOptions.formatOption}=${options.format.name}: '
-      'applying fixes modifies files described by the report.',
-    );
-    exitCode = ExitCode.usage.code;
-    return;
-  }
-
   if (options.usedDeprecatedFixApply) {
     stderr.writeln(fixApplyDeprecationMsg);
   }
@@ -221,7 +208,8 @@ Future<Configuration?> _loadConfig({
 /// Each key that names no built-in rule is printed to standard error as a
 /// `Configuration warning:` line.
 /// [printWarnings] controls whether to print validation warnings.
-/// [fastFail] causes validation to stop on the first error.
+/// [fastFail] causes validation to stop after the first failing skill.
+/// Cannot be combined with [generateBaseline].
 /// [quiet] suppresses non-error/warning output.
 /// [generateBaseline] writes current errors to a baseline file instead of reporting them.
 /// [ignoreFileOverride] is an optional path to a baseline file to use.
@@ -234,6 +222,8 @@ Future<Configuration?> _loadConfig({
 /// [Configuration.parsingErrors] is empty.
 /// [customRules] contains programmatically injected custom skill rule checks.
 /// [format] specifies the output format for diagnostics (`text`, `json`, `sarif`).
+///
+/// Throws an [ArgumentError] if flags that are incompatible are used.
 ///
 /// Returns a [Future] that resolves to `true` if all skills validated successfully
 /// (or if [generateBaseline] is true), and `false` if any validation failures
@@ -320,6 +310,23 @@ Future<bool> validateSkillsInternal({
     baseDirectory: workingDirectory,
   );
 
+  // Construct the session before discovering targets so incompatible option
+  // combinations (such as fastFail with generateBaseline) throw ArgumentError
+  // instead of MissingDefaultsException when no default directories exist.
+  final session = ValidationSession(
+    config: config ?? const Configuration(),
+    resolvedRuleConfigs: resolvedRuleConfigs,
+    ignoreFileOverride: canonicalIgnoreFileOverride,
+    customRules: customRules,
+    printWarnings: printWarnings,
+    fastFail: fastFail,
+    quiet: quiet,
+    generateBaseline: generateBaseline,
+    fix: fix,
+    fixApply: fixApply,
+    format: format,
+  );
+
   final bool hasCliTargets =
       canonicalSkillDirPaths.isNotEmpty || canonicalIndividualSkillPaths.isNotEmpty;
   final List<ValidationTarget> effectiveIndividualSkills = [
@@ -336,19 +343,6 @@ Future<bool> validateSkillsInternal({
     workingDirectory: workingDirectory,
   );
 
-  final session = ValidationSession(
-    config: config ?? const Configuration(),
-    resolvedRuleConfigs: resolvedRuleConfigs,
-    ignoreFileOverride: canonicalIgnoreFileOverride,
-    customRules: customRules,
-    printWarnings: printWarnings,
-    fastFail: fastFail,
-    quiet: quiet,
-    generateBaseline: generateBaseline,
-    fix: fix,
-    fixApply: fixApply,
-    format: format,
-  );
   _reportConfigurationWarnings(session, enabled: warnOnParsingErrors);
 
   for (final skill in effectiveIndividualSkills) {

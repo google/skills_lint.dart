@@ -4,12 +4,17 @@
 
 - Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
 
+### Behavior changes
+
+- `--fast-fail` with `--generate-baseline` exits with usage error `64`, and `validateSkills` and `ValidationSession` throw `ArgumentError`, instead of exiting `1` or writing a partial baseline. [#242](https://github.com/google/skills_lint.dart/issues/242)
+
 ### New features
 
 - Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey` and `ConfigParser.fixKey`.
 
 ### Bug fixes
 
+- An invalid rule parameter value from a CLI flag or `--allow-misconfigured-keys` no longer crashes the CLI. [#252](https://github.com/google/skills_lint.dart/issues/252)
 - Wrap non-`YamlException` errors thrown by `package:yaml` (such as `RangeError` on `!!float 1`) as `YamlException` so a malformed tagged scalar reports a YAML parse error instead of crashing the run. [#253](https://github.com/google/skills_lint.dart/issues/253)
 - `skill-naming` and `published-skill-name` read a `name` that YAML loads as a number or boolean as the text written, so `name: 007` and `name: 1e3` are reported and fixed as `007` and `1e3` instead of `7` and `1000.0`.
 - `invalid-skill-name` reads a tagged `name` such as `name: !!int 7` or `name: !!int "7"` as `7` instead of keeping the tag or outer quotes.

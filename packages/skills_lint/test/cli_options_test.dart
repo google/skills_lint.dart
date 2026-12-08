@@ -59,7 +59,6 @@ void main() {
         '--no-print-warnings',
         '--fast-fail',
         '-q',
-        '--generate-baseline',
         '-c',
         configPath,
         '--ignore-config',
@@ -75,7 +74,7 @@ void main() {
       expect(options.printWarnings, isFalse);
       expect(options.fastFail, isTrue);
       expect(options.quiet, isTrue);
-      expect(options.generateBaseline, isTrue);
+      expect(options.generateBaseline, isFalse);
       expect(options.configPath, configPath);
       expect(options.ignoreConfig, isTrue);
       expect(options.allowMisconfiguredKeys, isTrue);
@@ -84,6 +83,10 @@ void main() {
         options.resolvedRuleConfigs[RelativePathsRule.ruleName]?.severity,
         AnalysisSeverity.error,
       );
+
+      final CliOptions baselineOptions = _expectRun(const ['--generate-baseline']);
+      expect(baselineOptions.generateBaseline, isTrue);
+      expect(baselineOptions.fastFail, isFalse);
     });
 
     test('requests version output for --version', () {
@@ -126,6 +129,32 @@ void main() {
       final CliParseResult result = parseCliArgs(const ['--description-too-long-max-length=abc']);
       expect(result, isA<CliUsageError>());
       expect((result as CliUsageError).message, contains('Expected an integer'));
+    });
+
+    test('reports usage error for incompatible flag combinations', () {
+      final CliParseResult fastFailBaseline = parseCliArgs(const [
+        '--fast-fail',
+        '--generate-baseline',
+      ]);
+      expect(fastFailBaseline, isA<CliUsageError>());
+      expect(
+        (fastFailBaseline as CliUsageError).message,
+        contains('Cannot combine --fast-fail with --generate-baseline'),
+      );
+
+      final CliParseResult fixJson = parseCliArgs(const ['--fix', '--format=json']);
+      expect(fixJson, isA<CliUsageError>());
+      expect(
+        (fixJson as CliUsageError).message,
+        contains('Cannot combine --fix with --format=json'),
+      );
+
+      final CliParseResult fixApplySarif = parseCliArgs(const ['--fix-apply', '--format=sarif']);
+      expect(fixApplySarif, isA<CliUsageError>());
+      expect(
+        (fixApplySarif as CliUsageError).message,
+        contains('Cannot combine --fix with --format=sarif'),
+      );
     });
   });
 

@@ -70,13 +70,13 @@ void main() {
     });
   });
 
-  group('CheckType.validateParameters with a constraint', () {
+  group('CheckType.validateParameterValues with a constraint', () {
     test('accepts a value that meets the constraint', () {
-      expect(_mockCheck.validateParameters(_params({'count': 4})), isEmpty);
+      expect(_mockCheck.validateParameterValues(_params({'count': 4})), isEmpty);
     });
 
     test('rejects a value that breaks the constraint, naming the accepted values', () {
-      final List<String> errors = _mockCheck.validateParameters(_params({'count': 3}));
+      final List<String> errors = _mockCheck.validateParameterValues(_params({'count': 3}));
 
       expect(errors, [
         allOf(contains('"count"'), contains('"mock-rule"'), contains('an even integer')),
@@ -84,26 +84,45 @@ void main() {
     });
 
     test('reports a wrong type once, without also applying the constraint', () {
-      final List<String> errors = _mockCheck.validateParameters(_params({'count': 'x'}));
+      final List<String> errors = _mockCheck.validateParameterValues(_params({'count': 'x'}));
 
       expect(errors, [allOf(contains('Expected int'), isNot(contains('an even integer')))]);
     });
 
     test('skips null values, which clear a parameter', () {
-      expect(_mockCheck.validateParameters(_params({'count': null})), isEmpty);
+      expect(_mockCheck.validateParameterValues(_params({'count': null})), isEmpty);
     });
   });
 
-  group('CheckType.validateConstrainedParameters', () {
+  group('CheckType.validateParameterValues', () {
     test('reports type and constraint errors for constrained parameters', () {
-      expect(_mockCheck.validateConstrainedParameters(_params({'count': 3})), hasLength(1));
-      expect(_mockCheck.validateConstrainedParameters(_params({'count': 'x'})), hasLength(1));
+      expect(_mockCheck.validateParameterValues(_params({'count': 3})), hasLength(1));
+      expect(_mockCheck.validateParameterValues(_params({'count': 'x'})), hasLength(1));
     });
 
-    test('ignores unconstrained and unrecognized parameters', () {
-      final CustomRuleParameters params = _params({'label': 5, 'unknown': true, 'count': 4});
+    test('reports type errors for unconstrained parameters', () {
+      expect(_mockCheck.validateParameterValues(_params({'label': 5})), [
+        allOf(contains('"label"'), contains('Expected String')),
+      ]);
+    });
 
-      expect(_mockCheck.validateConstrainedParameters(params), isEmpty);
+    test('ignores unrecognized parameters and null values', () {
+      final CustomRuleParameters params = _params({'label': null, 'unknown': true, 'count': 4});
+
+      expect(_mockCheck.validateParameterValues(params), isEmpty);
+    });
+  });
+
+  group('CheckType.validateParameterValue', () {
+    test('returns null for valid, null, or unrecognized parameters', () {
+      expect(_mockCheck.validateParameterValue('count', 4), isNull);
+      expect(_mockCheck.validateParameterValue('count', null), isNull);
+      expect(_mockCheck.validateParameterValue('unknown', 123), isNull);
+    });
+
+    test('returns an error message for invalid type or constraint values', () {
+      expect(_mockCheck.validateParameterValue('label', 5), contains('Expected String'));
+      expect(_mockCheck.validateParameterValue('count', 3), contains('an even integer'));
     });
   });
 
@@ -166,6 +185,7 @@ void main() {
           );
 
           expect(config.parsingErrors, [contains('"$param"')]);
+          expect(config.ruleConfigs[ruleName]?.parameters, isNull);
         });
 
         test('$label is a CLI usage error', () {

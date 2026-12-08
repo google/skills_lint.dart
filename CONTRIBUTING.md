@@ -135,7 +135,7 @@ Dart VM with `TestProcess.start` instead of calling `startCli`, and
 
 ### Coverage
 
-CI enforces a minimum line-coverage threshold for `lib/` (currently 73%).
+CI enforces a minimum line-coverage threshold for `lib/` (currently 90%).
 To reproduce the same number locally:
 
 ```bash

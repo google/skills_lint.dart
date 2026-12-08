@@ -131,6 +131,89 @@ final class RunCli extends CliParseResult {
   final CliOptions options;
 }
 
+/// A CLI option condition built from a registered [Option] (a boolean flag
+/// with optional deprecated flag aliases, or a single-valued option matched
+/// against a specific value) that participates in an incompatible flag set.
+typedef _FlagCondition = ({Option option, String? value, List<Option> aliases});
+
+/// A set of mutually exclusive CLI flags with the user-facing explanation and
+/// next-step guidance shown when every flag in the set is active.
+typedef _IncompatibleFlagSet = ({List<_FlagCondition> flags, String reason, String guidance});
+
+_FlagCondition _flagCondition(Option option, {String? value, List<Option> aliases = const []}) =>
+    (option: option, value: value, aliases: aliases);
+
+/// Builds the sets of CLI flags that cannot be combined from the [Option]
+/// definitions registered on [parser].
+List<_IncompatibleFlagSet> _incompatibleFlagSets(ArgParser parser) {
+  Option optionOf(String name) => parser.options[name]!;
+
+  final Option fixOption = optionOf(CliOptions.fixFlag);
+  final Option fixApplyOption = optionOf(CliOptions.fixApplyFlag);
+  final Option formatOption = optionOf(CliOptions.formatOption);
+  final Option fastFailOption = optionOf(CliOptions.fastFailFlag);
+  final Option generateBaselineOption = optionOf(CliOptions.generateBaselineFlag);
+
+  return [
+    for (final OutputFormat format in OutputFormat.values)
+      if (hasInvalidFixFormatCombination(fix: true, format: format))
+        (
+          flags: [
+            _flagCondition(fixOption, aliases: [fixApplyOption]),
+            _flagCondition(formatOption, value: format.name),
+          ],
+          reason: 'applying fixes modifies files described by the report.',
+          guidance:
+              'Drop --${fixOption.name}, or use --${formatOption.name}=${OutputFormat.text.name}.',
+        ),
+    (
+      flags: [_flagCondition(fastFailOption), _flagCondition(generateBaselineOption)],
+      reason: 'generating a baseline must validate every skill.',
+      guidance:
+          'Drop --${fastFailOption.name} to write a baseline, or drop '
+          '--${generateBaselineOption.name} to stop on the first failing skill.',
+    ),
+  ];
+}
+
+/// Whether [condition] is active in parsed CLI [results].
+bool _isFlagActive(ArgResults results, _FlagCondition condition) {
+  if (condition.option.isFlag) {
+    return results.flag(condition.option.name) ||
+        condition.aliases.any((Option alias) => results.flag(alias.name));
+  }
+  return results.option(condition.option.name) == condition.value;
+}
+
+/// First incompatible CLI flag set active in [results].
+///
+/// Is `null` when all flags in [results] are compatible.
+_IncompatibleFlagSet? _findIncompatibleFlagSet(ArgParser parser, ArgResults results) {
+  for (final _IncompatibleFlagSet set in _incompatibleFlagSets(parser)) {
+    if (set.flags.every((_FlagCondition condition) => _isFlagActive(results, condition))) {
+      return set;
+    }
+  }
+  return null;
+}
+
+/// CLI spelling of [condition] for user-facing error messages.
+String _formatFlag(_FlagCondition condition) => condition.option.isFlag
+    ? '--${condition.option.name}'
+    : '--${condition.option.name}=${condition.value}';
+
+/// User-facing error message explaining why [conflict] cannot be combined.
+String _formatIncompatibleFlagError(_IncompatibleFlagSet conflict) {
+  final List<String> flagNames = [
+    for (final _FlagCondition condition in conflict.flags) _formatFlag(condition),
+  ];
+  final String combined = switch (flagNames) {
+    [final String first, final String second] => '$first with $second',
+    _ => flagNames.join(', '),
+  };
+  return 'Cannot combine $combined: ${conflict.reason} ${conflict.guidance}';
+}
+
 /// Usage header and option summary for the CLI.
 String cliUsageText() {
   final ArgParser parser = createArgParser();
@@ -167,6 +250,11 @@ CliParseResult parseCliArgs(List<String> args) {
     // values, and FormatException from resolveRuleConfigsFromCli for invalid
     // rule parameter values.
     return CliUsageError(e.toString());
+  }
+
+  final _IncompatibleFlagSet? flagConflict = _findIncompatibleFlagSet(parser, results);
+  if (flagConflict != null) {
+    return CliUsageError(_formatIncompatibleFlagError(flagConflict));
   }
 
   final fixFlag = results[CliOptions.fixFlag] as bool;
@@ -256,7 +344,9 @@ ArgParser createArgParser() {
     ..addFlag(
       CliOptions.fastFailFlag,
       negatable: false,
-      help: 'Fail immediately on the first skill validation error.',
+      help:
+          'Fail immediately on the first skill validation error. '
+          'Cannot be combined with --${CliOptions.generateBaselineFlag}.',
     )
     ..addFlag(
       CliOptions.quietFlag,
@@ -386,9 +476,7 @@ Map<String, Object?> _resolveParametersForCheck(CheckType check, ArgResults resu
       checkOverrides[paramName] = _parseParameterValue(paramFlag, results[paramFlag], expectedType);
     }
   }
-  final List<String> errors = check.validateConstrainedParameters(
-    CustomRuleParameters(checkOverrides),
-  );
+  final List<String> errors = check.validateParameterValues(CustomRuleParameters(checkOverrides));
   if (errors.isNotEmpty) {
     throw FormatException(errors.join('\n'));
   }

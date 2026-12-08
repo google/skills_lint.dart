@@ -358,29 +358,47 @@ class ConfigParser {
       parsingErrors,
     );
 
-    final parameters = <String, Object?>{
-      for (final Object? key in value.keys)
-        if (key.toString() != RuleConfig.keySeverity && key.toString() != RuleConfig.keyFix)
-          key.toString(): value[key],
-    };
-
-    final CustomRuleParameters? customParams = parameters.isNotEmpty
-        ? CustomRuleParameters(parameters)
-        : null;
-
-    if (customParams != null) {
-      final List<String> errors =
-          check?.validateParameters(customParams) ??
-          [
-            for (final String key in customParams.params.keys)
-              'Unrecognized parameter "$key" for rule "$ruleName".',
-          ];
-      for (final error in errors) {
-        parsingErrors.add('$contextLabel: $error');
-      }
-    }
+    final CustomRuleParameters? customParams = _parseParameters(
+      value,
+      ruleName,
+      check,
+      contextLabel,
+      parsingErrors,
+    );
 
     return RuleConfigPatch(severity: severity, parameters: customParams, mayFix: mayFix);
+  }
+
+  /// Parses rule parameters from [value], omitting recognized parameters whose
+  /// values fail validation so callers that continue on [parsingErrors] fall
+  /// back to the inherited or default value.
+  static CustomRuleParameters? _parseParameters(
+    YamlMap value,
+    String ruleName,
+    CheckType? check,
+    String contextLabel,
+    List<String> parsingErrors,
+  ) {
+    final validParameters = <String, Object?>{};
+    for (final Object? key in value.keys) {
+      final keyStr = key.toString();
+      if (keyStr == RuleConfig.keySeverity || keyStr == RuleConfig.keyFix) {
+        continue;
+      }
+      final Object? paramValue = value[key];
+      if (check == null || !check.parameterSchema.containsKey(keyStr)) {
+        parsingErrors.add('$contextLabel: Unrecognized parameter "$keyStr" for rule "$ruleName".');
+        validParameters[keyStr] = paramValue;
+        continue;
+      }
+      final String? error = check.validateParameterValue(keyStr, paramValue);
+      if (error != null) {
+        parsingErrors.add('$contextLabel: $error');
+        continue;
+      }
+      validParameters[keyStr] = paramValue;
+    }
+    return validParameters.isNotEmpty ? CustomRuleParameters(validParameters) : null;
   }
 
   /// Iterates a top-level YAML target list (`directories` or `individual_skills`)

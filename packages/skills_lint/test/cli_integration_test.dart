@@ -20,6 +20,7 @@ import 'package:skills_lint/src/rule_registry.dart';
 import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
+import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:skills_lint/src/version.dart';
 import 'package:test/test.dart';
@@ -496,6 +497,170 @@ void defineCliTests() {
       expect(stdout, isNot(contains('--- Validating skill: b-skill ---')));
       expect(stdout, isNot(contains('Stale ignore entry')));
       await process.shouldExit(1);
+    });
+
+    group('--generate-baseline with --fast-fail', () {
+      late Directory rootDir;
+      late Directory aSkillDir;
+
+      setUp(() async {
+        rootDir = await Directory(p.join(tempDir.path, 'root')).create();
+        aSkillDir = await createDummySkill(
+          rootDir,
+          name: 'a-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'Bad_A', description: 'A skill with an invalid name.')}\n# A\n',
+        );
+        await createDummySkill(
+          rootDir,
+          name: 'b-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'Bad_B', description: 'A skill with an invalid name.')}\n# B\n',
+        );
+      });
+
+      Future<void> expectBaselineCovers({
+        required Directory baselineDir,
+        required List<String> targetArgs,
+        required List<String> expectedSkills,
+      }) async {
+        final TestProcess generate = await startCli([
+          '--ignore-config',
+          ...targetArgs,
+          '--generate-baseline',
+        ], workingDirectory: tempDir.path);
+        await generate.shouldExit(0);
+
+        final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
+        expect(
+          ignoreFile.existsSync(),
+          isTrue,
+          reason: 'Expected baseline file at ${ignoreFile.path}',
+        );
+        final String raw = await ignoreFile.readAsString();
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(ignoreFile.path);
+        expect(
+          loaded.problems,
+          isEmpty,
+          reason: 'Baseline at ${ignoreFile.path} had problems:\n$raw',
+        );
+        expect(
+          loaded.ignores.skills.keys,
+          unorderedEquals(expectedSkills),
+          reason: 'Baseline at ${ignoreFile.path} should cover $expectedSkills; got:\n$raw',
+        );
+
+        final TestProcess recheck = await startCli([
+          '--ignore-config',
+          ...targetArgs,
+        ], workingDirectory: tempDir.path);
+        final String stderr = await recheck.stderrStream().join('\n');
+        await recheck.shouldExit(0);
+        expect(stderr, isEmpty, reason: 'Baseline did not suppress every error:\n$stderr');
+      }
+
+      Future<void> expectConflict({
+        required Directory baselineDir,
+        required List<String> args,
+      }) async {
+        final TestProcess process = await startCli(args, workingDirectory: tempDir.path);
+        final String stdout = await process.stdoutStream().join('\n');
+        final String stderr = await process.stderrStream().join('\n');
+        await process.shouldExit(64);
+
+        expect(stdout, isEmpty, reason: 'Expected empty stdout on usage error; got:\n$stdout');
+        expect(
+          stderr,
+          contains('Cannot combine --fast-fail with --generate-baseline'),
+          reason: 'Expected conflict message on stderr; got:\n$stderr',
+        );
+        expect(
+          stderr,
+          contains('generating a baseline must validate every skill'),
+          reason: 'Expected reason for conflict on stderr; got:\n$stderr',
+        );
+        expect(
+          stderr,
+          contains('Drop --fast-fail to write a baseline'),
+          reason: 'Expected next-step guidance on stderr; got:\n$stderr',
+        );
+        final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Baseline file should not be written when flags conflict: ${ignoreFile.path}',
+        );
+      }
+
+      test(
+        '-s with --generate-baseline --fast-fail exits with code 64 and writes no baseline',
+        () async {
+          await expectConflict(
+            baselineDir: aSkillDir,
+            args: ['--ignore-config', '-s', aSkillDir.path, '--generate-baseline', '--fast-fail'],
+          );
+        },
+      );
+
+      test('-s with --generate-baseline writes the baseline and exits 0', () async {
+        await expectBaselineCovers(
+          baselineDir: aSkillDir,
+          targetArgs: ['-s', aSkillDir.path],
+          expectedSkills: ['a-skill'],
+        );
+      });
+
+      test(
+        '-d with --generate-baseline --fast-fail exits with code 64 and writes no baseline',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: ['--ignore-config', '-d', rootDir.path, '--generate-baseline', '--fast-fail'],
+          );
+        },
+      );
+
+      test('-d with --generate-baseline writes every skill to the baseline and exits 0', () async {
+        await expectBaselineCovers(
+          baselineDir: rootDir,
+          targetArgs: ['-d', rootDir.path],
+          expectedSkills: ['a-skill', 'b-skill'],
+        );
+      });
+
+      test(
+        '--generate-baseline --fast-fail with --format=json exits with code 64 and keeps stdout empty',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: [
+              '--ignore-config',
+              '-d',
+              rootDir.path,
+              '--generate-baseline',
+              '--fast-fail',
+              '--format=json',
+            ],
+          );
+        },
+      );
+
+      test(
+        '--generate-baseline --fast-fail exits with code 64 before loading configuration',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: [
+              '--config',
+              p.join(tempDir.path, 'missing.yaml'),
+              '-d',
+              rootDir.path,
+              '--generate-baseline',
+              '--fast-fail',
+            ],
+          );
+        },
+      );
     });
 
     test('exits with 0 and suppresses success messages if --quiet is passed', () async {
@@ -1571,7 +1736,7 @@ Body with trailing space
       failsWithFormat('json');
       failsWithFormat('sarif');
 
-      test('reports configuration error before fix-and-format usage error', () async {
+      test('reports fix-and-format usage error before configuration error', () async {
         final ({String stdout, String stderr}) result = await run([
           '--config',
           configPath,
@@ -1579,10 +1744,10 @@ Body with trailing space
           '--format=json',
           '-d',
           tempDir.path,
-        ], ExitCode.config.code);
+        ], ExitCode.usage.code);
 
-        expect(result.stderr, contains('Configuration error:'));
-        expect(result.stderr, isNot(contains('Cannot combine')));
+        expect(result.stderr, contains('Cannot combine --fix with --format=json'));
+        expect(result.stderr, isNot(contains('Configuration error:')));
       });
 
       test('is a warning with --allow-misconfigured-keys', () async {

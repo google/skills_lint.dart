@@ -221,32 +221,48 @@ void main() {
     }
   });
 
-  group('parameters without a constraint keep their unvalidated API and CLI behaviour', () {
-    test('a badly typed exclude through the Dart API is ignored', () {
-      final SkillRule? rule = RuleRegistry.createRule(
-        PathDoesNotExistRule.ruleName,
-        AnalysisSeverity.error,
-        CustomRuleParameters(const {PathDoesNotExistRule.excludeParameter: 5}),
-      );
-
+  group('parameters without a constraint validate their type across API and CLI', () {
+    test('rejects a badly typed exclude through the Dart API with ArgumentError', () {
       expect(
-        rule,
-        isA<PathDoesNotExistRule>().having((r) => r.excludeRegExp, 'excludeRegExp', isNull),
+        () => RuleRegistry.createRule(
+          PathDoesNotExistRule.ruleName,
+          AnalysisSeverity.error,
+          CustomRuleParameters(const {PathDoesNotExistRule.excludeParameter: 5}),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"${PathDoesNotExistRule.excludeParameter}"'),
+              contains('Expected RegExp'),
+            ),
+          ),
+        ),
       );
     });
 
-    test('an invalid exclude pattern through the Dart API fails when the RegExp is built', () {
+    test('rejects an invalid exclude pattern through the Dart API with ArgumentError', () {
       expect(
         () => RuleRegistry.createRule(
           PathDoesNotExistRule.ruleName,
           AnalysisSeverity.error,
           CustomRuleParameters(const {PathDoesNotExistRule.excludeParameter: '[bad'}),
         ),
-        throwsA(isA<FormatException>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"${PathDoesNotExistRule.excludeParameter}"'),
+              contains('Expected RegExp'),
+            ),
+          ),
+        ),
       );
     });
 
-    test('an invalid exclude pattern from the CLI is passed through unchanged', () {
+    test('rejects an invalid exclude pattern from the CLI with FormatException', () {
       final parser = ArgParser()
         ..addFlag(PathDoesNotExistRule.ruleName)
         ..addOption('${PathDoesNotExistRule.ruleName}-${PathDoesNotExistRule.excludeParameter}');
@@ -254,11 +270,18 @@ void main() {
         '--${PathDoesNotExistRule.ruleName}-${PathDoesNotExistRule.excludeParameter}=[bad',
       ]);
 
-      final Map<String, RuleConfigPatch> configs = resolveRuleConfigsFromCli(results);
-
       expect(
-        configs[PathDoesNotExistRule.ruleName]?.parameters?[PathDoesNotExistRule.excludeParameter],
-        '[bad',
+        () => resolveRuleConfigsFromCli(results),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"${PathDoesNotExistRule.excludeParameter}"'),
+              contains('Expected RegExp'),
+            ),
+          ),
+        ),
       );
     });
   });

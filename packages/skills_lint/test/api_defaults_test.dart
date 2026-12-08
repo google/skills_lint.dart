@@ -31,6 +31,46 @@ void main() {
     });
   });
 
+  test(
+    'validateSkills throws ArgumentError when fastFail and generateBaseline are both true',
+    () async {
+      await withTempDir((tempDir) async {
+        final Directory skillDir = await createDummySkill(
+          tempDir,
+          name: 'a-skill',
+          skillContent: '${buildFrontmatter(name: 'Bad_A', description: 'Invalid name.')}\n# A\n',
+        );
+
+        await expectLater(
+          () => validateSkills(
+            individualSkillPaths: [skillDir.path],
+            fastFail: true,
+            generateBaseline: true,
+            quiet: true,
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.message,
+              'message',
+              contains('Cannot combine fastFail with generateBaseline'),
+            ),
+          ),
+        );
+        expect(
+          File(p.join(skillDir.path, defaultIgnoreFileName)).existsSync(),
+          isFalse,
+          reason: 'No baseline file should be written when arguments are rejected.',
+        );
+
+        // Argument validation fires before target directory discovery.
+        await expectLater(
+          () => validateSkills(fastFail: true, generateBaseline: true, quiet: true),
+          throwsA(isA<ArgumentError>()),
+        );
+      });
+    },
+  );
+
   test('Validator skips disabled rules', () async {
     await withTempDir((tempDir) async {
       final Directory skillDir = await createDummySkill(

@@ -11,11 +11,13 @@ import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
 import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
+import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/path_does_not_exist_rule.dart';
 import 'package:skills_lint/src/rules/prevent_skills_sh_publishing_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
+import 'package:skills_lint/src/rules/skill_naming_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 
 import 'package:test/test.dart';
@@ -606,6 +608,121 @@ skills_lint:
         await process.shouldExit(0);
       },
     );
+
+    test(
+      'falls back to default with warning on invalid parameter values when --allow-misconfigured-keys passed',
+      () async {
+        await Directory(p.join(tempDir.path, 'test-skill')).create();
+        await File(p.join(tempDir.path, 'test-skill', 'SKILL.md')).writeAsString('''
+---
+name: test-skill
+description: A test skill
+---
+Body''');
+
+        await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(
+          Configuration(
+            ruleConfigs: {
+              DescriptionLengthRule.ruleName: RuleConfigPatch(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {
+                  DescriptionLengthRule.maxLengthParameter: 0,
+                }),
+              ),
+              PathDoesNotExistRule.ruleName: RuleConfigPatch(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {
+                  PathDoesNotExistRule.excludeParameter: '[',
+                }),
+              ),
+            },
+          ).toYamlString(),
+        );
+
+        final TestProcess process = await startCli([
+          '-s',
+          'test-skill',
+          '--allow-misconfigured-keys',
+        ], workingDirectory: tempDir.path);
+
+        final String stderrOutput = (await process.stderr.rest.toList()).join('\n');
+        expect(
+          stderrOutput,
+          contains('Configuration warning: Global rules: Invalid value for parameter "max-length"'),
+        );
+        expect(
+          stderrOutput,
+          contains(
+            'Configuration warning: Global rules: Invalid value/type for parameter "exclude"',
+          ),
+        );
+        expect(stderrOutput, isNot(contains('Unhandled exception')));
+        await process.shouldExit(0);
+      },
+    );
+
+    test(
+      'keeps valid sibling parameters when dropping an invalid parameter under --allow-misconfigured-keys',
+      () async {
+        await Directory(p.join(tempDir.path, 'test-skill')).create();
+        await File(p.join(tempDir.path, 'test-skill', 'SKILL.md')).writeAsString('''
+---
+name: test-skill
+description: A test skill
+---
+Body''');
+
+        await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(
+          Configuration(
+            ruleConfigs: {
+              SkillNamingRule.ruleName: RuleConfigPatch(
+                severity: AnalysisSeverity.error,
+                parameters: CustomRuleParameters(const {
+                  SkillNamingRule.maxLengthParameter: 0,
+                  SkillNamingRule.prefixParameter: 'req',
+                }),
+              ),
+            },
+          ).toYamlString(),
+        );
+
+        final TestProcess process = await startCli([
+          '-s',
+          'test-skill',
+          '--allow-misconfigured-keys',
+        ], workingDirectory: tempDir.path);
+
+        final String stderrOutput = (await process.stderr.rest.toList()).join('\n');
+        expect(
+          stderrOutput,
+          contains('Configuration warning: Global rules: Invalid value for parameter "max-length"'),
+        );
+        expect(stderrOutput, isNot(contains('Unhandled exception')));
+        expect(stderrOutput, contains('must be "req" or start with "req-"'));
+        await process.shouldExit(1);
+      },
+    );
+
+    test('exits with usage error for invalid regular expression CLI flag', () async {
+      await Directory(p.join(tempDir.path, 'test-skill')).create();
+      await File(p.join(tempDir.path, 'test-skill', 'SKILL.md')).writeAsString('''
+---
+name: test-skill
+description: A test skill
+---
+Body''');
+
+      final TestProcess process = await startCli([
+        '-s',
+        'test-skill',
+        '--${PathDoesNotExistRule.ruleName}-${PathDoesNotExistRule.excludeParameter}=[',
+      ], workingDirectory: tempDir.path);
+
+      final String stderrOutput = (await process.stderr.rest.toList()).join('\n');
+      expect(stderrOutput, contains('Expected RegExp (valid regular expression string)'));
+      expect(stderrOutput, isNot(contains('Unhandled exception')));
+      await process.shouldExit(ExitCode.usage.code);
+    });
 
     test('obeys custom configuration file path via --config', () async {
       final Directory skillDir = await Directory('${tempDir.path}/test-skill').create();
