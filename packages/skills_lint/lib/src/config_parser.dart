@@ -143,11 +143,21 @@ class ConfigParser {
     final String? sourceFile = _absoluteSourceFile(filePath);
     final parsingErrors = _ParsingErrors(sourceFile);
     if (yaml is! YamlMap) {
-      parsingErrors.add(
-        yaml is YamlNode ? yaml : null,
-        'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.',
+      // A scalar document loads as a plain value without a span, so its
+      // problem points at the start of the file.
+      final ConfigLocation? location = switch (sourceFile) {
+        null => null,
+        final String file when yaml is YamlNode => configLocationOf(file, yaml.span),
+        final String file => (file: file, line: 1, column: 1),
+      };
+      return Configuration._parsed(
+        problems: [
+          ConfigProblem(
+            'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.',
+            location: location,
+          ),
+        ],
       );
-      return Configuration._parsed(problems: parsingErrors.problems);
     }
     if (yaml.containsKey(skillsLintKey)) {
       final Object? toolConfig = yaml[skillsLintKey];

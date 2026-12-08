@@ -549,7 +549,7 @@ skills_lint:
     });
 
     test(
-      '--format=json reports a problem without a location against the absolute config path',
+      '--format=json locates a scalar configuration at the start of the absolute config path',
       () async {
         await File('${tempDir.path}/c.yaml').writeAsString('hello\n');
 
@@ -568,7 +568,8 @@ skills_lint:
         expect(error.ruleId, 'invalid-configuration');
         expect(p.isAbsolute(error.file), isTrue, reason: error.file);
         expect(p.basename(error.file), 'c.yaml');
-        expect(error.region, isNull);
+        expect(error.region?.startLine, 1);
+        expect(error.region?.startColumn, 1);
       },
     );
 
@@ -1738,6 +1739,16 @@ skills_lint:
         startsWith('eror'),
         startsWith('nope-rule'),
         startsWith('unknown_param'),
+      ], reason: config.parsingErrors.join('\n'));
+    });
+
+    test('point a scalar top level at the start of the file', () async {
+      final Configuration config = await load(
+        rawConfigYaml('just text\n', reason: 'Tests a configuration that is not a YAML map.'),
+      );
+
+      expect(config.parsingErrors.map(textAt), [
+        startsWith('just text'),
       ], reason: config.parsingErrors.join('\n'));
     });
 
