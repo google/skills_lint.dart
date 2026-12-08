@@ -10,6 +10,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'config_parser.dart';
+import 'loaded_ignore_files.dart';
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
@@ -171,10 +172,7 @@ class ValidationSession {
 
   final List<ValidationResult> _results = [];
   final List<_ValidatedSkill> _validatedSkills = [];
-  final Map<String, SkillsIgnores> _loadedIgnores = {};
-  final Map<String, String> _resolvedIgnorePaths = {};
-  final Set<String> _rootIgnorePaths = {};
-  final Set<String> _renamedIgnorePaths = {};
+  final LoadedIgnoreFiles _ignoreFiles = LoadedIgnoreFiles();
   bool _anySkillRenamed = false;
   bool _stoppedEarly = false;
   bool _staleIgnoresReported = false;
@@ -308,7 +306,7 @@ class ValidationSession {
     final String effectiveIgnorePath = ignorePathFor(effectiveSkillDir);
     if (generateBaseline) {
       await _saveBaseline(effectiveIgnorePath, ignores);
-    } else if (_renamedIgnorePaths.remove(effectiveIgnorePath)) {
+    } else if (_ignoreFiles[effectiveIgnorePath]?.takeNeedsSave() ?? false) {
       await _saveBaseline(effectiveIgnorePath, ignores);
     }
 
@@ -425,7 +423,7 @@ class ValidationSession {
       ignorePath,
       isCustomIgnoreFile: localIgnoreFile != null,
     );
-    _rootIgnorePaths.add(ignorePath);
+    _ignoreFiles[ignorePath]!.usedBySkillsRoot = true;
     touchedIgnorePaths.add(ignorePath);
 
     _anySkillsValidated = true;
@@ -451,26 +449,26 @@ class ValidationSession {
   }
 
   Future<SkillsIgnores> _getIgnores(String ignorePath, {required bool isCustomIgnoreFile}) async {
-    final SkillsIgnores? cached = _loadedIgnores[ignorePath];
+    final LoadedIgnoreFile? cached = _ignoreFiles[ignorePath];
     if (cached != null) {
-      return cached;
+      return cached.ignores;
     }
 
     final SkillsIgnores ignores = await _loadIgnores(
       ignorePath,
       isCustomIgnoreFile: isCustomIgnoreFile,
     );
-    _loadedIgnores[ignorePath] = ignores;
-    _recordResolvedIgnorePath(ignorePath);
+    _ignoreFiles.add(ignorePath, LoadedIgnoreFile(ignores));
     return ignores;
   }
 
   Future<void> _finalizeIgnoresForRoot(Set<String> touchedIgnorePaths) async {
     for (final ignorePath in touchedIgnorePaths) {
-      final SkillsIgnores? ignores = _loadedIgnores[ignorePath];
-      if (ignores == null) {
+      final LoadedIgnoreFile? file = _ignoreFiles[ignorePath];
+      if (file == null) {
         continue;
       }
+      final SkillsIgnores ignores = file.ignores;
 
       if (generateBaseline) {
         await _saveBaseline(ignorePath, ignores);
@@ -478,7 +476,7 @@ class ValidationSession {
       }
       // A rename moved this file's keys, so it is saved even after a
       // fast-fail stop.
-      if (_renamedIgnorePaths.remove(ignorePath)) {
+      if (file.takeNeedsSave()) {
         await _saveBaseline(ignorePath, ignores);
       }
     }
@@ -505,14 +503,13 @@ class ValidationSession {
           .add(p.basename(skill.skillDir.path));
     }
 
-    for (final MapEntry<String, SkillsIgnores> loaded in _loadedIgnores.entries) {
+    for (final MapEntry<String, LoadedIgnoreFile> loaded in _ignoreFiles.entries) {
       final String ignorePath = loaded.key;
-      final SkillsIgnores ignores = loaded.value;
       _reportStaleIgnoresForFile(
-        ignores,
+        loaded.value.ignores,
         ignorePath: ignorePath,
         validatedSkills: validatedSkillsByIgnore[ignorePath] ?? const {},
-        reportUnvalidatedSkills: !_stoppedEarly && _rootIgnorePaths.contains(ignorePath),
+        reportUnvalidatedSkills: !_stoppedEarly && loaded.value.usedBySkillsRoot,
       );
     }
   }
@@ -694,29 +691,7 @@ class ValidationSession {
     // [localIgnoreFile] arrives anchored from [resolveIgnoreFile] or from
     // [ignoreFileOverride], both of which pass through [_ingestPath].
     final String path = localIgnoreFile ?? p.join(rootDir.path, defaultIgnoreFileName);
-    if (_loadedIgnores.containsKey(path)) {
-      return path;
-    }
-    final String? resolved = _tryResolveLinks(path);
-    if (resolved != null) {
-      return _resolvedIgnorePaths[resolved] ?? path;
-    }
-    return path;
-  }
-
-  void _recordResolvedIgnorePath(String ignorePath) {
-    final String? resolved = _tryResolveLinks(ignorePath);
-    if (resolved != null) {
-      _resolvedIgnorePaths.putIfAbsent(resolved, () => ignorePath);
-    }
-  }
-
-  static String? _tryResolveLinks(String path) {
-    try {
-      return File(path).resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return null;
-    }
+    return _ignoreFiles.keyFor(path);
   }
 
   /// Loads the ignore JSON from [ignorePath], returning the parsed [SkillsIgnores].
@@ -1124,20 +1099,10 @@ class ValidationSession {
     if (problems != null) {
       _ignoreFilesWithErrors[ignorePath] = problems;
     }
-    if (oldIgnorePath != ignorePath) {
-      final SkillsIgnores? moved = _loadedIgnores.remove(oldIgnorePath);
-      if (moved != null) {
-        _loadedIgnores[ignorePath] = moved;
-      }
-      _resolvedIgnorePaths.removeWhere((_, String key) => key == oldIgnorePath);
-      _recordResolvedIgnorePath(ignorePath);
-      if (_rootIgnorePaths.remove(oldIgnorePath)) {
-        _rootIgnorePaths.add(ignorePath);
-      }
-    }
+    _ignoreFiles.move(from: oldIgnorePath, to: ignorePath);
     if (ignores.renameSkill(oldName, p.basename(renamedDir.path)) &&
         File(ignorePath).existsSync()) {
-      _renamedIgnorePaths.add(ignorePath);
+      _ignoreFiles[ignorePath]?.markNeedsSave();
     }
   }
 
@@ -1241,7 +1206,7 @@ class ValidationSession {
     }
     try {
       await SkillsIgnoresStorage().save(ignorePath, ignores);
-      _recordResolvedIgnorePath(ignorePath);
+      _ignoreFiles.recordOnDisk(ignorePath);
     } on FileSystemException catch (e) {
       _reporter.onBaselineFailed(ignorePath, e);
     }
