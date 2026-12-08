@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/config_problem_report.dart';
-import 'package:skills_lint/src/models/config_location.dart';
 import 'package:skills_lint/src/models/config_problem.dart';
 import 'package:source_span/source_span.dart';
 import 'package:test/test.dart';
@@ -19,16 +18,17 @@ void main() {
   final String other = p.join(cwd, 'nested', 'lint.yaml');
 
   ConfigProblem at(String file, int line, String message) =>
-      ConfigProblem(message, location: ConfigLocation.ofDocument(file, line: line));
+      ConfigProblem.inDocument(message, file: file, line: line);
 
   /// A problem with [message] at the first [token] in [content], a
   /// configuration file at [config].
   ConfigProblem atToken(String content, String token, String message) {
     final source = SourceFile.fromString(content);
     final int offset = content.indexOf(token);
-    return ConfigProblem(
+    return ConfigProblem.at(
       message,
-      location: ConfigLocation.ofSpan(config, source.span(offset, offset + token.length)),
+      file: config,
+      span: source.span(offset, offset + token.length),
     );
   }
 
@@ -154,9 +154,10 @@ void main() {
       // package:yaml reports an unclosed flow sequence at the end of the file.
       final source = SourceFile.fromString('rules: [\n');
       final String report = configProblemReport([
-        ConfigProblem(
+        ConfigProblem.at(
           'invalid YAML.',
-          location: ConfigLocation.ofSpan(config, source.span(source.length, source.length)),
+          file: config,
+          span: source.span(source.length, source.length),
         ),
       ], ignored: false);
 

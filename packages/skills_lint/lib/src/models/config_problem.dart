@@ -3,26 +3,47 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:meta/meta.dart';
+import 'package:source_span/source_span.dart';
 
 import 'config_location.dart';
+import 'source_region.dart';
 
 /// A problem in a configuration, such as an unknown key.
 @immutable
 class ConfigProblem {
-  const ConfigProblem(this.message, {this.location});
+  /// A problem in configuration content that did not come from a file.
+  const ConfigProblem(this.message) : file = null, region = null, span = null;
+
+  /// A problem at [span], a specific key or value in [file].
+  ConfigProblem.at(this.message, {required String this.file, required SourceSpan this.span})
+    : region = regionOf(span);
+
+  /// A problem about the whole document in [file], reported on [line].
+  ConfigProblem.inDocument(this.message, {required String this.file, int line = 1})
+    : region = SourceRegion(startLine: line),
+      span = null;
 
   /// What is wrong, without the location.
   final String message;
 
-  /// Where the problem is.
-  ///
-  /// Is `null` for content that did not come from a file.
-  final ConfigLocation? location;
+  /// The absolute path of the configuration file, or `null` for content
+  /// that did not come from a file.
+  final String? file;
 
-  /// [message] prefixed with the formatted [location], as one line that
-  /// stands on its own.
-  String get text => switch (location) {
-    null => message,
-    final ConfigLocation location => '${formatConfigLocation(location)}: $message',
+  /// Where the problem is in [file], or `null` when there is no [file].
+  ///
+  /// Has a column only when the problem is at a specific key or value.
+  final SourceRegion? region;
+
+  /// The key or value the problem is about, or `null` when the problem is
+  /// about the whole document or there is no [file].
+  final SourceSpan? span;
+
+  /// [message] prefixed with the formatted location, as one line that stands
+  /// on its own.
+  String get text => switch ((file, region)) {
+    (final String file, final SourceRegion region) =>
+      '${formatConfigLocation(file, region)}: $message',
+    _ => message,
   };
 }

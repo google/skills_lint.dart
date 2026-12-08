@@ -18,12 +18,10 @@ import 'config_source.dart';
 import 'logger.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
-import 'models/config_location.dart';
 import 'models/config_problem.dart';
 import 'models/output_format.dart';
 import 'models/rule_config.dart';
 import 'models/skill_rule.dart';
-import 'models/source_region.dart';
 import 'models/validation_error.dart';
 import 'models/validation_result.dart';
 import 'models/validation_target.dart';
@@ -216,16 +214,10 @@ void _writeConfigErrorsJson(List<ConfigProblem> problems, {required String fallb
       for (final problem in problems)
         ValidationError(
           ruleId: _invalidConfigurationRuleId,
-          file: problem.location?.file ?? fallbackFile,
+          file: problem.file ?? fallbackFile,
           message: problem.message,
           severity: AnalysisSeverity.error,
-          region: switch (problem.location) {
-            null => null,
-            final ConfigLocation location => SourceRegion(
-              startLine: location.line,
-              startColumn: location.column,
-            ),
-          },
+          region: problem.region,
         ),
     ],
   );

@@ -98,7 +98,7 @@ MissingTargetDiagnostic _configurationDiagnostic({
 }) {
   final String declared = declaration.declaredPath;
   final String anchor = declaration.anchorDirectory;
-  final ConfigLocation? source = declaration.source;
+  final ({String file, SourceRegion region})? source = declaration.source;
   final String? suggestion = suggestDirectory(
     declaredText: declared,
     resolvedPath: resolvedPath,
@@ -106,7 +106,9 @@ MissingTargetDiagnostic _configurationDiagnostic({
     workingDirectory: workingDirectory,
   );
 
-  final String where = source == null ? 'configuration' : formatConfigLocation(source);
+  final String where = source == null
+      ? 'configuration'
+      : formatConfigLocation(source.file, source.region);
   final details = StringBuffer('  Declared as "$declared" in $where, relative to $anchor.');
   if (suggestion != null) {
     details.write(' ${didYouMean([suggestion])}');
@@ -116,9 +118,7 @@ MissingTargetDiagnostic _configurationDiagnostic({
     text: '$headline\n$details',
     markdown: _markdown(kind, declared, suggestion, anchor: anchor),
     file: source?.file ?? resolvedPath,
-    region: source == null
-        ? null
-        : SourceRegion(startLine: source.line, startColumn: source.column),
+    region: source?.region,
   );
 }
 

@@ -4,7 +4,7 @@
 
 import 'package:meta/meta.dart';
 
-import 'config_location.dart';
+import 'source_region.dart';
 
 /// Where a configuration target was declared.
 ///
@@ -24,5 +24,5 @@ class TargetDeclaration {
 
   /// Where [declaredPath] is in the configuration file, or `null` for
   /// configuration content that did not come from a file.
-  final ConfigLocation? source;
+  final ({String file, SourceRegion region})? source;
 }
