@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
 import 'package:skills_lint/src/models/sarif/sarif.dart';
+import 'package:skills_lint/src/rule_registry.dart';
 import 'package:test/test.dart';
 import 'test_utils.dart';
 
@@ -19,7 +20,7 @@ void main() {
       expect(SarifSerializer.severityToSarifLevel(AnalysisSeverity.disabled), equals('none'));
     });
 
-    test('SarifLog round-trips to and from JSON', () {
+    test('SarifLog serializes to SARIF 2.1.0 JSON', () {
       const log = SarifLog(
         runs: [
           SarifRun(
@@ -45,7 +46,7 @@ void main() {
                   SarifLocation(
                     physicalLocation: SarifPhysicalLocation(
                       artifactLocation: SarifArtifactLocation(uri: 'skills/my-skill/SKILL.md'),
-                      region: SarifRegion(startLine: 1, startColumn: 1, endLine: 2, endColumn: 5),
+                      region: SourceRegion(startLine: 1, startColumn: 1, endLine: 2, endColumn: 5),
                     ),
                   ),
                 ],
@@ -55,48 +56,200 @@ void main() {
         ],
       );
 
-      final Map<String, dynamic> jsonMap = log.toJson();
+      final Map<String, Object?> jsonMap = log.toJson();
       expect(
-        jsonMap[r'$schema'],
+        jsonMap[SarifLog.keyDollarSchema],
         equals(
           'https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json',
         ),
       );
-      expect(jsonMap['version'], equals('2.1.0'));
-      expect(jsonMap['runs'], isA<List<dynamic>>());
+      expect(jsonMap[SarifLog.keyVersion], equals('2.1.0'));
+      expect(jsonMap[SarifLog.keyRuns], isA<List<Object?>>());
 
-      final deserialized = SarifLog.fromJson(jsonMap);
-      expect(deserialized.version, equals('2.1.0'));
-      expect(deserialized.runs.length, equals(1));
-      expect(deserialized.runs.first.tool.driver.name, equals('skills_lint'));
-      expect(deserialized.runs.first.tool.driver.rules.first.id, equals('valid-yaml-metadata'));
-      expect(deserialized.runs.first.results.length, equals(1));
-      expect(deserialized.runs.first.results.first.ruleId, equals('valid-yaml-metadata'));
-      expect(deserialized.runs.first.results.first.level, equals('error'));
+      final runs = jsonMap[SarifLog.keyRuns]! as List<Object?>;
+      expect(runs.length, equals(1));
+      final run = runs.first! as Map<String, Object?>;
+      expect(run.containsKey(SarifRun.keyOriginalUriBaseIds), isFalse);
+      final tool = run[SarifRun.keyTool]! as Map<String, Object?>;
+      final driver = tool[SarifTool.keyDriver]! as Map<String, Object?>;
+      expect(driver[SarifDriver.keyName], equals('skills_lint'));
+      expect(driver[SarifDriver.keyInformationUri], equals(SarifDriver.defaultInformationUri));
+      final rules = driver[SarifDriver.keyRules]! as List<Object?>;
+      final firstRule = rules.first! as Map<String, Object?>;
+      expect(firstRule[SarifRule.keyId], equals('valid-yaml-metadata'));
       expect(
-        deserialized.runs.first.results.first.locations.first.physicalLocation.artifactLocation.uri,
-        equals('skills/my-skill/SKILL.md'),
+        firstRule[SarifRule.keyShortDescription],
+        equals({SarifMessage.keyText: 'Check if YAML metadata is valid.'}),
+      );
+      expect(firstRule[SarifRule.keyHelpUri], equals('https://github.com/google/skills_lint.dart'));
+      expect(
+        firstRule[SarifRule.keyDefaultConfiguration],
+        equals({SarifReportingConfiguration.keyLevel: 'error'}),
+      );
+
+      final results = run[SarifRun.keyResults]! as List<Object?>;
+      expect(results.length, equals(1));
+      final firstResult = results.first! as Map<String, Object?>;
+      expect(firstResult[SarifResult.keyRuleId], equals('valid-yaml-metadata'));
+      expect(firstResult[SarifResult.keyLevel], equals('error'));
+      expect(
+        firstResult[SarifResult.keyMessage],
+        equals({SarifMessage.keyText: 'Missing YAML frontmatter'}),
+      );
+      expect(firstResult[SarifResult.keyRuleIndex], equals(0));
+      final locations = firstResult[SarifResult.keyLocations]! as List<Object?>;
+      final firstLocation = locations.first! as Map<String, Object?>;
+      final physicalLocation =
+          firstLocation[SarifLocation.keyPhysicalLocation]! as Map<String, Object?>;
+      final artifactLocation =
+          physicalLocation[SarifPhysicalLocation.keyArtifactLocation]! as Map<String, Object?>;
+      expect(artifactLocation[SarifArtifactLocation.keyUri], equals('skills/my-skill/SKILL.md'));
+      expect(artifactLocation.containsKey(SarifArtifactLocation.keyUriBaseId), isFalse);
+      final region = physicalLocation[SarifPhysicalLocation.keyRegion]! as Map<String, Object?>;
+      expect(region[SourceRegion.keyStartLine], equals(1));
+      expect(region[SourceRegion.keyStartColumn], equals(1));
+      expect(region[SourceRegion.keyEndLine], equals(2));
+      expect(region[SourceRegion.keyEndColumn], equals(5));
+    });
+
+    test('SarifDriver serializes optional fields and omits null or empty fields', () {
+      const full = SarifDriver(
+        name: 'custom_linter',
+        version: '1.2.3',
+        informationUri: 'https://example.com/docs',
+        rules: [
+          SarifRule(
+            id: 'rule-1',
+            shortDescription: SarifMessage(text: 'Rule summary'),
+          ),
+        ],
       );
       expect(
-        deserialized.runs.first.results.first.locations.first.physicalLocation.region?.startLine,
-        equals(1),
+        full.toJson(),
+        equals({
+          'name': 'custom_linter',
+          'version': '1.2.3',
+          'informationUri': 'https://example.com/docs',
+          'rules': [
+            {
+              'id': 'rule-1',
+              'shortDescription': {'text': 'Rule summary'},
+            },
+          ],
+        }),
+      );
+
+      const minimal = SarifDriver(name: 'custom_linter', informationUri: null);
+      expect(minimal.toJson(), equals({'name': 'custom_linter'}));
+    });
+
+    test('SarifRule serializes optional fields and omits null fields', () {
+      const full = SarifRule(
+        id: 'rule-1',
+        shortDescription: SarifMessage(text: 'Short summary'),
+        fullDescription: SarifMessage(text: 'Full details', markdown: '**Full** details'),
+        help: SarifMessage(text: 'Fix steps', markdown: '`Fix` steps'),
+        helpUri: 'https://example.com/rules/rule-1',
+        defaultConfiguration: SarifReportingConfiguration(level: 'warning'),
+        properties: {
+          'tags': ['lint', 'quality'],
+          'problem.severity': 'recommendation',
+          'precision': 'very-high',
+        },
       );
       expect(
-        deserialized.runs.first.results.first.locations.first.physicalLocation.region?.startColumn,
-        equals(1),
+        full.toJson(),
+        equals({
+          'id': 'rule-1',
+          'shortDescription': {'text': 'Short summary'},
+          'fullDescription': {'text': 'Full details', 'markdown': '**Full** details'},
+          'help': {'text': 'Fix steps', 'markdown': '`Fix` steps'},
+          'helpUri': 'https://example.com/rules/rule-1',
+          'defaultConfiguration': {'level': 'warning'},
+          'properties': {
+            'tags': ['lint', 'quality'],
+            'problem.severity': 'recommendation',
+            'precision': 'very-high',
+          },
+        }),
+      );
+
+      const minimal = SarifRule(
+        id: 'rule-1',
+        shortDescription: SarifMessage(text: 'Short summary'),
       );
       expect(
-        deserialized.runs.first.results.first.locations.first.physicalLocation.region?.endLine,
-        equals(2),
+        minimal.toJson(),
+        equals({
+          'id': 'rule-1',
+          'shortDescription': {'text': 'Short summary'},
+        }),
+      );
+    });
+
+    test('SarifMessage serializes optional markdown and omits null markdown', () {
+      const full = SarifMessage(text: 'Plain message', markdown: '**Bold** message');
+      expect(full.toJson(), equals({'text': 'Plain message', 'markdown': '**Bold** message'}));
+
+      const minimal = SarifMessage(text: 'Plain message');
+      expect(minimal.toJson(), equals({'text': 'Plain message'}));
+    });
+
+    test('SarifResult serializes optional fields and omits null or empty fields', () {
+      const full = SarifResult(
+        ruleId: 'rule-1',
+        level: 'warning',
+        message: SarifMessage(text: 'Found issue', markdown: '`Found` issue'),
+        ruleIndex: 2,
+        locations: [
+          SarifLocation(
+            physicalLocation: SarifPhysicalLocation(
+              artifactLocation: SarifArtifactLocation(
+                uri: 'skills/a/SKILL.md',
+                uriBaseId: '%SRCROOT%',
+              ),
+            ),
+          ),
+        ],
       );
       expect(
-        deserialized.runs.first.results.first.locations.first.physicalLocation.region?.endColumn,
-        equals(5),
+        full.toJson(),
+        equals({
+          'ruleId': 'rule-1',
+          'level': 'warning',
+          'message': {'text': 'Found issue', 'markdown': '`Found` issue'},
+          'ruleIndex': 2,
+          'locations': [
+            {
+              'physicalLocation': {
+                'artifactLocation': {'uri': 'skills/a/SKILL.md', 'uriBaseId': '%SRCROOT%'},
+              },
+            },
+          ],
+        }),
+      );
+
+      const minimal = SarifResult(
+        ruleId: 'rule-1',
+        level: 'error',
+        message: SarifMessage(text: 'Found issue'),
+      );
+      expect(
+        minimal.toJson(),
+        equals({
+          'ruleId': 'rule-1',
+          'level': 'error',
+          'message': {'text': 'Found issue'},
+        }),
       );
     });
 
     test('SarifSerializer builds empty results for clean run', () {
-      final SarifLog sarif = SarifSerializer.toSarifLog([]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+      );
       expect(sarif.runs.length, equals(1));
       expect(sarif.runs.first.results, isEmpty);
       expect(sarif.runs.first.tool.driver.rules, isNotEmpty);
@@ -133,7 +286,11 @@ void main() {
         ],
       );
 
-      final SarifLog sarif = SarifSerializer.toSarifLog([result]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [result],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+      );
       expect(sarif.runs.first.results.length, equals(3));
 
       final SarifResult first = sarif.runs.first.results[0];
@@ -177,7 +334,11 @@ void main() {
         ],
       );
 
-      final SarifLog sarif = SarifSerializer.toSarifLog([result]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [result],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+      );
       expect(sarif.runs.first.results.length, equals(1));
       expect(sarif.runs.first.results.first.ruleId, equals('invalid-skill-name'));
     });
@@ -225,11 +386,11 @@ void main() {
           ],
         );
 
-        final SarifLog sarif = SarifSerializer.toSarifLog([
-          insideResult,
-          externalResult,
-          rootDirResult,
-        ], rootDirectory: rootDir);
+        final SarifLog sarif = SarifSerializer.toSarifLog(
+          [insideResult, externalResult, rootDirResult],
+          checkTypes: RuleRegistry.allChecks,
+          rootDirectory: rootDir,
+        );
 
         expect(sarif.runs.first.results.length, equals(3));
 
@@ -256,7 +417,12 @@ void main() {
 
     test('SarifSerializer includes custom rules in driver rules list with tags', () {
       final customRule = _MockCustomRule();
-      final SarifLog sarif = SarifSerializer.toSarifLog([], customRules: [customRule]);
+      final SarifLog sarif = SarifSerializer.toSarifLog(
+        [],
+        checkTypes: RuleRegistry.allChecks,
+        rootDirectory: Directory.current.path,
+        customRules: [customRule],
+      );
 
       final SarifDriver driver = sarif.runs.first.tool.driver;
       expect(driver.rules.any((r) => r.id == 'custom-test-rule'), isTrue);
@@ -299,18 +465,7 @@ description: A valid test skill
 Body content
 ''');
 
-      final session = ValidationSession(
-        config: const Configuration(),
-        ignoreFileOverride: null,
-        customRules: const [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-        format: OutputFormat.sarif,
-      );
+      final ValidationSession session = createTestSession(format: OutputFormat.sarif);
 
       final bool proceed = await session.processIndividualSkill(skillDir.path);
       expect(proceed, isTrue);
@@ -331,18 +486,7 @@ Body content
       final Directory skillDir = await Directory('${tempDir.path}/invalid-skill').create();
       await File('${skillDir.path}/SKILL.md').writeAsString('No frontmatter at all');
 
-      final session = ValidationSession(
-        config: const Configuration(),
-        ignoreFileOverride: null,
-        customRules: const [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-        format: OutputFormat.json,
-      );
+      final ValidationSession session = createTestSession(format: OutputFormat.json);
 
       await session.processIndividualSkill(skillDir.path);
       expect(session.anyFailed, isTrue);
@@ -360,10 +504,24 @@ Body content
 
     test('OutputFormat.fromString parses formats and throws on invalid values', () {
       expect(OutputFormat.fromString('text'), equals(OutputFormat.text));
+      expect(OutputFormat.fromString('TEXT'), equals(OutputFormat.text));
       expect(OutputFormat.fromString('json'), equals(OutputFormat.json));
+      expect(OutputFormat.fromString('Json'), equals(OutputFormat.json));
       expect(OutputFormat.fromString('sarif'), equals(OutputFormat.sarif));
       expect(OutputFormat.fromString('SARIF'), equals(OutputFormat.sarif));
-      expect(() => OutputFormat.fromString('xml'), throwsA(isA<ArgumentError>()));
+      expect(
+        () => OutputFormat.fromString('xml'),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.invalidValue, 'invalidValue', 'xml')
+              .having((e) => e.name, 'name', 'value')
+              .having(
+                (e) => e.message,
+                'message',
+                'Unsupported output format "xml". Expected one of: text, json, sarif.',
+              ),
+        ),
+      );
     });
 
     test('hasInvalidFixFormatCombination validates fix and format compatibility', () {
@@ -385,18 +543,7 @@ Body content
           '${skillDir.path}/SKILL.md',
         ).writeAsString('Invalid YAML content without frontmatter');
 
-        final session = ValidationSession(
-          config: const Configuration(),
-          ignoreFileOverride: null,
-          customRules: const [],
-          printWarnings: true,
-          fastFail: false,
-          quiet: true,
-          generateBaseline: false,
-          fix: false,
-          fixApply: false,
-          format: OutputFormat.sarif,
-        );
+        final ValidationSession session = createTestSession(format: OutputFormat.sarif);
 
         await session.processIndividualSkill(skillDir.path);
         expect(session.anyFailed, isTrue);
@@ -425,6 +572,34 @@ Body content
         }
       },
     );
+
+    test('ValidationSession uses explicit rootDirectory for %SRCROOT% in SARIF output', () async {
+      final Directory skillDir = await Directory(
+        p.join(tempDir.path, 'skills', 'invalid-skill'),
+      ).create(recursive: true);
+      await File(
+        p.join(skillDir.path, 'SKILL.md'),
+      ).writeAsString('Invalid YAML content without frontmatter');
+
+      final ValidationSession session = createTestSession(format: OutputFormat.sarif);
+
+      await session.processIndividualSkill(skillDir.path);
+      final String sarifJson = session.toSarifJson(rootDirectory: tempDir.path);
+      final jsonMap = jsonDecode(sarifJson) as Map<String, Object?>;
+      final run = (jsonMap['runs']! as List<Object?>).first! as Map<String, Object?>;
+      final baseIds = run['originalUriBaseIds']! as Map<String, Object?>;
+      final srcRoot = baseIds['%SRCROOT%']! as Map<String, Object?>;
+      expect(srcRoot['uri'], equals(Uri.directory(tempDir.path).toString()));
+      final srcRootDescription = srcRoot['description']! as Map<String, Object?>;
+      expect(srcRootDescription['text'], equals('The root directory for all project files.'));
+
+      final firstResult = (run['results']! as List<Object?>).first! as Map<String, Object?>;
+      final firstLoc = (firstResult['locations']! as List<Object?>).first! as Map<String, Object?>;
+      final phys = firstLoc['physicalLocation']! as Map<String, Object?>;
+      final artifactLoc = phys['artifactLocation']! as Map<String, Object?>;
+      expect(artifactLoc['uri'], equals('skills/invalid-skill/SKILL.md'));
+      expect(artifactLoc['uriBaseId'], equals('%SRCROOT%'));
+    });
   });
 
   group('ValidationError and ValidationResult JSON methods', () {
@@ -486,308 +661,25 @@ Body content
       expect(deserialized.validationErrors.length, equals(1));
       expect(deserialized.validationErrors.first.ruleId, equals('check-trailing-whitespace'));
     });
-    _testIndividualSarifModels();
-  });
-}
 
-void _testIndividualSarifModels() {
-  group('Individual SARIF Model Round-Trip Serialization', () {
-    test('SarifArtifactLocation positive round-trip', () {
-      const full = SarifArtifactLocation(uri: 'skills/my-skill/SKILL.md', uriBaseId: '%SRCROOT%');
-      expectJsonRoundTrip<SarifArtifactLocation>(
-        instance: full,
-        toJson: (a) => a.toJson(),
-        fromJson: SarifArtifactLocation.fromJson,
-      );
-
-      const minimal = SarifArtifactLocation(uri: 'SKILL.md');
-      expectJsonRoundTrip<SarifArtifactLocation>(
-        instance: minimal,
-        toJson: (a) => a.toJson(),
-        fromJson: SarifArtifactLocation.fromJson,
-      );
-    });
-
-    test('SarifArtifactLocation negative handling on malformed JSON', () {
-      expect(() => SarifArtifactLocation.fromJson(const {'uri': 123}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifDriver positive round-trip', () {
-      const full = SarifDriver(
-        name: 'custom_linter',
-        version: '1.2.3',
-        informationUri: 'https://example.com/tool',
-        rules: [
-          SarifRule(
-            id: 'rule-1',
-            shortDescription: SarifMessage(text: 'Rule 1 description'),
-            fullDescription: SarifMessage(text: 'Full rule description'),
-            help: SarifMessage(text: 'Rule help text', markdown: '**Rule Help Markdown**'),
-          ),
-        ],
-      );
-      expectJsonRoundTrip<SarifDriver>(
-        instance: full,
-        toJson: (d) => d.toJson(),
-        fromJson: SarifDriver.fromJson,
-      );
-
-      const minimal = SarifDriver();
-      expectJsonRoundTrip<SarifDriver>(
-        instance: minimal,
-        toJson: (d) => d.toJson(),
-        fromJson: SarifDriver.fromJson,
-      );
-
-      expect(SarifDriver.fromJson(const {}).name, equals(SarifDriver.defaultDriverName));
-    });
-
-    test('SarifDriver negative handling on malformed JSON', () {
-      expect(() => SarifDriver.fromJson(const {'name': 123}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifLocation positive round-trip', () {
-      const location = SarifLocation(
-        physicalLocation: SarifPhysicalLocation(
-          artifactLocation: SarifArtifactLocation(uri: 'SKILL.md'),
-          region: SarifRegion(startLine: 5, startColumn: 2),
-        ),
-      );
-      expectJsonRoundTrip<SarifLocation>(
-        instance: location,
-        toJson: (l) => l.toJson(),
-        fromJson: SarifLocation.fromJson,
-      );
-    });
-
-    test('SarifLocation negative handling on malformed JSON', () {
-      expect(() => SarifLocation.fromJson(const {}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifLog positive round-trip', () {
-      const log = SarifLog(
-        runs: [
-          SarifRun(
-            tool: SarifTool(driver: SarifDriver(name: 'custom_driver')),
-          ),
-        ],
-      );
-      expectJsonRoundTrip<SarifLog>(
-        instance: log,
-        toJson: (l) => l.toJson(),
-        fromJson: SarifLog.fromJson,
-      );
-    });
-
-    test('SarifLog negative handling on malformed JSON', () {
-      expect(() => SarifLog.fromJson(const {'runs': 'not_a_list'}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifMessage positive round-trip', () {
-      const fullMessage = SarifMessage(
-        text: 'Plain text finding',
-        markdown: '**Markdown** finding with code `sample`',
-      );
-      expectJsonRoundTrip<SarifMessage>(
-        instance: fullMessage,
-        toJson: (m) => m.toJson(),
-        fromJson: SarifMessage.fromJson,
-      );
-
-      const message = SarifMessage(text: 'Plain text finding');
-      expectJsonRoundTrip<SarifMessage>(
-        instance: message,
-        toJson: (m) => m.toJson(),
-        fromJson: SarifMessage.fromJson,
-      );
-
-      final defaultMsg = SarifMessage.fromJson(const {});
-      expect(defaultMsg.text, isEmpty);
-    });
-
-    test('SarifMessage negative handling on malformed JSON', () {
-      expect(() => SarifMessage.fromJson(const {'text': 456}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifPhysicalLocation positive round-trip', () {
-      const full = SarifPhysicalLocation(
-        artifactLocation: SarifArtifactLocation(uri: 'path/to/SKILL.md'),
-        region: SarifRegion(startLine: 10, startColumn: 1, endLine: 12, endColumn: 20),
-      );
-      expectJsonRoundTrip<SarifPhysicalLocation>(
-        instance: full,
-        toJson: (p) => p.toJson(),
-        fromJson: SarifPhysicalLocation.fromJson,
-      );
-
-      const minimal = SarifPhysicalLocation(
-        artifactLocation: SarifArtifactLocation(uri: 'path/to/SKILL.md'),
-      );
-      expectJsonRoundTrip<SarifPhysicalLocation>(
-        instance: minimal,
-        toJson: (p) => p.toJson(),
-        fromJson: SarifPhysicalLocation.fromJson,
-      );
-    });
-
-    test('SarifPhysicalLocation negative handling on malformed JSON', () {
-      expect(() => SarifPhysicalLocation.fromJson(const {}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifRegion positive round-trip', () {
-      const full = SarifRegion(startLine: 1, startColumn: 2, endLine: 3, endColumn: 4);
-      expectJsonRoundTrip<SarifRegion>(
+    test('SourceRegion positive round-trip', () {
+      const full = SourceRegion(startLine: 1, startColumn: 2, endLine: 3, endColumn: 4);
+      expectJsonRoundTrip<SourceRegion>(
         instance: full,
         toJson: (r) => r.toJson(),
-        fromJson: SarifRegion.fromJson,
+        fromJson: SourceRegion.fromJson,
       );
 
-      const minimal = SarifRegion(startLine: 1);
-      expectJsonRoundTrip<SarifRegion>(
+      const SourceRegion minimal = SourceRegion.wholeFile;
+      expectJsonRoundTrip<SourceRegion>(
         instance: minimal,
         toJson: (r) => r.toJson(),
-        fromJson: SarifRegion.fromJson,
+        fromJson: SourceRegion.fromJson,
       );
     });
 
-    test('SarifRegion negative handling on malformed JSON', () {
-      expect(() => SarifRegion.fromJson(const {'startLine': 'one'}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifReportingConfiguration positive round-trip', () {
-      const config = SarifReportingConfiguration(level: 'warning');
-      expectJsonRoundTrip<SarifReportingConfiguration>(
-        instance: config,
-        toJson: (c) => c.toJson(),
-        fromJson: SarifReportingConfiguration.fromJson,
-      );
-    });
-
-    test('SarifReportingConfiguration negative handling on malformed JSON', () {
-      expect(
-        () => SarifReportingConfiguration.fromJson(const {'level': 123}),
-        throwsA(isA<TypeError>()),
-      );
-    });
-
-    test('SarifResult positive round-trip', () {
-      const full = SarifResult(
-        ruleId: 'valid-yaml-metadata',
-        level: 'error',
-        message: SarifMessage(text: 'Invalid YAML header'),
-        locations: [
-          SarifLocation(
-            physicalLocation: SarifPhysicalLocation(
-              artifactLocation: SarifArtifactLocation(uri: 'SKILL.md'),
-              region: SarifRegion(startLine: 1),
-            ),
-          ),
-        ],
-        ruleIndex: 0,
-      );
-      expectJsonRoundTrip<SarifResult>(
-        instance: full,
-        toJson: (r) => r.toJson(),
-        fromJson: SarifResult.fromJson,
-      );
-
-      const minimal = SarifResult(
-        ruleId: 'valid-yaml-metadata',
-        level: 'warning',
-        message: SarifMessage(text: 'Minimal failure'),
-      );
-      expectJsonRoundTrip<SarifResult>(
-        instance: minimal,
-        toJson: (r) => r.toJson(),
-        fromJson: SarifResult.fromJson,
-      );
-    });
-
-    test('SarifResult negative handling on malformed JSON', () {
-      expect(() => SarifResult.fromJson(const {}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifRule positive round-trip', () {
-      const full = SarifRule(
-        id: 'description-too-long',
-        shortDescription: SarifMessage(text: 'Description exceeds length'),
-        helpUri: 'https://agentskills.io/specification',
-        defaultConfiguration: SarifReportingConfiguration(level: 'error'),
-        properties: {
-          SarifRule.keyTags: ['lint', 'quality'],
-          SarifRule.keyProblemSeverity: 'recommendation',
-          SarifRule.keyPrecision: 'very-high',
-        },
-      );
-      expectJsonRoundTrip<SarifRule>(
-        instance: full,
-        toJson: (r) => r.toJson(),
-        fromJson: SarifRule.fromJson,
-      );
-
-      const minimal = SarifRule(
-        id: 'description-too-long',
-        shortDescription: SarifMessage(text: 'Description exceeds length'),
-      );
-      expectJsonRoundTrip<SarifRule>(
-        instance: minimal,
-        toJson: (r) => r.toJson(),
-        fromJson: SarifRule.fromJson,
-      );
-    });
-
-    test('SarifRule negative handling on malformed JSON', () {
-      expect(() => SarifRule.fromJson(const {}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifRun positive round-trip', () {
-      const full = SarifRun(
-        tool: SarifTool(driver: SarifDriver(name: 'custom_driver_name')),
-        results: [
-          SarifResult(
-            ruleId: 'valid-yaml-metadata',
-            level: 'error',
-            message: SarifMessage(text: 'Error'),
-          ),
-        ],
-      );
-      expectJsonRoundTrip<SarifRun>(
-        instance: full,
-        toJson: (r) => r.toJson(),
-        fromJson: SarifRun.fromJson,
-      );
-
-      const minimal = SarifRun(
-        tool: SarifTool(driver: SarifDriver(name: 'custom_minimal_driver')),
-      );
-      expectJsonRoundTrip<SarifRun>(
-        instance: minimal,
-        toJson: (r) => r.toJson(),
-        fromJson: SarifRun.fromJson,
-      );
-    });
-
-    test('SarifRun negative handling on malformed JSON', () {
-      expect(() => SarifRun.fromJson(const {}), throwsA(isA<TypeError>()));
-    });
-
-    test('SarifTool positive round-trip', () {
-      const tool = SarifTool(
-        driver: SarifDriver(
-          name: 'tool_driver',
-          version: '2.5.0',
-          informationUri: 'https://example.com/docs',
-        ),
-      );
-      expectJsonRoundTrip<SarifTool>(
-        instance: tool,
-        toJson: (t) => t.toJson(),
-        fromJson: SarifTool.fromJson,
-      );
-    });
-
-    test('SarifTool negative handling on malformed JSON', () {
-      expect(() => SarifTool.fromJson(const {}), throwsA(isA<TypeError>()));
+    test('SourceRegion negative handling on malformed JSON', () {
+      expect(() => SourceRegion.fromJson(const {'startLine': 'one'}), throwsA(isA<TypeError>()));
     });
   });
 }

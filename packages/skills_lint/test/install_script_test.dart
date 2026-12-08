@@ -466,11 +466,6 @@ String _getPackageRoot() {
     }
     dir = dir.parent;
   }
-  // Fallback to searching subdirectories
-  final subdir = Directory(p.join(currentPath, 'tool', 'skills_lint'));
-  if (subdir.existsSync()) {
-    return subdir.path;
-  }
   return currentPath;
 }
 

@@ -8,6 +8,8 @@ import 'package:test_process/test_process.dart';
 
 import 'test_utils.dart';
 
+void main() => defineCliTests();
+
 /// Drift guard for the `example/valid` and `example/invalid` fixtures.
 ///
 /// The fixtures and `example/README.md` make precise claims about which
@@ -21,7 +23,7 @@ import 'test_utils.dart';
 /// Failures here mean either the fixtures have drifted from the README,
 /// or a rule's diagnostic wording has changed without the README catching
 /// up. Fix one or the other — do not silence the test.
-void main() {
+void defineCliTests() {
   group('example fixtures', () {
     final String validPath = p.normalize(p.absolute('example/skills/valid'));
     final String invalidPath = p.normalize(p.absolute('example/skills/invalid'));

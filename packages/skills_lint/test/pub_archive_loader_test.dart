@@ -140,6 +140,18 @@ void main() {
       expect((archive as PubArchiveUnavailable).reason, contains('levels deep'));
       expect(pub.workingDirectories, isEmpty);
     });
+
+    test('a pubspec.yaml with a tagged scalar that crashes the YAML loader', () async {
+      final Directory root = await createPackage('my_pkg', pubspecExtra: 'k: !!float 1\n');
+      final pub = FakePub();
+
+      final PubArchive archive = await PubArchiveLoader(
+        runProcess: pub.run,
+      ).archiveFor(skillIn(root, 'my-pkg-a'));
+
+      expect((archive as PubArchiveUnavailable).reason, contains('Could not read'));
+      expect(pub.workingDirectories, isEmpty);
+    });
   });
 
   group('reports', () {
@@ -192,6 +204,26 @@ void main() {
       ).archiveFor(skillIn(root, 'my-pkg-a'));
 
       expect((archive as PubArchiveUnavailable).reason, contains('Could not read the archive'));
+    });
+  });
+
+  group('isPublishedPackageSkill', () {
+    test('accepts only direct children of <packageRoot>/skills/', () {
+      final String packageRoot = p.normalize(tempDir.absolute.path);
+      final cases = <(String label, String skillPath, bool expected)>[
+        ('direct child of skills/', p.join(packageRoot, 'skills', 'a'), true),
+        ('nested inside skills/', p.join(packageRoot, 'skills', 'nested', 'a'), false),
+        ('under .agents/skills/', p.join(packageRoot, '.agents', 'skills', 'a'), false),
+        ('skills directory itself', p.join(packageRoot, 'skills'), false),
+      ];
+
+      for (final (String label, String skillPath, bool expected) in cases) {
+        expect(
+          isPublishedPackageSkill(skillPath, packageRoot: packageRoot),
+          equals(expected),
+          reason: '$label ($skillPath under $packageRoot)',
+        );
+      }
     });
   });
 }

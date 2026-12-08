@@ -4,7 +4,6 @@
 
 import 'dart:io';
 
-import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
@@ -12,6 +11,7 @@ import 'package:yaml/yaml.dart';
 import 'config_serializer.dart';
 import 'config_source.dart';
 import 'feature/yaml/yaml_limits.dart';
+import 'logger.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/custom_rule_parameters.dart';
@@ -20,8 +20,6 @@ import 'models/target_declaration.dart';
 import 'path_utils.dart';
 import 'rule_registry.dart';
 import 'unknown_rule_names.dart';
-
-final Logger _log = Logger('skills_lint');
 
 /// Parses and loads YAML configuration for skills_lint.
 ///
@@ -42,9 +40,13 @@ class ConfigParser {
   static const String individualSkillsKey = 'individual_skills';
   static const String pathKey = 'path';
   static const String ignoreFileKey = 'ignore_file';
-  static const String severityKey = 'severity';
   static const String writeAllowKey = 'write_allow';
-  static const String fixKey = 'fix';
+
+  @Deprecated('Use RuleConfig.keySeverity')
+  static const String severityKey = RuleConfig.keySeverity;
+
+  @Deprecated('Use RuleConfig.keyFix')
+  static const String fixKey = RuleConfig.keyFix;
 
   static const Set<String> _allowedTopLevelKeys = {rulesKey, directoriesKey, individualSkillsKey};
   static const Set<String> _allowedDirectoryKeys = {
@@ -103,7 +105,7 @@ class ConfigParser {
     } on YamlException catch (e) {
       final String source = configSource?.filePath ?? sourcePath ?? 'content';
       final message = 'Failed to parse $source: $e';
-      _log.severe(message);
+      skillsLintLogger.severe(message);
       return Configuration(parsingErrors: <String>[message]);
     }
   }
@@ -132,7 +134,7 @@ class ConfigParser {
     }
     if (yaml is! YamlMap) {
       final message = 'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.';
-      _log.severe(message);
+      skillsLintLogger.severe(message);
       return Configuration(parsingErrors: <String>[message]);
     }
     if (yaml.containsKey(skillsLintKey)) {
@@ -140,7 +142,7 @@ class ConfigParser {
       if (toolConfig is! YamlMap) {
         final message =
             'Expected "$skillsLintKey" to be a YAML map, found: ${toolConfig.runtimeType}.';
-        _log.severe(message);
+        skillsLintLogger.severe(message);
         return Configuration(parsingErrors: <String>[message]);
       }
       final parsingErrors = <String>[];
@@ -223,7 +225,7 @@ class ConfigParser {
   /// file does not exist in the current working directory, an empty [Configuration] is returned.
   static Future<Configuration> loadConfig({String? path}) async {
     final String resolvedPath = canonicalizePath(
-      path ?? 'skills_lint.yaml',
+      path ?? defaultConfigFileName,
       baseDirectory: Directory.current.path,
     );
     final configFile = File(resolvedPath);
@@ -243,7 +245,7 @@ class ConfigParser {
         rethrow;
       }
       final message = 'Failed to parse $resolvedPath: $e';
-      _log.severe(message);
+      skillsLintLogger.severe(message);
       return Configuration(parsingErrors: <String>[message]);
     }
   }
@@ -303,11 +305,7 @@ class ConfigParser {
         continue;
       }
 
-      // Rules must have a unique name so we can assume one match.
-      final Iterable<CheckType> checkMatches = RuleRegistry.allChecks.where(
-        (CheckType c) => c.name == ruleName,
-      );
-      final CheckType? check = checkMatches.isEmpty ? null : checkMatches.first;
+      final CheckType? check = RuleRegistry.findCheck(ruleName);
 
       ruleConfigs[ruleName] = _parseRuleConfigPatch(
         value,
@@ -360,34 +358,53 @@ class ConfigParser {
     final bool? mayFix = _parseFix(value, ruleName, contextLabel, parsingErrors);
 
     final AnalysisSeverity? severity = _parseSeverity(
-      value[severityKey],
+      value[RuleConfig.keySeverity],
       ruleName,
       contextLabel,
       parsingErrors,
     );
 
-    final parameters = <String, Object?>{
-      for (final Object? key in value.keys)
-        if (key.toString() != severityKey && key.toString() != fixKey) key.toString(): value[key],
-    };
-
-    final CustomRuleParameters? customParams = parameters.isNotEmpty
-        ? CustomRuleParameters(parameters)
-        : null;
-
-    if (customParams != null) {
-      final List<String> errors =
-          check?.validateParameters(customParams) ??
-          [
-            for (final String key in customParams.params.keys)
-              'Unrecognized parameter "$key" for rule "$ruleName".',
-          ];
-      for (final error in errors) {
-        parsingErrors.add('$contextLabel: $error');
-      }
-    }
+    final CustomRuleParameters? customParams = _parseParameters(
+      value,
+      ruleName,
+      check,
+      contextLabel,
+      parsingErrors,
+    );
 
     return RuleConfigPatch(severity: severity, parameters: customParams, mayFix: mayFix);
+  }
+
+  /// Parses rule parameters from [value], omitting recognized parameters whose
+  /// values fail validation so callers that continue on [parsingErrors] fall
+  /// back to the inherited or default value.
+  static CustomRuleParameters? _parseParameters(
+    YamlMap value,
+    String ruleName,
+    CheckType? check,
+    String contextLabel,
+    List<String> parsingErrors,
+  ) {
+    final validParameters = <String, Object?>{};
+    for (final Object? key in value.keys) {
+      final keyStr = key.toString();
+      if (keyStr == RuleConfig.keySeverity || keyStr == RuleConfig.keyFix) {
+        continue;
+      }
+      final Object? paramValue = value[key];
+      if (check == null || !check.parameterSchema.containsKey(keyStr)) {
+        parsingErrors.add('$contextLabel: Unrecognized parameter "$keyStr" for rule "$ruleName".');
+        validParameters[keyStr] = paramValue;
+        continue;
+      }
+      final String? error = check.validateParameterValue(keyStr, paramValue);
+      if (error != null) {
+        parsingErrors.add('$contextLabel: $error');
+        continue;
+      }
+      validParameters[keyStr] = paramValue;
+    }
+    return validParameters.isNotEmpty ? CustomRuleParameters(validParameters) : null;
   }
 
   /// Iterates a top-level YAML target list (`directories` or `individual_skills`)
@@ -613,16 +630,18 @@ class ConfigParser {
     String contextLabel,
     List<String> parsingErrors,
   ) {
-    final Object? fix = value[fixKey];
+    final Object? fix = value[RuleConfig.keyFix];
     if (fix != null && !RuleRegistry.fixableRuleNames.contains(ruleName)) {
-      parsingErrors.add('$contextLabel: rule "$ruleName" has no fix, so "$fixKey" does not apply.');
+      parsingErrors.add(
+        '$contextLabel: rule "$ruleName" has no fix, so "${RuleConfig.keyFix}" does not apply.',
+      );
       return null;
     }
     if (fix == null || fix is bool) {
       return fix as bool?;
     }
     parsingErrors.add(
-      '$contextLabel: "$fixKey" for rule "$ruleName" must be true or false; '
+      '$contextLabel: "${RuleConfig.keyFix}" for rule "$ruleName" must be true or false; '
       'got "$fix" (${fix.runtimeType}). Using the inherited value.',
     );
     return null;
@@ -777,8 +796,9 @@ class LintTargetConfig {
 /// The location where [target] was declared, or `null` for a target built by a
 /// caller rather than read by [ConfigParser].
 ///
-/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` hides this
-/// function, so the shape of [TargetDeclaration] can change freely.
+/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` does not
+/// export this function, so the shape of [TargetDeclaration] can change
+/// freely.
 TargetDeclaration? declarationOf(LintTargetConfig target) => target._declaration;
 
 /// Structured configuration for the linter.

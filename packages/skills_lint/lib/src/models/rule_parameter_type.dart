@@ -7,7 +7,6 @@ enum RuleParameterType {
   string,
   integer,
   boolean,
-  stringList,
   regExp;
 
   /// Checks whether [value] matches this schema type constraint and syntax format.
@@ -19,8 +18,6 @@ enum RuleParameterType {
         return value is int;
       case RuleParameterType.boolean:
         return value is bool;
-      case RuleParameterType.stringList:
-        return value is List && value.every((e) => e is String);
       case RuleParameterType.regExp:
         if (value is! String) {
           return false;
@@ -43,8 +40,6 @@ enum RuleParameterType {
         return 'int';
       case RuleParameterType.boolean:
         return 'bool';
-      case RuleParameterType.stringList:
-        return 'List<String>';
       case RuleParameterType.regExp:
         return 'RegExp (valid regular expression string)';
     }

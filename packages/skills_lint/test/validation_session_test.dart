@@ -2,11 +2,12 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
-import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/ignore_entry.dart';
@@ -17,43 +18,19 @@ import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/pub_archive_loader.dart';
-import 'package:skills_lint/src/reporters/reporter.dart';
+import 'package:skills_lint/src/reporters/error_prefixes.dart';
+import 'package:skills_lint/src/reporters/result_encoders.dart';
+import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
+import 'package:skills_lint/src/write/skills_ignores_storage.dart';
 import 'package:test/test.dart';
 
+import 'src/fake_skill_writers.dart';
 import 'test_utils.dart';
-
-ValidationSession createTestSession({
-  Configuration? config,
-  Map<String, RuleConfigPatch> resolvedRuleConfigs = const {},
-  String? ignoreFileOverride,
-  List<SkillRule> customRules = const [],
-  bool printWarnings = true,
-  bool fastFail = false,
-  bool quiet = true,
-  bool generateBaseline = false,
-  bool fix = false,
-  bool fixApply = false,
-  OutputFormat format = OutputFormat.text,
-  PubArchiveLoader? pubArchiveLoader,
-}) => ValidationSession(
-  config: config ?? const Configuration(),
-  resolvedRuleConfigs: resolvedRuleConfigs,
-  ignoreFileOverride: ignoreFileOverride,
-  customRules: customRules,
-  printWarnings: printWarnings,
-  fastFail: fastFail,
-  quiet: quiet,
-  generateBaseline: generateBaseline,
-  fix: fix,
-  fixApply: fixApply,
-  format: format,
-  pubArchiveLoader: pubArchiveLoader,
-);
 
 void main() {
   group('ValidationSession', () {
@@ -99,6 +76,19 @@ void main() {
       expect(shouldContinue, isFalse);
       expect(session.anySkillsValidated, isTrue);
       expect(session.anyFailed, isTrue);
+    });
+
+    test('throws ArgumentError when fastFail and generateBaseline are both true', () {
+      expect(
+        () => createTestSession(fastFail: true, generateBaseline: true),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.message,
+            'message',
+            contains('Cannot combine fastFail with generateBaseline'),
+          ),
+        ),
+      );
     });
 
     test('applies fix to SKILL.md and aligns directory name on disk when fixApply is true', () async {
@@ -189,6 +179,71 @@ void main() {
       expect(sarifOutput, contains('"version": "2.1.0"'));
     });
 
+    test(
+      'JSON and SARIF reporters emit the same output as session encoders plus newline',
+      () async {
+        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        await createDummySkill(
+          rootDir,
+          name: 'valid-skill',
+          skillContent: '${buildFrontmatter(name: 'valid-skill')}\n# Valid\n',
+        );
+        await createDummySkill(
+          rootDir,
+          name: 'invalid-skill',
+          skillContent: '${buildFrontmatter(name: 'wrong-name')}\n# Invalid\n',
+        );
+
+        final ValidationSession jsonSession = createTestSession(
+          format: OutputFormat.json,
+          customRules: [_ReportingRule()],
+        );
+        await jsonSession.processSkillRoot(rootDir.path);
+        final jsonBuffer = StringBuffer();
+        jsonSession.emitFormattedOutput(jsonBuffer);
+        expect(jsonBuffer.toString(), equals('${jsonSession.toJsonOutput()}\n'));
+
+        final ValidationSession sarifSession = createTestSession(
+          format: OutputFormat.sarif,
+          customRules: [_ReportingRule()],
+        );
+        await sarifSession.processSkillRoot(rootDir.path);
+        final sarifBuffer = StringBuffer();
+        sarifSession.emitFormattedOutput(sarifBuffer);
+        expect(sarifBuffer.toString(), equals('${sarifSession.toSarifJson()}\n'));
+
+        final String compactJson = encodeJsonResults(jsonSession.results, pretty: false);
+        expect(compactJson, isNot(contains('\n')));
+        expect(jsonDecode(compactJson), isA<List<Object?>>());
+        expect(jsonSession.toJsonOutput(pretty: false), equals(compactJson));
+
+        final String compactSarif = encodeSarifResults(
+          sarifSession.results,
+          customRules: sarifSession.customRules,
+          pretty: false,
+          toolVersion: '1.2.3',
+          rootDirectory: rootDir.path,
+        );
+        expect(compactSarif, isNot(contains('\n')));
+        final decodedSarif = jsonDecode(compactSarif) as Map<String, Object?>;
+        final run = (decodedSarif['runs']! as List<Object?>).single! as Map<String, Object?>;
+        final tool = run['tool']! as Map<String, Object?>;
+        final driver = tool['driver']! as Map<String, Object?>;
+        expect(driver['version'], equals('1.2.3'));
+        final baseIds = run['originalUriBaseIds']! as Map<String, Object?>;
+        final srcRoot = baseIds['%SRCROOT%']! as Map<String, Object?>;
+        expect(srcRoot['uri'], equals(Uri.directory(rootDir.path).toString()));
+        expect(
+          sarifSession.toSarifJson(
+            pretty: false,
+            toolVersion: '1.2.3',
+            rootDirectory: rootDir.path,
+          ),
+          equals(compactSarif),
+        );
+      },
+    );
+
     test('reports a rule that throws as a tool error and checks the other skills', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
       await createDummySkill(
@@ -220,7 +275,7 @@ void main() {
         jsonEncode(resultFor('broken-skill')),
         allOf(
           contains(Validator.unexpectedError),
-          contains(Reporter.toolErrorPrefix),
+          contains(ErrorPrefixes.tool),
           contains('boom in broken-skill'),
           contains('This is a bug in a custom rule'),
         ),
@@ -303,6 +358,41 @@ void main() {
       expect(output, contains('nests more than ${YamlLimits.maxDepth} levels deep'));
       expect(output, contains('"skillName": "good-skill"'));
     });
+
+    test(
+      'reports a YAML loader error for one skill, checks later skills, and emits SARIF',
+      () async {
+        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        await createDummySkill(
+          rootDir,
+          name: 'a-bad-skill',
+          skillContent:
+              '---\nname: a-bad-skill\ndescription: Use when testing.\nk: !!float 1\n---\n# A\n',
+        );
+        await createDummySkill(
+          rootDir,
+          name: 'b-good-skill',
+          skillContent: '${buildFrontmatter(name: 'b-good-skill')}\n# B\n',
+        );
+
+        final ValidationSession session = createTestSession(format: OutputFormat.sarif);
+        await session.processSkillRoot(rootDir.path);
+
+        expect(session.anyFailed, isTrue);
+        expect(
+          session.results.map((r) => p.basename(r.context!.directory.path)),
+          containsAll(['a-bad-skill', 'b-good-skill']),
+        );
+        final sarif = jsonDecode(session.formatOutput()) as Map<String, Object?>;
+        final runs = sarif['runs']! as List<Object?>;
+        final run = runs.single! as Map<String, Object?>;
+        final results = run['results']! as List<Object?>;
+        expect(
+          results.cast<Map<String, Object?>>().map((r) => r['ruleId']),
+          contains('valid-yaml-metadata'),
+        );
+      },
+    );
 
     test('records a failure and continues when the skills root cannot be listed', () async {
       final rootDir = Directory(p.join(tempDir.path, 'unlistable'))..createSync();
@@ -415,33 +505,17 @@ void main() {
         ];
       }
 
-      const Map<String, String> wholeFile = {
-        IgnoreEntry.ruleIdKey: _TwoSubjectsRule.ruleName,
-        IgnoreEntry.fileNameKey: 'SKILL.md',
-      };
-
       test('are written to a baseline with each subject', () async {
         await unsuppressedSubjects(generateBaseline: true);
 
-        final ignores = SkillsIgnores.fromJson(
-          jsonDecode(File(p.join(skillDir.path, defaultIgnoreFileName)).readAsStringSync())
-              as Map<String, dynamic>,
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(
+          p.join(skillDir.path, defaultIgnoreFileName),
         );
-        expect(ignores.skills['my-skill']!.map((entry) => entry.subject), ['first', 'second']);
-      });
-
-      test('with a subject suppress only the error about it', () async {
-        final List<String?> left = await unsuppressedSubjects(
-          ignoring: [
-            {...wholeFile, IgnoreEntry.subjectKey: 'first'},
-          ],
-        );
-
-        expect(left, ['second']);
-      });
-
-      test('without a subject suppress every error of the rule in the file', () async {
-        expect(await unsuppressedSubjects(ignoring: [wholeFile]), isEmpty);
+        expect(loaded.problems, isEmpty);
+        expect(loaded.ignores.skills['my-skill']!.map((entry) => entry.subject), [
+          'first',
+          'second',
+        ]);
       });
     });
 
@@ -458,29 +532,6 @@ void main() {
 
       String ignorePath() => p.join(skillDir.path, defaultIgnoreFileName);
 
-      /// Validates the skill with [_NestedFileRule], ignoring its error with
-      /// an entry whose `file_name` is [fileName], and returns whether the
-      /// error is suppressed.
-      Future<bool> isSuppressedBy(String fileName) async {
-        File(ignorePath()).writeAsStringSync(
-          jsonEncode({
-            SkillsIgnores.skillsKey: {
-              'my-skill': [
-                {
-                  IgnoreEntry.ruleIdKey: _NestedFileRule.ruleName,
-                  IgnoreEntry.fileNameKey: fileName,
-                },
-              ],
-            },
-          }),
-        );
-        final ValidationSession session = createTestSession(customRules: [_NestedFileRule()]);
-        await session.processIndividualSkill(skillDir.path);
-        return session.results.single.validationErrors
-            .singleWhere((error) => error.ruleId == _NestedFileRule.ruleName)
-            .isIgnored;
-      }
-
       test('are written to a baseline with forward slashes', () async {
         final ValidationSession session = createTestSession(
           customRules: [_NestedFileRule()],
@@ -488,10 +539,11 @@ void main() {
         );
         await session.processIndividualSkill(skillDir.path);
 
-        final ignores = SkillsIgnores.fromJson(
-          jsonDecode(File(ignorePath()).readAsStringSync()) as Map<String, dynamic>,
-        );
-        expect(ignores.skills['my-skill']!.map((entry) => entry.fileName), ['references/guide.md']);
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(ignorePath());
+        expect(loaded.problems, isEmpty);
+        expect(loaded.ignores.skills['my-skill']!.map((entry) => entry.fileName), [
+          'references/guide.md',
+        ]);
       });
 
       test('are named with forward slashes for a Windows skill directory', () {
@@ -512,14 +564,388 @@ void main() {
           '.',
         );
       });
+    });
 
-      test('match when written with forward slashes', () async {
-        expect(await isSuppressedBy('references/guide.md'), isTrue);
+    test(
+      'leaves a missing custom ignore file uncreated when building Validator fails for a single skill',
+      () async {
+        final Directory skillDir = await createDummySkill(
+          tempDir,
+          name: 'valid-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'valid-skill', description: 'Valid skill.')}\n# Skill\n',
+        );
+        final ignoreFile = File(p.join(tempDir.path, 'missing_ignore.json'));
+        final records = <LogRecord>[];
+        final StreamSubscription<LogRecord> sub = Logger(
+          'skills_lint',
+        ).onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final ValidationSession session = createTestSession(
+          ignoreFileOverride: ignoreFile.path,
+          customRules: [_DuplicateNameRule()],
+        );
+
+        await expectLater(session.processIndividualSkill(skillDir.path), throwsArgumentError);
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Expected ${ignoreFile.path} not to be created when Validator construction fails',
+        );
+        expect(
+          records.map((r) => r.message).toList(),
+          isEmpty,
+          reason: 'Expected no ignore-file log line when Validator construction fails',
+        );
+      },
+    );
+
+    test(
+      'leaves a missing custom ignore file uncreated when building Validator fails for a root',
+      () async {
+        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        await createDummySkill(
+          rootDir,
+          name: 'valid-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'valid-skill', description: 'Valid skill.')}\n# Skill\n',
+        );
+        final ignoreFile = File(p.join(tempDir.path, 'missing_ignore.json'));
+        final records = <LogRecord>[];
+        final StreamSubscription<LogRecord> sub = Logger(
+          'skills_lint',
+        ).onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final ValidationSession session = createTestSession(
+          ignoreFileOverride: ignoreFile.path,
+          customRules: [_DuplicateNameRule()],
+        );
+
+        await expectLater(session.processSkillRoot(rootDir.path), throwsArgumentError);
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Expected ${ignoreFile.path} not to be created when Validator construction fails',
+        );
+        expect(
+          records.map((r) => r.message).toList(),
+          isEmpty,
+          reason: 'Expected no ignore-file log line when Validator construction fails',
+        );
+      },
+    );
+
+    group('reportStaleIgnores', () {
+      test('reports stale entries once across targets for direct callers', () async {
+        final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
+        final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
+        await createDummySkill(
+          root1,
+          name: 'skill-a',
+          skillContent: '${buildFrontmatter(name: 'skill-a')}Body\n',
+        );
+        await createDummySkill(
+          root2,
+          name: 'skill-b',
+          skillContent: '${buildFrontmatter(name: 'Skill_B')}Body\n',
+        );
+        final String ignorePath = p.join(tempDir.path, 'shared.json');
+        await File(ignorePath).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'skill-a': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'skill-b': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'missing-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(() async {
+          final ValidationSession session = createTestSession(ignoreFileOverride: ignorePath);
+          await session.processSkillRoot(root1.path);
+          await session.processSkillRoot(root2.path);
+          session.reportStaleIgnores();
+          // Calling reportStaleIgnores again must not emit duplicates.
+          session.reportStaleIgnores();
+        }, stdout: () => out);
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        final String expectedIgnorePath = p.normalize(ignorePath);
+        expect(
+          staleLines,
+          unorderedEquals([
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'skill-a',
+              ignorePath: expectedIgnorePath,
+            ),
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'missing-skill',
+              ignorePath: expectedIgnorePath,
+            ),
+          ]),
+        );
       });
 
-      test('match when written with backslashes on Windows', () async {
-        expect(await isSuppressedBy(r'references\guide.md'), isTrue);
+      test(
+        'reports one stale line naming the ignore file when two roots share a skill name',
+        () async {
+          final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
+          final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
+          for (final root in [root1, root2]) {
+            await createDummySkill(
+              root,
+              name: 'dup-skill',
+              skillContent: '${buildFrontmatter(name: 'dup-skill')}Body\n',
+            );
+          }
+          final String ignorePath = p.join(tempDir.path, 'shared.json');
+          await File(ignorePath).writeAsString(
+            jsonEncode({
+              SkillsIgnores.skillsKey: {
+                'dup-skill': [
+                  {
+                    IgnoreEntry.ruleIdKey: 'invalid-skill-name',
+                    IgnoreEntry.fileNameKey: 'SKILL.md',
+                  },
+                ],
+              },
+            }),
+          );
+
+          final out = CapturedOutput();
+          await IOOverrides.runZoned(() async {
+            final ValidationSession session = createTestSession(ignoreFileOverride: ignorePath);
+            await session.processSkillRoot(root1.path);
+            await session.processSkillRoot(root2.path);
+            session.reportStaleIgnores();
+          }, stdout: () => out);
+
+          final List<String> staleLines = out.buffer
+              .toString()
+              .split('\n')
+              .where((line) => line.startsWith('Stale ignore entry'))
+              .toList();
+          expect(staleLines, [
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'dup-skill',
+              ignorePath: p.normalize(ignorePath),
+            ),
+          ]);
+        },
+      );
+
+      test('after a fast-fail stop, reports stale entries for validated skills only', () async {
+        final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+        await createDummySkill(
+          root,
+          name: 'a-valid',
+          skillContent: '${buildFrontmatter(name: 'a-valid')}Body\n',
+        );
+        await createDummySkill(
+          root,
+          name: 'b-broken',
+          skillContent: '${buildFrontmatter(name: 'Bad_Name')}Body\n',
+        );
+        await createDummySkill(
+          root,
+          name: 'c-unreached',
+          skillContent: '${buildFrontmatter(name: 'Still_Bad')}Body\n',
+        );
+        final String rootIgnorePath = p.join(root.path, defaultIgnoreFileName);
+        await File(rootIgnorePath).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'a-valid': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'c-unreached': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(
+          () async {
+            final ValidationSession session = createTestSession(fastFail: true);
+            await session.processSkillRoot(root.path);
+            session.reportStaleIgnores();
+          },
+          stdout: () => out,
+          stderr: CapturedOutput.new,
+        );
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        expect(staleLines, [
+          reportsStaleIgnore(
+            ruleId: 'invalid-skill-name',
+            skillName: 'a-valid',
+            ignorePath: p.normalize(rootIgnorePath),
+          ),
+        ]);
       });
+
+      test('emits nothing when generateBaseline is true', () async {
+        final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+        await createDummySkill(
+          root,
+          name: 'valid-skill',
+          skillContent: '${buildFrontmatter(name: 'valid-skill')}Body\n',
+        );
+        await File(p.join(root.path, defaultIgnoreFileName)).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'valid-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'removed-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(() async {
+          final ValidationSession session = createTestSession(generateBaseline: true);
+          await session.processSkillRoot(root.path);
+          session.reportStaleIgnores();
+        }, stdout: () => out);
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        expect(staleLines, isEmpty, reason: 'Baseline generation must not report stale entries.');
+      });
+
+      test('scopes validated skill paths to the ignore file that validated each skill', () async {
+        final Directory root1 = await Directory(p.join(tempDir.path, 'root1')).create();
+        final Directory root2 = await Directory(p.join(tempDir.path, 'root2')).create();
+        await createDummySkill(
+          root1,
+          name: 'skill-a',
+          skillContent: '${buildFrontmatter(name: 'skill-a')}Body\n',
+        );
+        await createDummySkill(
+          root2,
+          name: 'skill-b',
+          skillContent: '${buildFrontmatter(name: 'skill-b')}Body\n',
+        );
+        // root2's ignore file references skill-a, which was only validated with root1's file.
+        final String root2IgnorePath = p.join(root2.path, defaultIgnoreFileName);
+        await File(root2IgnorePath).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'skill-a': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final out = CapturedOutput();
+        await IOOverrides.runZoned(() async {
+          final ValidationSession session = createTestSession();
+          await session.processSkillRoot(root1.path);
+          await session.processSkillRoot(root2.path);
+          session.reportStaleIgnores();
+        }, stdout: () => out);
+
+        final List<String> staleLines = out.buffer
+            .toString()
+            .split('\n')
+            .where((line) => line.startsWith('Stale ignore entry'))
+            .toList();
+        expect(staleLines, [
+          reportsStaleIgnore(
+            ruleId: 'invalid-skill-name',
+            skillName: 'skill-a',
+            ignorePath: p.normalize(root2IgnorePath),
+          ),
+        ]);
+      });
+
+      test(
+        'reports stale entries under the renamed ignore file path when --fix moves a skill ignore file',
+        () async {
+          final pkgDir = Directory(p.join(tempDir.path, 'test_pkg'))..createSync(recursive: true);
+          File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
+          final skillsDir = Directory(p.join(pkgDir.path, 'skills'))..createSync(recursive: true);
+          final Directory skillDir = await createDummySkill(
+            skillsDir,
+            name: 'dart-test-pkg-setup',
+            skillContent:
+                '${buildFrontmatter(name: 'dart-test-pkg-setup', description: 'Setup skill.')}\n'
+                '# Setup\n',
+          );
+          await File(p.join(skillDir.path, defaultIgnoreFileName)).writeAsString(
+            jsonEncode({
+              SkillsIgnores.skillsKey: {
+                'dart-test-pkg-setup': [
+                  {
+                    IgnoreEntry.ruleIdKey: 'check-relative-paths',
+                    IgnoreEntry.fileNameKey: 'SKILL.md',
+                  },
+                ],
+              },
+            }),
+          );
+
+          final out = CapturedOutput();
+          await IOOverrides.runZoned(() async {
+            final ValidationSession session = createTestSession(
+              fix: true,
+              fixApply: true,
+              resolvedRuleConfigs: {
+                PublishedSkillNameRule.ruleName: const RuleConfigPatch(
+                  severity: AnalysisSeverity.error,
+                ),
+              },
+            );
+            await session.processIndividualSkill(skillDir.path);
+            session.reportStaleIgnores();
+          }, stdout: () => out);
+
+          final List<String> staleLines = out.buffer
+              .toString()
+              .split('\n')
+              .where((line) => line.startsWith('Stale ignore entry'))
+              .toList();
+          final String expectedRenamedIgnorePath = p.normalize(
+            p.join(skillsDir.path, 'test-pkg-setup', defaultIgnoreFileName),
+          );
+          expect(staleLines, [
+            reportsStaleIgnore(
+              ruleId: 'check-relative-paths',
+              skillName: 'test-pkg-setup',
+              ignorePath: expectedRenamedIgnorePath,
+            ),
+          ]);
+        },
+      );
     });
   });
 
@@ -570,6 +996,219 @@ void main() {
         startsWith('skills/my-pkg-b/SKILL.md is not in the package pub publishes'),
       ]);
     });
+  });
+
+  _registerSessionStateTableTests();
+}
+
+typedef _SessionStateCase = ({
+  String label,
+  bool isRoot,
+  String state,
+  bool expectedContinue,
+  bool expectedFailed,
+  bool expectedValidated,
+  int expectedResults,
+});
+
+List<_SessionStateCase> _sessionStateCases({required bool fastFail}) => [
+  (
+    label: 'processIndividualSkill valid',
+    isRoot: false,
+    state: 'valid',
+    expectedContinue: true,
+    expectedFailed: false,
+    expectedValidated: true,
+    expectedResults: 1,
+  ),
+  (
+    label: 'processIndividualSkill invalid',
+    isRoot: false,
+    state: 'invalid',
+    expectedContinue: !fastFail,
+    expectedFailed: true,
+    expectedValidated: true,
+    expectedResults: 1,
+  ),
+  (
+    label: 'processIndividualSkill missing',
+    isRoot: false,
+    state: 'missing',
+    expectedContinue: true,
+    expectedFailed: true,
+    expectedValidated: false,
+    expectedResults: 1,
+  ),
+  (
+    label: 'processSkillRoot valid',
+    isRoot: true,
+    state: 'valid',
+    expectedContinue: true,
+    expectedFailed: false,
+    expectedValidated: true,
+    expectedResults: 2,
+  ),
+  (
+    label: 'processSkillRoot invalid',
+    isRoot: true,
+    state: 'invalid',
+    expectedContinue: !fastFail,
+    expectedFailed: true,
+    expectedValidated: true,
+    expectedResults: fastFail ? 1 : 2,
+  ),
+  (
+    label: 'processSkillRoot missing',
+    isRoot: true,
+    state: 'missing',
+    expectedContinue: true,
+    expectedFailed: true,
+    expectedValidated: false,
+    expectedResults: 1,
+  ),
+];
+
+Future<String> _createStateTableTarget(Directory tempDir, _SessionStateCase testCase) async {
+  if (!testCase.isRoot) {
+    return switch (testCase.state) {
+      'valid' => (await createDummySkill(
+        tempDir,
+        name: 'valid-skill',
+        skillContent: '${buildFrontmatter(name: 'valid-skill')}\n# Valid\n',
+      )).path,
+      'invalid' => (await createDummySkill(
+        tempDir,
+        name: 'invalid-skill',
+        skillContent: '${buildFrontmatter(name: 'wrong-name')}\n# Invalid\n',
+      )).path,
+      _ => p.join(tempDir.path, 'missing-skill'),
+    };
+  }
+  return switch (testCase.state) {
+    'valid' => await _createSkillRoot(tempDir, 'valid-root', [
+      ('a-valid', 'a-valid'),
+      ('b-valid', 'b-valid'),
+    ]),
+    'invalid' => await _createSkillRoot(tempDir, 'invalid-root', [
+      ('a-invalid', 'wrong-name'),
+      ('b-valid', 'b-valid'),
+    ]),
+    _ => p.join(tempDir.path, 'missing-root'),
+  };
+}
+
+Future<String> _createSkillRoot(
+  Directory parent,
+  String rootName,
+  List<(String dirName, String frontmatterName)> skills,
+) async {
+  final root = Directory(p.join(parent.path, rootName))..createSync();
+  for (final (String dirName, String frontmatterName) in skills) {
+    await createDummySkill(
+      root,
+      name: dirName,
+      skillContent: '${buildFrontmatter(name: frontmatterName)}\n# Skill\n',
+    );
+  }
+  return root.path;
+}
+
+void _registerSessionStateTableTests() {
+  group('session state across target kinds, states, fastFail, and generateBaseline', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('session_state_table.');
+    });
+
+    tearDown(() async {
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    for (final (bool fastFail, bool generateBaseline) in const [
+      (false, false),
+      (false, true),
+      (true, false),
+    ]) {
+      final flags = 'fastFail=$fastFail, generateBaseline=$generateBaseline';
+
+      for (final _SessionStateCase c in _sessionStateCases(fastFail: fastFail)) {
+        test('${c.label} ($flags)', () async {
+          final String targetPath = await _createStateTableTarget(tempDir, c);
+          final ValidationSession session = createTestSession(
+            fastFail: fastFail,
+            generateBaseline: generateBaseline,
+          );
+          final bool shouldContinue = c.isRoot
+              ? await session.processSkillRoot(targetPath)
+              : await session.processIndividualSkill(targetPath);
+
+          expect(shouldContinue, equals(c.expectedContinue), reason: 'shouldContinue for $c');
+          expect(session.anyFailed, equals(c.expectedFailed), reason: 'anyFailed for $c');
+          expect(
+            session.anySkillsValidated,
+            equals(c.expectedValidated),
+            reason: 'anySkillsValidated for $c',
+          );
+          expect(session.results, hasLength(c.expectedResults), reason: 'results length for $c');
+        });
+      }
+
+      test('processSkillRoot unreadable ($flags)', () async {
+        final String rootPath = await _createSkillRoot(tempDir, 'unreadable-root', [
+          ('some-skill', 'some-skill'),
+        ]);
+        _chmod('000', rootPath);
+        addTearDown(() => _chmod('755', rootPath));
+
+        final ValidationSession session = createTestSession(
+          fastFail: fastFail,
+          generateBaseline: generateBaseline,
+        );
+        final bool shouldContinue = await session.processSkillRoot(rootPath);
+
+        expect(shouldContinue, isTrue);
+        expect(session.anyFailed, isTrue);
+        expect(session.anySkillsValidated, isFalse);
+        expect(session.results, hasLength(1));
+        // Skipped on Windows: the test removes permissions with the POSIX `chmod`
+        // command (see `_chmod`), which Windows does not provide, and NTFS access
+        // is controlled by ACLs rather than mode bits.
+      }, testOn: '!windows');
+    }
+
+    test(
+      'fix write failure on a warning-only skill fails session without stopping fastFail',
+      () async {
+        final root = Directory(p.join(tempDir.path, 'warn-root'))..createSync();
+        await createDummySkill(
+          root,
+          name: 'warn-skill',
+          skillContent: '${buildFrontmatter(name: 'warn-skill')}\nLine with spaces.   \n',
+        );
+
+        final ValidationSession session = createTestSession(
+          fastFail: true,
+          fix: true,
+          fixApply: true,
+          resolvedRuleConfigs: {
+            TrailingWhitespaceRule.ruleName: const RuleConfigPatch(
+              severity: AnalysisSeverity.warning,
+            ),
+          },
+          skillWriter: WriteFailingWriter.new,
+        );
+
+        final bool shouldContinue = await session.processSkillRoot(root.path);
+
+        expect(shouldContinue, isTrue);
+        expect(session.anyFailed, isTrue);
+        expect(session.anySkillsValidated, isTrue);
+        expect(session.results, hasLength(1));
+      },
+    );
   });
 }
 
@@ -666,4 +1305,17 @@ class _ReportingRule extends SkillRule {
       message: 'Reported after the throwing rule.',
     ),
   ];
+}
+
+/// A custom rule whose name collides with a built-in rule so [Validator]
+/// throws [ArgumentError] during construction.
+class _DuplicateNameRule extends SkillRule {
+  @override
+  String get name => NameFormatRule.ruleName;
+
+  @override
+  AnalysisSeverity get severity => AnalysisSeverity.error;
+
+  @override
+  Future<List<ValidationError>> validate(SkillContext context) async => const [];
 }

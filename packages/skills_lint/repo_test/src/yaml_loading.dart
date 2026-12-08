@@ -18,6 +18,7 @@ library;
 
 import 'package:analyzer/dart/ast/ast.dart';
 
+import 'dart_directives.dart';
 import 'models/convention_violation.dart';
 import 'models/source.dart';
 
@@ -88,7 +89,7 @@ List<ConventionViolation> findRawPubspecParses(Source source) {
   }
   return [
     for (final SimpleIdentifier identifier in source.nodes.whereType<SimpleIdentifier>())
-      if (identifier.name == 'parse' && _pubspecMemberOwner(identifier) == 'Pubspec')
+      if (identifier.name == 'parse' && _memberOwner(identifier) == 'Pubspec')
         source.violationAt(
           identifier.offset,
           'parses with Pubspec.parse instead of YamlLimits.loadPubspec',
@@ -96,20 +97,60 @@ List<ConventionViolation> findRawPubspecParses(Source source) {
   ];
 }
 
+/// Reports each call or tear-off of `YamlLimits.loadFrontmatter` in [source],
+/// with or without an import prefix.
+///
+/// Frontmatter is parsed once through `parseFrontmatter` in
+/// `lib/src/feature/yaml/frontmatter_parser.dart` so every consumer shares the
+/// same boundary checks and typed result.
+List<ConventionViolation> findDirectFrontmatterLoads(Source source) => _yamlLimitsMemberRefs(
+  source,
+  member: 'loadFrontmatter',
+  problem:
+      'parses frontmatter with YamlLimits.loadFrontmatter instead of reading '
+      'SkillContext.parsedYaml or calling parseFrontmatter',
+);
+
+/// Reports each call or tear-off of `YamlLimits.loadYaml` in [source],
+/// with or without an import prefix.
+///
+/// Rules and skill-name helpers read `SkillContext.parsedYaml` rather than
+/// re-parsing YAML directly.
+List<ConventionViolation> findDirectYamlLoads(Source source) => _yamlLimitsMemberRefs(
+  source,
+  member: 'loadYaml',
+  problem: 'parses YAML with YamlLimits.loadYaml instead of reading SkillContext.parsedYaml',
+);
+
+List<ConventionViolation> _yamlLimitsMemberRefs(
+  Source source, {
+  required String member,
+  required String problem,
+}) => [
+  for (final SimpleIdentifier identifier in source.nodes.whereType<SimpleIdentifier>())
+    if (identifier.name == member && _memberOwner(identifier) == 'YamlLimits')
+      source.violationAt(identifier.offset, problem),
+];
+
 /// The name of the type that [node] is a member of, when [node] is written
-/// as `Type.member` or `prefix.Type.member`.
-String? _pubspecMemberOwner(SimpleIdentifier node) => switch (node.parent) {
-  MethodInvocation(:final SimpleIdentifier methodName, :final Expression? target)
-      when methodName == node =>
-    _typeName(target),
-  PrefixedIdentifier(:final SimpleIdentifier identifier, :final SimpleIdentifier prefix)
-      when identifier == node =>
-    prefix.name,
-  PropertyAccess(:final SimpleIdentifier propertyName, :final Expression? target)
-      when propertyName == node =>
-    _typeName(target),
-  _ => null,
-};
+/// as `Type.member` or `prefix.Type.member`, excluding doc comment references.
+String? _memberOwner(SimpleIdentifier node) {
+  if (node.thisOrAncestorOfType<CommentReference>() != null) {
+    return null;
+  }
+  return switch (node.parent) {
+    MethodInvocation(:final SimpleIdentifier methodName, :final Expression? target)
+        when methodName == node =>
+      _typeName(target),
+    PrefixedIdentifier(:final SimpleIdentifier identifier, :final SimpleIdentifier prefix)
+        when identifier == node =>
+      prefix.name,
+    PropertyAccess(:final SimpleIdentifier propertyName, :final Expression? target)
+        when propertyName == node =>
+      _typeName(target),
+    _ => null,
+  };
+}
 
 String? _typeName(Expression? target) => switch (target) {
   SimpleIdentifier(:final String name) => name,
@@ -170,17 +211,6 @@ class _YamlImport {
   final List<Combinator> _combinators;
 
   /// Whether [name] is a loader of [package] that the import lets through.
-  bool exposesLoader(String name) => _yamlLoaderNames[package]!.contains(name) && _exposes(name);
-
-  /// Whether the import's `show` and `hide` combinators let [name] through.
-  bool _exposes(String name) => _combinators.every(
-    (combinator) => switch (combinator) {
-      ShowCombinator(:final NodeList<SimpleIdentifier> shownNames) => shownNames.any(
-        (shown) => shown.name == name,
-      ),
-      HideCombinator(:final NodeList<SimpleIdentifier> hiddenNames) => hiddenNames.every(
-        (hidden) => hidden.name != name,
-      ),
-    },
-  );
+  bool exposesLoader(String name) =>
+      _yamlLoaderNames[package]!.contains(name) && importCombinatorsExpose(_combinators, name);
 }

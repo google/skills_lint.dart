@@ -9,14 +9,6 @@ import 'package:meta/meta.dart';
 class SarifMessage {
   const SarifMessage({required this.text, this.markdown});
 
-  /// Constructs a [SarifMessage] from a JSON map.
-  factory SarifMessage.fromJson(Map<String, Object?> json) {
-    return SarifMessage(
-      text: (json[keyText] ?? '') as String,
-      markdown: json[keyMarkdown] as String?,
-    );
-  }
-
   /// JSON key for [text].
   static const String keyText = 'text';
 

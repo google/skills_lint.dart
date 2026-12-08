@@ -1,4 +1,32 @@
-## 0.5.4-wip
+## 0.5.5-wip
+
+### New rules
+
+- Added the `frontmatter-inline-comment` rule, disabled by default. Reports inline `#` YAML comments on the same line as an unquoted frontmatter value.
+
+### Behavior changes
+
+- `--fast-fail` with `--generate-baseline` exits with usage error `64`, and `validateSkills` and `ValidationSession` throw `ArgumentError`, instead of exiting `1` or writing a partial baseline. [#242](https://github.com/google/skills_lint.dart/issues/242)
+- Callers driving `ValidationSession` directly now call `reportStaleIgnores()` after processing targets to emit stale ignore entries; `processIndividualSkill` and `processSkillRoot` no longer emit them. After a `--fast-fail` stop, only unused entries of validated skills are reported.
+- `--fix` and `--generate-baseline` write only inside the scanned directories. A write that would land elsewhere, such as through a symlinked skill directory, fails the run with an `Error:`. [#98](https://github.com/google/skills_lint.dart/issues/98)
+- Only `--generate-baseline` creates a missing ignore file. A lint run treats a missing `ignore_file` or `--ignore-file` as empty and writes nothing, instead of creating an empty file.
+
+### New features
+
+- Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey` and `ConfigParser.fixKey`.
+- Added `ValidationError.skillFileInaccessible` for the inaccessible-file rule ID, and deprecated `Validator.skillFileInaccessible`.
+- `write_allow:` on a `directories` or `individual_skills` entry, and `--allow-write`, add directories that `--fix` and `--generate-baseline` may write in beyond the default.
+- `validateSkills` and `ValidationSession` take `allowWrite`, the API form of `--allow-write`.
+
+### Bug fixes
+
+- An invalid rule parameter value from a CLI flag or `--allow-misconfigured-keys` no longer crashes the CLI. [#252](https://github.com/google/skills_lint.dart/issues/252)
+- Wrap non-`YamlException` errors thrown by `package:yaml` (such as `RangeError` on `!!float 1`) as `YamlException` so a malformed tagged scalar reports a YAML parse error instead of crashing the run. [#253](https://github.com/google/skills_lint.dart/issues/253)
+- A shared ignore file no longer reports another target's entries as stale. Stale ignore lines now print once at the end of text output and name the ignore file path. [#243](https://github.com/google/skills_lint.dart/issues/243)
+- `skill-naming` and `published-skill-name` read a `name` that YAML loads as a number or boolean as the text written, so `name: 007` and `name: 1e3` are reported and fixed as `007` and `1e3` instead of `7` and `1000.0`.
+- `invalid-skill-name` reads a tagged `name` such as `name: !!int 7` or `name: !!int "7"` as `7` instead of keeping the tag or outer quotes.
+
+## 0.5.4
 
 ### Breaking changes
 
@@ -12,26 +40,23 @@
 
 - `check-relative-paths` accepts links to directories that exist. It used to report them as missing files.
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
-- `--fix` and `--generate-baseline` write only inside the scanned directories. A write that would land anywhere else, for example through a symlinked skill directory, fails the run with an `Error:`. To write an `ignore_file` outside the directory of `skills_lint.yaml`, pass `--allow-write <dir>`.
-- Only `--generate-baseline` creates a missing ignore file. A lint run treats a missing `ignore_file` or `--ignore-file` as empty and writes nothing.
 - `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` also validate reference-style links (`[text][ref]`, `[ref][]`, and `[ref]`), and `check-absolute-paths --fix` rewrites `[ref]:` definitions in place.
-- `valid-yaml-metadata` fails on YAML that previously would exhaust memory or overflow the stack and stop the run. See [valid-yaml-metadata](RULES.md#valid-yaml-metadata) for the limits.
-- YAML over 64 KiB is rejected before parsing, so a huge file can't exhaust memory: `valid-yaml-metadata` reports such `SKILL.md` frontmatter, and such a `skills_lint.yaml` or `pubspec.yaml` fails to load. See [valid-yaml-metadata](RULES.md#valid-yaml-metadata).
+- `valid-yaml-metadata` fails on YAML that previously would exhaust memory or overflow the stack and stop the run. See [valid-yaml-metadata](https://github.com/google/skills_lint.dart/blob/main/packages/skills_lint/RULES.md#valid-yaml-metadata) for the limits.
+- YAML over 64 KiB is rejected before parsing: `valid-yaml-metadata` reports it in `SKILL.md`, and `skills_lint.yaml` or `pubspec.yaml` fails to load. See [valid-yaml-metadata](https://github.com/google/skills_lint.dart/blob/main/packages/skills_lint/RULES.md#valid-yaml-metadata).
 - `valid-yaml-metadata` reports YAML anchors (`&name`) and aliases (`*name`) in `SKILL.md` frontmatter when previously they were allowed.
 - `valid-yaml-metadata` reports explicit (`? key`), alias and collection mapping keys in `SKILL.md` frontmatter, and `skills_lint.yaml` fails to load when it uses one. Mapping keys must be plain or quoted scalars.
 - The CLI exits with code `78` when the configuration has errors or the file given to `--config` does not exist, and `skills_lint` did not check any skill. It used to exit with `1`, the code for skills that have errors.
 - `pub-archive-includes-skill` reports an unpublished `SKILL.md` with a region, so `--format=json` output now includes its location. Previously the region was dropped.
+- `Validator.validate` returns an `unexpected-error` result when a rule throws, instead of throwing the rule's exception to the caller.
 
 ### New features
 
-- `write_allow:` on a `directories` or `individual_skills` entry, and `--allow-write`, add directories that `--fix` and `--generate-baseline` may write in beyond the default.
 - Findings from `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` about a link cover the whole link, so JSON and SARIF output include `startColumn`, `endLine` and `endColumn`.
 - `fix: true|false` in a rule entry, and `--[no-]<rule-name>-fix`, turn one rule's fix on or off, with the same precedence as severity.
 
 ### Bug fixes
 
 - A rule that throws no longer stops the run. The skill gets an `unexpected-error` result and the other skills, JSON and SARIF output still continue. The exit code is non-zero when an unexpected-error is thrown, and `--generate-baseline` leaves `unexpected-error` out of the ignore file.
-- `Validator.validate` returns an `unexpected-error` result when a rule throws, instead of throwing the rule's exception to the caller.
 - `check-absolute-paths --fix` writes a link that stays inside the skill when the skill directory or the linked path goes through a symlink. [#142](https://github.com/google/skills_lint.dart/issues/142)
 - The link rules (`check-absolute-paths`, `check-relative-paths`, `pub-archive-includes-skill`) no longer report link-like text in inline code or code blocks, including code blocks in lists and blockquotes. [#106](https://github.com/google/skills_lint.dart/issues/106)
 - The link rules read `<...>` destinations and destinations with parentheses, such as `a(b).md`, in full. [#106](https://github.com/google/skills_lint.dart/issues/106)

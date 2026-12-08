@@ -62,8 +62,8 @@ governs how changes to these rules ship.
   exists on disk, the fixer rewrites the link destination (or the
   referenced `[ref]:` definition) to the equivalent POSIX-style
   relative path from `SKILL.md`, enclosed in `<` and `>` when the path
-  contains whitespace or parentheses, with `<`, `>` and line breaks
-  percent-encoded. If the target does not exist the
+  contains whitespace or parentheses, with `&`, `<` and `>` backslash-escaped
+  and line breaks percent-encoded. If the target does not exist the
   fixer leaves the link untouched. The fixer skips links that an ignore
   entry with a `subject` covers. An ignore entry without a `subject`
   stops the fixer for the whole file.
@@ -182,6 +182,21 @@ governs how changes to these rules ship.
 - **Auto-fix behavior:** none. The fix is destructive (removing a
   field) so it requires a human decision.
 - **Disable:** `--no-disallowed-field` (also the default state).
+
+## frontmatter-inline-comment
+
+- **Default severity:** disabled
+- **Fixable:** no
+- **What it checks:** unquoted YAML scalar values in `SKILL.md`
+  frontmatter do not have an inline `#` comment. A comment on the key
+  line or dash line before a multi-line unquoted value is reported,
+  while `#` that YAML reads as text and comments on collections or
+  quoted values are allowed.
+- **Diagnostic shape:**
+  `Line <N> has an inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
+- **Auto-fix behavior:** none. The author must decide whether `#` starts
+  a comment or is literal text.
+- **Disable:** `--no-frontmatter-inline-comment` (also the default state).
 
 ## prevent-skills-sh-publishing
 
@@ -319,7 +334,7 @@ governs how changes to these rules ship.
     `The skill-naming rule has no convention to check. Set its prefix or max-length parameter in skills_lint.yaml or pass --skill-naming-prefix or --skill-naming-max-length, or disable the rule.`
 - **Parameters:**
   - `prefix` (string): the prefix every skill name must start with. Must be a valid skill name.
-  - `max-length` (integer): the most characters a skill name can have, a positive integer. The `name-format` rule still caps names at 64.
+  - `max-length` (integer): the most characters a skill name can have, a positive integer. The [`invalid-skill-name`](#invalid-skill-name) rule still caps names at 64.
 - **Auto-fix behavior:** for `prefix`, updates the frontmatter `name:` in `SKILL.md` to the suggested name and aligns the parent directory name on disk when run via `--fix`. `--fix` skips the rename when the suggested name is longer than `max-length`, or when the directory can't be renamed, for example because the name is taken.
 - **Ignore subject:** `prefix` or `max-length`, the parameter the finding is about. The fixer skips the rename when an ignore entry with subject `prefix` covers it.
 - **Disable:** `--no-skill-naming` (also the default state).

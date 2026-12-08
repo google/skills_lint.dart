@@ -93,25 +93,13 @@ class SkillsIgnoresStorage {
       }
       final entries = <IgnoreEntry>[];
       for (var i = 0; i < entriesJson.length; i++) {
-        final Object? entryJson = entriesJson[i];
-        final String? problem = entryJson is Map<String, dynamic>
-            ? _entryProblem(entryJson)
-            : 'must be a JSON object.';
-        if (problem != null) {
+        final ({IgnoreEntry? entry, String? problem}) parsed = IgnoreEntry.tryParse(entriesJson[i]);
+        if (parsed.entry case final IgnoreEntry entry) {
+          entries.add(entry);
+        } else {
           problems.add((
             skill: skillName,
-            message: '$path: skill "$skillName", entry ${i + 1}: $problem',
-          ));
-          continue;
-        }
-        try {
-          entries.add(IgnoreEntry.fromJson(entryJson! as Map<String, dynamic>));
-        } on TypeError catch (e) {
-          // The generated fromJson checks shape through `as` casts. This
-          // catches a field it requires that _entryProblem does not check.
-          problems.add((
-            skill: skillName,
-            message: '$path: skill "$skillName", entry ${i + 1}: $e',
+            message: '$path: skill "$skillName", entry ${i + 1}: ${parsed.problem}',
           ));
         }
       }
@@ -120,21 +108,6 @@ class SkillsIgnoresStorage {
       }
     }
     return (ignores: SkillsIgnores(skills: skills), problems: problems);
-  }
-
-  /// Describes what is wrong with [entryJson], or returns `null` if it is a
-  /// well-formed ignore entry.
-  static String? _entryProblem(Map<String, dynamic> entryJson) {
-    final List<String> problems = [
-      for (final key in [IgnoreEntry.ruleIdKey, IgnoreEntry.fileNameKey])
-        if (!entryJson.containsKey(key))
-          'missing "$key"'
-        else if (entryJson[key] is! String)
-          '"$key" must be a string',
-      if (entryJson[IgnoreEntry.subjectKey] case final Object subject when subject is! String)
-        '"${IgnoreEntry.subjectKey}" must be a string',
-    ];
-    return problems.isEmpty ? null : '${problems.join('; ')}.';
   }
 
   /// Saves `SkillsIgnores` to the specified path.

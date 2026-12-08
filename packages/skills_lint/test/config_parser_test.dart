@@ -375,6 +375,17 @@ skills_lint:
 
       expect(config.parsingErrors.single, contains('Failed to parse'));
     });
+
+    test('captures YAML loader errors on tagged scalars as parsing errors', () {
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
+skills_lint:
+  k: !!float 1
+''', reason: 'Tests YAML loader error on a tagged scalar.'),
+      );
+
+      expect(config.parsingErrors.single, contains('Failed to parse'));
+    });
   });
 
   group('write_allow', () {

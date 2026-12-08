@@ -20,21 +20,42 @@ import 'models/source.dart';
 
 const Set<String> _forbiddenOverrideNames = {'==', 'hashCode', 'toString'};
 
-/// Reports string literals used as map keys or as indices.
+const Set<String> _mapKeyMethods = {'containsKey', 'remove', 'putIfAbsent', 'update'};
+
+/// Reports string literals used as map keys, indices, first arguments to
+/// `containsKey`, `remove`, `putIfAbsent`, or `update`, or map-pattern keys.
 ///
 /// A key typed as a literal can be misspelled in one place and still
-/// compile, so a model that reads and writes the same key can drift apart.
+/// compile, so code that reads and writes the same key can drift apart.
 /// A named constant makes every use refer to one spelling.
+///
+/// Because this detector reads the unresolved syntax tree, the receiver's type
+/// is not known, so a string literal passed to `remove` on a `List` or `Set`
+/// is reported too.
 List<ConventionViolation> findStringLiteralKeys(Source source) {
   final List<ConventionViolation> violations = [];
   for (final AstNode node in source.nodes) {
-    final Expression? key = switch (node) {
-      MapLiteralEntry(:final key) => key,
-      IndexExpression(:final index) => index,
+    final ({AstNode key, String? methodName})? match = switch (node) {
+      MapLiteralEntry(:final key) => (key: key, methodName: null),
+      MapPatternEntry(:final key) => (key: key, methodName: null),
+      IndexExpression(:final index) => (key: index, methodName: null),
+      MethodInvocation(
+        :final SimpleIdentifier methodName,
+        :final ArgumentList argumentList,
+        :final Expression? realTarget,
+      )
+          when realTarget != null &&
+              _mapKeyMethods.contains(methodName.name) &&
+              argumentList.arguments.isNotEmpty =>
+        (key: argumentList.arguments.first, methodName: methodName.name),
       _ => null,
     };
-    if (key is SimpleStringLiteral) {
-      violations.add(source.violationAt(key.offset, 'string literal key ${key.toSource()}'));
+    if (match != null && match.key is SimpleStringLiteral) {
+      final key = match.key as SimpleStringLiteral;
+      final problem = match.methodName == 'remove'
+          ? 'string literal argument to remove(${key.toSource()})'
+          : 'string literal key ${key.toSource()}';
+      violations.add(source.violationAt(key.offset, problem));
     }
   }
   return violations;
@@ -58,10 +79,13 @@ List<ConventionViolation> findForbiddenOverrides(Source source, {Set<String> all
 }
 
 /// Reports top-level and static constants whose initializer is only the name
-/// of another constant declared in [sources].
+/// of another constant declared in [sources], unless the declaration is
+/// annotated `@Deprecated`.
 ///
 /// An alias gives one value two names, so readers must check that both
-/// still mean the same thing, and a search for one name misses the other.
+/// still mean the same thing, and a search for one name misses the other. A
+/// deprecated alias is allowed because forwarding a deprecated public name
+/// to its replacement lets a constant move without breaking callers.
 List<ConventionViolation> findConstAliases(Iterable<Source> sources) {
   // Enum values are not constant declarations, so
   // `static const Severity defaultSeverity = Severity.error;` passes.
@@ -74,6 +98,9 @@ List<ConventionViolation> findConstAliases(Iterable<Source> sources) {
   final List<ConventionViolation> violations = [];
   for (final source in sources) {
     for (final VariableDeclaration constant in _constDeclarations(source)) {
+      if (_isDeprecatedConst(constant)) {
+        continue;
+      }
       final String? target = _aliasTarget(constant, declared);
       if (target != null) {
         final problem = '${constant.name.lexeme} aliases $target';
@@ -82,6 +109,25 @@ List<ConventionViolation> findConstAliases(Iterable<Source> sources) {
     }
   }
   return violations;
+}
+
+/// Whether the declaration enclosing [constant] carries a `@Deprecated`
+/// annotation.
+bool _isDeprecatedConst(VariableDeclaration constant) {
+  final AstNode? declaration = constant.parent?.parent;
+  if (declaration is! AnnotatedNode) {
+    return false;
+  }
+  return declaration.metadata.any(_isDeprecatedAnnotation);
+}
+
+/// Whether [annotation] is `@Deprecated`.
+bool _isDeprecatedAnnotation(Annotation annotation) {
+  final Identifier identifier = annotation.name;
+  final String name = identifier is PrefixedIdentifier
+      ? identifier.identifier.name
+      : identifier.name;
+  return name == 'Deprecated';
 }
 
 /// The top-level and static `const` variables declared in [source].
@@ -129,13 +175,12 @@ void expectNoViolations(Iterable<ConventionViolation> violations, {required Stri
 }
 
 /// Parses every Dart file under [directories] into a [Source], sorted by
-/// path, skipping generated `*.g.dart` files.
+/// path.
 List<Source> parseDirectories(List<String> directories) {
-  final skippedSourceFile = RegExp(r'\.g\.dart$');
   final List<Source> sources = [];
   for (final directory in directories) {
     for (final File file in Directory(directory).listSync(recursive: true).whereType<File>()) {
-      if (file.path.endsWith('.dart') && !skippedSourceFile.hasMatch(file.path)) {
+      if (file.path.endsWith('.dart')) {
         final String path = p.posix.joinAll(p.split(p.normalize(file.path)));
         sources.add(Source(path, file.readAsStringSync()));
       }

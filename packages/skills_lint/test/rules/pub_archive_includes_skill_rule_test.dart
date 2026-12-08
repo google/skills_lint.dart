@@ -44,7 +44,7 @@ void main() {
     required String body,
     required PubArchive? archive,
   }) {
-    final context = SkillContext(
+    final SkillContext context = createTestSkillContext(
       directory: directory,
       rawContent: '${buildFrontmatter(name: _skillName)}$body',
       pubArchive: archive,

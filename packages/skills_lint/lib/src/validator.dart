@@ -4,12 +4,12 @@
 
 import 'dart:io';
 
-import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-import 'feature/yaml/yaml_limits.dart';
+import 'feature/yaml/frontmatter_parser.dart';
+import 'logger.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/pub_archive.dart';
@@ -25,7 +25,39 @@ import 'rules/path_does_not_exist_rule.dart';
 // TODO(reidbaker): https://github.com/google/skills_lint.dart/issues/75
 export 'models/validation_result.dart';
 
-final _log = Logger('skills_lint');
+/// Parses the YAML frontmatter of [content] into a [SkillContext] for [dir].
+///
+/// Sets [SkillContext.activeDirectoryName] to [activeDirectoryName] and
+/// [SkillContext.pubArchive] to [pubArchive] when provided.
+@internal
+SkillContext parseSkillContext(
+  Directory dir,
+  String content, {
+  String? activeDirectoryName,
+  PubArchive? pubArchive,
+}) {
+  final (YamlMap? parsedYaml, String? yamlParsingError) = switch (parseFrontmatter(content)) {
+    ParsedFrontmatter(:final YamlMap yaml) => (yaml, null),
+    MissingFrontmatter() => (null, 'Missing YAML metadata in ${SkillContext.skillFileName}'),
+    InvalidFrontmatterYaml(:final YamlException error) => (null, 'Failed to parse YAML: $error'),
+    NonMapFrontmatter() => (null, 'YAML frontmatter is not a map'),
+  };
+
+  return SkillContext(
+    directory: dir,
+    rawContent: content,
+    parsedYaml: parsedYaml,
+    yamlParsingError: yamlParsingError,
+    activeDirectoryName: activeDirectoryName,
+    pubArchive: pubArchive,
+  );
+}
+
+/// Validates [context] with the rules of [validator], without reading or
+/// writing any file.
+@internal
+Future<ValidationResult> validateSkillContext(Validator validator, SkillContext context) =>
+    validator._runRules(context, validator._rules);
 
 /// Validates agent skill directories against the Agent Skills specification.
 class Validator {
@@ -70,7 +102,8 @@ class Validator {
   static const String pathDoesNotExist = 'path-does-not-exist';
 
   /// The name of the special check for inaccessible files.
-  static const String skillFileInaccessible = 'skill-file-inaccessible';
+  @Deprecated('Use ValidationError.skillFileInaccessible instead.')
+  static const String skillFileInaccessible = ValidationError.skillFileInaccessible;
 
   /// The name of the special check for unexpected errors.
   static const String unexpectedError = 'unexpected-error';
@@ -133,13 +166,13 @@ class Validator {
     String content, {
     String? activeDirectoryName,
   }) {
-    final SkillContext context = _parseContext(
+    final SkillContext context = parseSkillContext(
       current.directory,
       content,
       activeDirectoryName: activeDirectoryName ?? current.activeDirectoryName,
       pubArchive: current.pubArchive,
     );
-    return _runRules(context, _rules);
+    return validateSkillContext(this, context);
   }
 
   Future<ValidationResult> _runRules(SkillContext context, Iterable<SkillRule> rules) async {
@@ -150,7 +183,7 @@ class Validator {
       try {
         errors = await rule.validate(context);
       } on Object catch (error, stackTrace) {
-        _log.severe('Rule "${rule.name}" threw: $error\n$stackTrace');
+        skillsLintLogger.severe('Rule "${rule.name}" threw: $error\n$stackTrace');
         // One failing rule must not abort the run: report it with this skill
         // and keep going, so other skills and machine-readable output survive.
         validationErrors.add(
@@ -195,58 +228,22 @@ class Validator {
     } on FileSystemException catch (e) {
       fatalErrors.add(
         ValidationError(
-          ruleId: skillFileInaccessible,
+          ruleId: ValidationError.skillFileInaccessible,
           file: skillMdFile.path,
           message: 'Failed to read ${SkillContext.skillFileName}: $e',
-          severity: _getSeverity(skillFileInaccessible, AnalysisSeverity.error),
+          severity: _getSeverity(ValidationError.skillFileInaccessible, AnalysisSeverity.error),
         ),
       );
       return null;
     }
 
-    return _parseContext(dir, content, pubArchive: pubArchive);
-  }
-
-  /// Parses the YAML frontmatter of [content] into a [SkillContext] for [dir].
-  SkillContext _parseContext(
-    Directory dir,
-    String content, {
-    String? activeDirectoryName,
-    PubArchive? pubArchive,
-  }) {
-    YamlMap? parsedYaml;
-    String? yamlParsingError;
-    try {
-      final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-      if (match == null) {
-        yamlParsingError = 'Missing YAML metadata in ${SkillContext.skillFileName}';
-      } else {
-        final String yamlStr = match.group(1)!;
-        final Object? frontmatter = YamlLimits.loadFrontmatter(yamlStr);
-        if (frontmatter is YamlMap) {
-          parsedYaml = frontmatter;
-        } else {
-          yamlParsingError = 'YAML frontmatter is not a map';
-        }
-      }
-    } on YamlException catch (e) {
-      yamlParsingError = 'Failed to parse YAML: $e';
-    }
-
-    return SkillContext(
-      directory: dir,
-      rawContent: content,
-      parsedYaml: parsedYaml,
-      yamlParsingError: yamlParsingError,
-      activeDirectoryName: activeDirectoryName,
-      pubArchive: pubArchive,
-    );
+    return parseSkillContext(dir, content, pubArchive: pubArchive);
   }
 
   void _checkSeverityWarnings(SkillRule rule, List<ValidationError> errors) {
     for (final error in errors) {
       if (error.severity != rule.severity) {
-        _log.warning(
+        skillsLintLogger.warning(
           'Rule "${rule.name}" used severity ${error.severity} instead of defined ${rule.severity}.',
         );
       }

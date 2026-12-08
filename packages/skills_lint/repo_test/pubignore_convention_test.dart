@@ -11,6 +11,7 @@ library;
 
 import 'package:test/test.dart';
 
+import 'src/git_files.dart';
 import 'src/pubignore_placement.dart';
 import 'src/repo_paths.dart';
 

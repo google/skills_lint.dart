@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
-import 'package:skills_lint/src/entry_point.dart' show createArgParser;
+import 'package:skills_lint/src/cli_options.dart' show createArgParser;
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
@@ -53,10 +53,6 @@ const Map<RuleParameterType, List<Object>> _values = {
   RuleParameterType.integer: [100, 200],
   RuleParameterType.boolean: [true, false],
   RuleParameterType.regExp: [r'^lower', r'^higher'],
-  RuleParameterType.stringList: [
-    ['lower'],
-    ['higher'],
-  ],
 };
 
 late Directory _tempDir;
@@ -214,7 +210,7 @@ RuleConfig _resolve(CheckType check, Map<Layer, Setting> settings) {
   expect(config.parsingErrors, isEmpty);
 
   final Map<String, RuleConfigPatch> cliPatches = resolveRuleConfigsFromCli(
-    createArgParser('help').parse(_cliArgs(check, settings[Layer.cli])),
+    createArgParser().parse(_cliArgs(check, settings[Layer.cli])),
   );
   final Map<String, RuleConfigPatch> apiPatches = _patches(check, settings[Layer.api]);
   expect(
@@ -223,17 +219,10 @@ RuleConfig _resolve(CheckType check, Map<Layer, Setting> settings) {
     reason: 'The CLI and the Dart API each supply the same override argument.',
   );
 
-  final session = ValidationSession(
+  final ValidationSession session = createTestSession(
     config: config,
     resolvedRuleConfigs: {...cliPatches, ...apiPatches},
-    ignoreFileOverride: null,
-    customRules: const [],
     printWarnings: false,
-    fastFail: false,
-    quiet: true,
-    generateBaseline: false,
-    fix: false,
-    fixApply: false,
   );
   return session.resolveRuleConfigsForPath(_skillPath)[check.name]!;
 }
@@ -287,16 +276,12 @@ List<String> _cliArgs(CheckType check, Setting? setting) {
     case null:
       break;
     case true:
-      args.add('--${check.parameterFlag(ConfigParser.fixKey)}');
+      args.add('--${check.parameterFlag(RuleConfig.keyFix)}');
     case false:
-      args.add('--no-${check.parameterFlag(ConfigParser.fixKey)}');
+      args.add('--no-${check.parameterFlag(RuleConfig.keyFix)}');
   }
   for (final MapEntry<String, Object?> parameter in setting?.parameters.entries ?? const []) {
-    final flag = '--${check.parameterFlag(parameter.key)}';
-    // A list parameter takes one flag per item.
-    final Object? value = parameter.value;
-    final List<Object?> items = value is List<Object?> ? value : [value];
-    args.addAll([for (final Object? item in items) '$flag=$item']);
+    args.add('--${check.parameterFlag(parameter.key)}=${parameter.value}');
   }
   return args;
 }

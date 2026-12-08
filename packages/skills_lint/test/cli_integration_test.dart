@@ -22,13 +22,16 @@ import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:skills_lint/src/version.dart';
+import 'package:skills_lint/src/write/skills_ignores_storage.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 
 import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
-void main() {
+void main() => defineCliTests();
+
+void defineCliTests() {
   group('CLI Integration', () {
     late Directory tempDir;
 
@@ -174,6 +177,8 @@ void main() {
       // Only the whole-file entry is stale.
       expect(staleLines, [isNot(contains('../../RULES.md'))]);
     });
+
+    _defineSharedIgnoreStaleTests(() => tempDir);
 
     test('baseline entries name files relative to the skill directory', () async {
       final Directory skillDir = await Directory('${tempDir.path}/test-skill').create();
@@ -494,6 +499,170 @@ void main() {
       expect(stdout, isNot(contains('--- Validating skill: b-skill ---')));
       expect(stdout, isNot(contains('Stale ignore entry')));
       await process.shouldExit(1);
+    });
+
+    group('--generate-baseline with --fast-fail', () {
+      late Directory rootDir;
+      late Directory aSkillDir;
+
+      setUp(() async {
+        rootDir = await Directory(p.join(tempDir.path, 'root')).create();
+        aSkillDir = await createDummySkill(
+          rootDir,
+          name: 'a-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'Bad_A', description: 'A skill with an invalid name.')}\n# A\n',
+        );
+        await createDummySkill(
+          rootDir,
+          name: 'b-skill',
+          skillContent:
+              '${buildFrontmatter(name: 'Bad_B', description: 'A skill with an invalid name.')}\n# B\n',
+        );
+      });
+
+      Future<void> expectBaselineCovers({
+        required Directory baselineDir,
+        required List<String> targetArgs,
+        required List<String> expectedSkills,
+      }) async {
+        final TestProcess generate = await startCli([
+          '--ignore-config',
+          ...targetArgs,
+          '--generate-baseline',
+        ], workingDirectory: tempDir.path);
+        await generate.shouldExit(0);
+
+        final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
+        expect(
+          ignoreFile.existsSync(),
+          isTrue,
+          reason: 'Expected baseline file at ${ignoreFile.path}',
+        );
+        final String raw = await ignoreFile.readAsString();
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(ignoreFile.path);
+        expect(
+          loaded.problems,
+          isEmpty,
+          reason: 'Baseline at ${ignoreFile.path} had problems:\n$raw',
+        );
+        expect(
+          loaded.ignores.skills.keys,
+          unorderedEquals(expectedSkills),
+          reason: 'Baseline at ${ignoreFile.path} should cover $expectedSkills; got:\n$raw',
+        );
+
+        final TestProcess recheck = await startCli([
+          '--ignore-config',
+          ...targetArgs,
+        ], workingDirectory: tempDir.path);
+        final String stderr = await recheck.stderrStream().join('\n');
+        await recheck.shouldExit(0);
+        expect(stderr, isEmpty, reason: 'Baseline did not suppress every error:\n$stderr');
+      }
+
+      Future<void> expectConflict({
+        required Directory baselineDir,
+        required List<String> args,
+      }) async {
+        final TestProcess process = await startCli(args, workingDirectory: tempDir.path);
+        final String stdout = await process.stdoutStream().join('\n');
+        final String stderr = await process.stderrStream().join('\n');
+        await process.shouldExit(64);
+
+        expect(stdout, isEmpty, reason: 'Expected empty stdout on usage error; got:\n$stdout');
+        expect(
+          stderr,
+          contains('Cannot combine --fast-fail with --generate-baseline'),
+          reason: 'Expected conflict message on stderr; got:\n$stderr',
+        );
+        expect(
+          stderr,
+          contains('generating a baseline must validate every skill'),
+          reason: 'Expected reason for conflict on stderr; got:\n$stderr',
+        );
+        expect(
+          stderr,
+          contains('Drop --fast-fail to write a baseline'),
+          reason: 'Expected next-step guidance on stderr; got:\n$stderr',
+        );
+        final ignoreFile = File(p.join(baselineDir.path, defaultIgnoreFileName));
+        expect(
+          ignoreFile.existsSync(),
+          isFalse,
+          reason: 'Baseline file should not be written when flags conflict: ${ignoreFile.path}',
+        );
+      }
+
+      test(
+        '-s with --generate-baseline --fast-fail exits with code 64 and writes no baseline',
+        () async {
+          await expectConflict(
+            baselineDir: aSkillDir,
+            args: ['--ignore-config', '-s', aSkillDir.path, '--generate-baseline', '--fast-fail'],
+          );
+        },
+      );
+
+      test('-s with --generate-baseline writes the baseline and exits 0', () async {
+        await expectBaselineCovers(
+          baselineDir: aSkillDir,
+          targetArgs: ['-s', aSkillDir.path],
+          expectedSkills: ['a-skill'],
+        );
+      });
+
+      test(
+        '-d with --generate-baseline --fast-fail exits with code 64 and writes no baseline',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: ['--ignore-config', '-d', rootDir.path, '--generate-baseline', '--fast-fail'],
+          );
+        },
+      );
+
+      test('-d with --generate-baseline writes every skill to the baseline and exits 0', () async {
+        await expectBaselineCovers(
+          baselineDir: rootDir,
+          targetArgs: ['-d', rootDir.path],
+          expectedSkills: ['a-skill', 'b-skill'],
+        );
+      });
+
+      test(
+        '--generate-baseline --fast-fail with --format=json exits with code 64 and keeps stdout empty',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: [
+              '--ignore-config',
+              '-d',
+              rootDir.path,
+              '--generate-baseline',
+              '--fast-fail',
+              '--format=json',
+            ],
+          );
+        },
+      );
+
+      test(
+        '--generate-baseline --fast-fail exits with code 64 before loading configuration',
+        () async {
+          await expectConflict(
+            baselineDir: rootDir,
+            args: [
+              '--config',
+              p.join(tempDir.path, 'missing.yaml'),
+              '-d',
+              rootDir.path,
+              '--generate-baseline',
+              '--fast-fail',
+            ],
+          );
+        },
+      );
     });
 
     test('exits with 0 and suppresses success messages if --quiet is passed', () async {
@@ -1339,7 +1508,7 @@ Body with trailing space
       await process.shouldExit(64);
       final List<String> stderr = await process.stderr.rest.toList();
       final String output = stderr.join();
-      expect(output, contains('Cannot combine --fix with --format=json'));
+      expect(output, startsWith('Error: Cannot combine --fix with --format=json: '));
       expect(output, contains('applying fixes modifies files described by the report'));
     });
 
@@ -1487,6 +1656,19 @@ Body with trailing space
       await runAndAssertValidJson(['--ignore-config', '--format=json', '-d', tempDir.path], 0);
     });
 
+    test('--ignore-config with -q suppresses the ignoring configuration file notice', () async {
+      final TestProcess process = await startCli([
+        '--ignore-config',
+        '-q',
+        '-d',
+        tempDir.path,
+      ], workingDirectory: tempDir.path);
+      final String stdoutText = await process.stdoutStream().join('\n');
+      await process.shouldExit(0);
+
+      expect(stdoutText, isNot(contains('Ignoring configuration file')));
+    });
+
     test('--format=sarif with -s (single skill) produces valid JSON', () async {
       // Setup ignore config to trigger "Ignoring configuration file due to ignore-config flag"
       await runAndAssertValidJson([
@@ -1555,6 +1737,20 @@ Body with trailing space
       failsWithFormat('text');
       failsWithFormat('json');
       failsWithFormat('sarif');
+
+      test('reports fix-and-format usage error before configuration error', () async {
+        final ({String stdout, String stderr}) result = await run([
+          '--config',
+          configPath,
+          '--fix',
+          '--format=json',
+          '-d',
+          tempDir.path,
+        ], ExitCode.usage.code);
+
+        expect(result.stderr, contains('Cannot combine --fix with --format=json'));
+        expect(result.stderr, isNot(contains('Configuration error:')));
+      });
 
       test('is a warning with --allow-misconfigured-keys', () async {
         final ({String stdout, String stderr}) result = await run([
@@ -1785,6 +1981,378 @@ skills_lint:
       expect(stdoutString, isEmpty);
     });
   });
+}
+
+/// Defines CLI tests for stale ignore reporting when targets share an ignore
+/// file.
+void _defineSharedIgnoreStaleTests(Directory Function() getTempDir) {
+  group('shared ignore file stale reporting', () {
+    String resolvedTempDir() => getTempDir().resolveSymbolicLinksSync();
+
+    Future<Directory> createInvalidSkill(Directory parent, String dirName, String fmName) =>
+        createDummySkill(
+          parent,
+          name: dirName,
+          skillContent: '${buildFrontmatter(name: fmName, description: 'A skill.')}Body\n',
+        );
+
+    Future<List<String>> staleLinesFrom(List<String> args, {int expectedExitCode = 0}) async {
+      final TestProcess process = await startCli(args, workingDirectory: resolvedTempDir());
+      final List<String> stdoutLines = await process.stdoutStream().toList();
+      await process.shouldExit(expectedExitCode);
+      return stdoutLines.where((line) => line.startsWith('Stale ignore entry')).toList();
+    }
+
+    test('--ignore-file shared across two -d directories reports no stale entries', () async {
+      final String workDir = resolvedTempDir();
+      final Directory root1 = await Directory(p.join(workDir, 'root1')).create();
+      final Directory root2 = await Directory(p.join(workDir, 'root2')).create();
+      await createInvalidSkill(root1, 'skill-a', 'Skill_A');
+      await createInvalidSkill(root2, 'skill-b', 'Skill_B');
+
+      final baseArgs = [
+        '--ignore-config',
+        '-d',
+        'root1',
+        '-d',
+        'root2',
+        '--ignore-file',
+        'shared.json',
+      ];
+      final TestProcess generate = await startCli([
+        ...baseArgs,
+        '--generate-baseline',
+      ], workingDirectory: workDir);
+      await generate.shouldExit(0);
+
+      final List<String> staleLines = await staleLinesFrom(baseArgs);
+      expect(staleLines, isEmpty, reason: 'Both entries are in use across root1 and root2.');
+    });
+
+    test('two config directories sharing ignore_file report no stale entries', () async {
+      final String workDir = resolvedTempDir();
+      final Directory root1 = await Directory(p.join(workDir, 'root1')).create();
+      final Directory root2 = await Directory(p.join(workDir, 'root2')).create();
+      await createInvalidSkill(root1, 'skill-a', 'Skill_A');
+      await createInvalidSkill(root2, 'skill-b', 'Skill_B');
+      const config = Configuration(
+        directoryConfigs: [
+          LintTargetConfig(path: 'root1', ignoreFile: 'shared.json'),
+          LintTargetConfig(path: 'root2', ignoreFile: 'shared.json'),
+        ],
+      );
+      await File(p.join(workDir, 'skills_lint.yaml')).writeAsString(config.toYamlString());
+
+      final TestProcess generate = await startCli([
+        '--generate-baseline',
+      ], workingDirectory: workDir);
+      await generate.shouldExit(0);
+
+      final List<String> staleLines = await staleLinesFrom(const []);
+      expect(staleLines, isEmpty, reason: 'Both entries are in use across configured roots.');
+    });
+
+    Future<void> expectSharedAliasRoundTrip(String workDir, String aliasIgnoreFile) async {
+      final Directory root1 = await Directory(p.join(workDir, 'root1')).create();
+      final Directory root2 = await Directory(p.join(workDir, 'root2')).create();
+      final Directory root3 = await Directory(p.join(workDir, 'root3')).create();
+      await createInvalidSkill(root1, 'skill-a', 'Skill_A');
+      await createInvalidSkill(root2, 'skill-b', 'Skill_B');
+      await createInvalidSkill(root3, 'skill-c', 'Skill_C');
+      final config = Configuration(
+        directoryConfigs: [
+          const LintTargetConfig(path: 'root1', ignoreFile: 'shared.json'),
+          LintTargetConfig(path: 'root2', ignoreFile: aliasIgnoreFile),
+          const LintTargetConfig(path: 'root3', ignoreFile: 'shared.json'),
+        ],
+      );
+      await File(p.join(workDir, 'skills_lint.yaml')).writeAsString(config.toYamlString());
+
+      final TestProcess generate = await startCli([
+        '--generate-baseline',
+      ], workingDirectory: workDir);
+      await generate.shouldExit(0);
+
+      final baselineJson =
+          jsonDecode(File(p.join(workDir, 'shared.json')).readAsStringSync())
+              as Map<String, dynamic>;
+      final skills = baselineJson[SkillsIgnores.skillsKey] as Map<String, dynamic>;
+      expect(skills.keys, unorderedEquals(['skill-a', 'skill-b', 'skill-c']));
+
+      final List<String> staleLines = await staleLinesFrom(const []);
+      expect(
+        staleLines,
+        isEmpty,
+        reason: 'All three roots share one ignore file even when named through "$aliasIgnoreFile".',
+      );
+    }
+
+    test(
+      'directory symlink alias for a shared ignore_file keeps all baseline entries and reports no stale lines',
+      () async {
+        final String workDir = resolvedTempDir();
+        if (!_tryCreateLink(p.join(workDir, 'alias'), workDir)) {
+          markTestSkipped('This platform cannot create a directory symlink here.');
+          return;
+        }
+        await expectSharedAliasRoundTrip(workDir, p.join('alias', 'shared.json'));
+      },
+    );
+
+    test(
+      'file symlink alias for a shared ignore_file keeps all baseline entries and reports no stale lines',
+      () async {
+        final String workDir = resolvedTempDir();
+        final String targetPath = p.join(workDir, 'shared.json');
+        await File(targetPath).writeAsString('{}');
+        if (!_tryCreateLink(p.join(workDir, 'alias.json'), targetPath)) {
+          markTestSkipped('This platform cannot create a file symlink here.');
+          return;
+        }
+        await expectSharedAliasRoundTrip(workDir, 'alias.json');
+      },
+    );
+
+    test('-s skill and -d directory sharing --ignore-file report no stale entries', () async {
+      final String workDir = resolvedTempDir();
+      final Directory solo = await Directory(p.join(workDir, 'solo')).create();
+      final Directory root1 = await Directory(p.join(workDir, 'root1')).create();
+      await createInvalidSkill(solo, 'skill-c', 'Skill_C');
+      await createInvalidSkill(root1, 'skill-a', 'Skill_A');
+
+      final List<String> baseArgs = [
+        '--ignore-config',
+        '-s',
+        p.join('solo', 'skill-c'),
+        '-d',
+        'root1',
+        '--ignore-file',
+        'shared.json',
+      ];
+      final TestProcess generate = await startCli([
+        ...baseArgs,
+        '--generate-baseline',
+      ], workingDirectory: workDir);
+      await generate.shouldExit(0);
+
+      final List<String> staleLines = await staleLinesFrom(baseArgs);
+      expect(staleLines, isEmpty, reason: 'Both entries are in use across -s and -d.');
+    });
+
+    test(
+      'reports truly stale entries in a shared ignore file once with the ignore file path',
+      () async {
+        final String workDir = resolvedTempDir();
+        final Directory root1 = await Directory(p.join(workDir, 'root1')).create();
+        final Directory root2 = await Directory(p.join(workDir, 'root2')).create();
+        // skill-a is valid so its ignore entry is truly stale; skill-b uses its entry.
+        await createDummySkill(
+          root1,
+          name: 'skill-a',
+          skillContent: '${buildFrontmatter(name: 'skill-a', description: 'A skill.')}Body\n',
+        );
+        await createInvalidSkill(root2, 'skill-b', 'Skill_B');
+        final String sharedIgnorePath = p.join(workDir, 'shared.json');
+        await File(sharedIgnorePath).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'skill-a': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'skill-b': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+              'removed-skill': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final List<String> staleLines = await staleLinesFrom([
+          '--ignore-config',
+          '-d',
+          'root1',
+          '-d',
+          'root2',
+          '--ignore-file',
+          'shared.json',
+        ]);
+
+        final String expectedIgnorePath = p.normalize(sharedIgnorePath);
+        expect(
+          staleLines,
+          unorderedEquals([
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'skill-a',
+              ignorePath: expectedIgnorePath,
+            ),
+            reportsStaleIgnore(
+              ruleId: 'invalid-skill-name',
+              skillName: 'removed-skill',
+              ignorePath: expectedIgnorePath,
+            ),
+          ]),
+        );
+      },
+    );
+
+    test('-s with --ignore-file does not report entries for non-target skills', () async {
+      final String workDir = resolvedTempDir();
+      final Directory solo = await Directory(p.join(workDir, 'solo')).create();
+      await createInvalidSkill(solo, 'skill-c', 'Skill_C');
+      await File(p.join(workDir, 'shared.json')).writeAsString(
+        jsonEncode({
+          SkillsIgnores.skillsKey: {
+            'skill-c': [
+              {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+            ],
+            'other-skill': [
+              {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+            ],
+          },
+        }),
+      );
+
+      final List<String> staleLines = await staleLinesFrom([
+        '--ignore-config',
+        '-s',
+        p.join('solo', 'skill-c'),
+        '--ignore-file',
+        'shared.json',
+      ]);
+      expect(
+        staleLines,
+        isEmpty,
+        reason: 'Entries for skills outside the -s target should not be reported stale.',
+      );
+    });
+
+    test('--fast-fail across two -d targets sharing --ignore-file does not report '
+        'entries for the unreached target', () async {
+      final String workDir = resolvedTempDir();
+      final Directory root1 = await Directory(p.join(workDir, 'root1')).create();
+      final Directory root2 = await Directory(p.join(workDir, 'root2')).create();
+      await createInvalidSkill(root1, 'skill-a', 'Skill_A');
+      await createInvalidSkill(root2, 'skill-b', 'Skill_B');
+      await File(p.join(workDir, 'shared.json')).writeAsString(
+        jsonEncode({
+          SkillsIgnores.skillsKey: {
+            'skill-b': [
+              {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+            ],
+          },
+        }),
+      );
+
+      final List<String> staleLines = await staleLinesFrom([
+        '--ignore-config',
+        '-d',
+        'root1',
+        '-d',
+        'root2',
+        '--ignore-file',
+        'shared.json',
+        '--fast-fail',
+      ], expectedExitCode: 1);
+      expect(
+        staleLines,
+        isEmpty,
+        reason: 'root2 was never validated after --fast-fail stopped on root1.',
+      );
+    });
+
+    test('--fast-fail across -s targets reports stale entries only for validated skills', () async {
+      final String workDir = resolvedTempDir();
+      final Directory solo = await Directory(p.join(workDir, 'solo')).create();
+      await createDummySkill(
+        solo,
+        name: 'a-valid',
+        skillContent: '${buildFrontmatter(name: 'a-valid', description: 'A skill.')}Body\n',
+      );
+      await createInvalidSkill(solo, 'b-broken', 'Skill_B');
+      final String sharedIgnorePath = p.join(workDir, 'shared.json');
+      await File(sharedIgnorePath).writeAsString(
+        jsonEncode({
+          SkillsIgnores.skillsKey: {
+            'a-valid': [
+              {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+            ],
+            'c-other': [
+              {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+            ],
+          },
+        }),
+      );
+
+      final List<String> staleLines = await staleLinesFrom([
+        '--ignore-config',
+        '-s',
+        p.join('solo', 'a-valid'),
+        '-s',
+        p.join('solo', 'b-broken'),
+        '--ignore-file',
+        'shared.json',
+        '--fast-fail',
+      ], expectedExitCode: 1);
+
+      expect(staleLines, [
+        reportsStaleIgnore(
+          ruleId: 'invalid-skill-name',
+          skillName: 'a-valid',
+          ignorePath: p.normalize(sharedIgnorePath),
+        ),
+      ]);
+    });
+
+    test(
+      '--fast-fail after a missing -d target omits unvalidated entries in later roots',
+      () async {
+        final String workDir = resolvedTempDir();
+        final Directory root2 = await Directory(p.join(workDir, 'root2')).create();
+        await createDummySkill(
+          root2,
+          name: 'c-valid',
+          skillContent: '${buildFrontmatter(name: 'c-valid', description: 'A skill.')}Body\n',
+        );
+        await File(p.join(root2.path, defaultIgnoreFileName)).writeAsString(
+          jsonEncode({
+            SkillsIgnores.skillsKey: {
+              'ghost': [
+                {IgnoreEntry.ruleIdKey: 'invalid-skill-name', IgnoreEntry.fileNameKey: 'SKILL.md'},
+              ],
+            },
+          }),
+        );
+
+        final List<String> staleLines = await staleLinesFrom([
+          '--ignore-config',
+          '-d',
+          'missing-root',
+          '-d',
+          'root2',
+          '--fast-fail',
+        ], expectedExitCode: 1);
+        expect(
+          staleLines,
+          isEmpty,
+          reason: 'After a --fast-fail stop, unvalidated skill entries are not reported.',
+        );
+      },
+    );
+  });
+}
+
+/// Creates a symlink at [link] pointing to [target], returning `false` when
+/// this platform cannot create one here.
+bool _tryCreateLink(String link, String target) {
+  try {
+    Link(link).createSync(target);
+    return true;
+  } on FileSystemException {
+    return false;
+  }
 }
 
 /// Writes an ignore file into [directory] that lists [entries] for [skillName].

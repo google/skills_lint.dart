@@ -7,6 +7,6 @@ for `--fix` and `--generate-baseline`:
   directory or an explicitly allowed directory (`write_allow` / `--allow-write`).
 - `SkillWriter`: executes `--fix` directory renames and `SKILL.md` writes behind
   preflight and boundary checks, undoing a rename if writing `SKILL.md` fails.
-- `IgnoreFileTarget`, `IgnoreFileWriter`, and `SkillsIgnoresStorage`: resolve,
-  parse, and save baseline/ignore files while enforcing every
-  sharing target's `WriteBoundary`.
+- `SkillsIgnoresStorage`: parses and saves baseline/ignore files.
+  `SessionIgnores` (`lib/src/session_ignores.dart`) saves through it only
+  inside the `WriteBoundary` of every target that shares the file.

@@ -55,6 +55,14 @@ void main() {
         throwsYamlMessage(startsWith('Mapping keys must be plain or quoted scalars')),
       );
     }, timeout: const Timeout(Duration(seconds: 5)));
+
+    test('wraps non-YamlException loader errors as YamlException', () {
+      // package:yaml 3.1.4 throws a RangeError on `!!float 1`.
+      const yaml = 'k: !!float 1\n';
+      expect(() => YamlLimits.loadYaml(yaml), throwsYamlMessage(isNotEmpty));
+      expect(() => YamlLimits.loadFrontmatter(yaml), throwsYamlMessage(isNotEmpty));
+      expect(() => YamlLimits.loadPubspec('name: my_pkg\n$yaml'), throwsYamlMessage(isNotEmpty));
+    });
   });
 
   group('YamlLimits.maxBytes', () {

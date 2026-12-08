@@ -97,7 +97,7 @@ void main() {
         expect(validationResult.isValid, isFalse);
         expect(
           _describe(validationResult.validationErrors),
-          contains(_hasRule(Validator.skillFileInaccessible)),
+          contains(_hasRule(ValidationError.skillFileInaccessible)),
         );
       }, overrides);
     });
@@ -111,7 +111,9 @@ void main() {
       await IOOverrides.runWithIOOverrides(() async {
         final validator = Validator(
           ruleConfigs: {
-            Validator.skillFileInaccessible: const RuleConfig(severity: AnalysisSeverity.warning),
+            ValidationError.skillFileInaccessible: const RuleConfig(
+              severity: AnalysisSeverity.warning,
+            ),
           },
         );
         final ValidationResult validationResult = await validator.validate(skillDir);
@@ -123,7 +125,9 @@ void main() {
         );
         expect(
           _describe(validationResult.validationErrors),
-          contains(_hasRule(Validator.skillFileInaccessible, severity: AnalysisSeverity.warning)),
+          contains(
+            _hasRule(ValidationError.skillFileInaccessible, severity: AnalysisSeverity.warning),
+          ),
         );
       }, overrides);
     });

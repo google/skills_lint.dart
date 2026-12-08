@@ -31,6 +31,46 @@ void main() {
     });
   });
 
+  test(
+    'validateSkills throws ArgumentError when fastFail and generateBaseline are both true',
+    () async {
+      await withTempDir((tempDir) async {
+        final Directory skillDir = await createDummySkill(
+          tempDir,
+          name: 'a-skill',
+          skillContent: '${buildFrontmatter(name: 'Bad_A', description: 'Invalid name.')}\n# A\n',
+        );
+
+        await expectLater(
+          () => validateSkills(
+            individualSkillPaths: [skillDir.path],
+            fastFail: true,
+            generateBaseline: true,
+            quiet: true,
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.message,
+              'message',
+              contains('Cannot combine fastFail with generateBaseline'),
+            ),
+          ),
+        );
+        expect(
+          File(p.join(skillDir.path, defaultIgnoreFileName)).existsSync(),
+          isFalse,
+          reason: 'No baseline file should be written when arguments are rejected.',
+        );
+
+        // Argument validation fires before target directory discovery.
+        await expectLater(
+          () => validateSkills(fastFail: true, generateBaseline: true, quiet: true),
+          throwsA(isA<ArgumentError>()),
+        );
+      });
+    },
+  );
+
   test('Validator skips disabled rules', () async {
     await withTempDir((tempDir) async {
       final Directory skillDir = await createDummySkill(
@@ -363,17 +403,7 @@ skills_lint:
         ],
       );
 
-      final session = ValidationSession(
-        config: config,
-        ignoreFileOverride: null,
-        customRules: [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-      );
+      final ValidationSession session = createTestSession(config: config);
 
       // Parent path should have parent rules applied
       final Map<String, RuleConfig> parentRules = session.resolveRuleConfigsForPath(
@@ -414,17 +444,7 @@ skills_lint:
         ],
       );
 
-      final session = ValidationSession(
-        config: config,
-        ignoreFileOverride: null,
-        customRules: [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-      );
+      final ValidationSession session = createTestSession(config: config);
 
       // A configuration built in memory holds a relative ignore file, so the
       // session anchors it to the working directory.
@@ -457,17 +477,7 @@ skills_lint:
       ],
     );
 
-    final session = ValidationSession(
-      config: config,
-      ignoreFileOverride: null,
-      customRules: [],
-      printWarnings: true,
-      fastFail: false,
-      quiet: true,
-      generateBaseline: false,
-      fix: false,
-      fixApply: false,
-    );
+    final ValidationSession session = createTestSession(config: config);
 
     // 1. Evaluate relative input: 'skills/my-skill'
     final Map<String, RuleConfig> relativeRules = session.resolveRuleConfigsForPath(

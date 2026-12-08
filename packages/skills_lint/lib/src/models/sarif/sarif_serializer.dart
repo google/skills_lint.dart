@@ -2,13 +2,9 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:io';
-
 import 'package:path/path.dart' as p;
 
-import '../../git_executable.dart';
 import '../../path_utils.dart';
-import '../../rule_registry.dart';
 import '../analysis_severity.dart';
 import '../check_type.dart';
 import '../skill_context.dart';
@@ -39,22 +35,20 @@ class SarifSerializer {
     }
   }
 
-  /// Builds a [SarifLog] from a list of [ValidationResult]s.
+  /// Builds a [SarifLog] from [results].
   ///
-  /// [rootDirectory] specifies the root project directory against which relative artifact
-  /// paths and `%SRCROOT%` resolve. If omitted, falls back to the git root or current working directory.
+  /// [checkTypes] lists the built-in rules registered in the SARIF driver, and
+  /// [customRules] adds caller-supplied rules. [rootDirectory] is the base
+  /// directory against which `%SRCROOT%` and relative artifact URIs resolve.
+  /// [toolVersion] sets the SARIF driver version when provided.
   static SarifLog toSarifLog(
     List<ValidationResult> results, {
+    required List<CheckType> checkTypes,
+    required String rootDirectory,
     String? toolVersion,
-    List<CheckType>? checkTypes,
     List<SkillRule>? customRules,
-    String? rootDirectory,
   }) {
-    final String effectiveRoot = rootDirectory ?? _findGitRoot() ?? Directory.current.path;
-    final List<SarifRule> rules = _buildSarifRules(
-      checkTypes ?? RuleRegistry.allChecks,
-      customRules ?? [],
-    );
+    final List<SarifRule> rules = _buildSarifRules(checkTypes, customRules ?? []);
     final ruleIndexMap = <String, int>{for (var i = 0; i < rules.length; i++) rules[i].id: i};
 
     final sarifResults = <SarifResult>[];
@@ -63,7 +57,7 @@ class SarifSerializer {
         if (error.isIgnored || error.severity == AnalysisSeverity.disabled) {
           continue;
         }
-        sarifResults.add(_buildSarifResult(error, result.context, ruleIndexMap, effectiveRoot));
+        sarifResults.add(_buildSarifResult(error, result.context, ruleIndexMap, rootDirectory));
       }
     }
 
@@ -76,7 +70,7 @@ class SarifSerializer {
           results: sarifResults,
           originalUriBaseIds: {
             _srcRootBaseId: {
-              SarifArtifactLocation.keyUri: Uri.directory(effectiveRoot).toString(),
+              SarifArtifactLocation.keyUri: Uri.directory(rootDirectory).toString(),
               SarifArtifactLocation.keyDescription: const {
                 SarifMessage.keyText: 'The root directory for all project files.',
               },
@@ -143,7 +137,6 @@ class SarifSerializer {
     String rootDirectory,
   ) {
     final ({String uri, String? uriBaseId}) resolved = _resolveUri(error, context, rootDirectory);
-    final SarifRegion region = _resolveRegion(error);
 
     return SarifResult(
       ruleId: error.ruleId,
@@ -157,48 +150,11 @@ class SarifSerializer {
               uri: resolved.uri,
               uriBaseId: resolved.uriBaseId,
             ),
-            region: region,
+            region: error.region ?? SourceRegion.wholeFile,
           ),
         ),
       ],
     );
-  }
-
-  static SarifRegion _resolveRegion(ValidationError error) {
-    final SourceRegion? region = error.region;
-    if (region != null) {
-      return SarifRegion(
-        startLine: region.startLine,
-        startColumn: region.startColumn,
-        endLine: region.endLine,
-        endColumn: region.endColumn,
-      );
-    }
-    return const SarifRegion(startLine: 1);
-  }
-
-  static String? _findGitRoot() {
-    final String? git = resolveGitExecutable();
-    if (git == null) {
-      // No `git.exe` outside the current directory on Windows.
-      return null;
-    }
-    final ProcessResult result;
-    try {
-      result = Process.runSync(git, ['rev-parse', '--show-toplevel']);
-    } on ProcessException {
-      // `git` is not installed or not on PATH.
-      return null;
-    } on FormatException {
-      // Process.runSync decodes output with `systemEncoding`, which is UTF-8
-      // on macOS and Linux (Windows uses the code page instead). If the
-      // repository path or git's output is not valid UTF-8, decoding throws.
-      return null;
-    }
-    if (result.exitCode != 0) {
-      return null;
-    }
-    return result.stdout.toString().trim();
   }
 
   static ({String uri, String? uriBaseId}) _resolveUri(

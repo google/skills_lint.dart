@@ -8,6 +8,8 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/pub_archive.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
@@ -34,8 +36,15 @@ class PubArchiveIncludesSkillRule extends SkillRule {
   static const String ruleName = 'pub-archive-includes-skill';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
 
-  /// The directory, under the package root, that holds published skills.
-  static const String skillsDirectoryName = 'skills';
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check that dart pub publish includes each skill in skills/ and the files it links to.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      PubArchiveIncludesSkillRule(severity: severity);
 
   static const String _howToFix =
       'Run `dart pub publish --dry-run` to list the files pub publishes, and check .pubignore '
@@ -60,7 +69,8 @@ class PubArchiveIncludesSkillRule extends SkillRule {
       case PubArchiveNotApplicable():
         return const [];
       case PubArchiveUnavailable(:final String? packageRoot)
-          when packageRoot != null && !_isPublishedSkill(context, packageRoot):
+          when packageRoot != null &&
+              !isPublishedPackageSkill(_skillPath(context), packageRoot: packageRoot):
         return const [];
       case PubArchiveUnavailable(:final String reason):
         return [_error(reason)];
@@ -74,10 +84,10 @@ class PubArchiveIncludesSkillRule extends SkillRule {
     required String packageRoot,
     required Set<String> files,
   }) {
-    if (!_isPublishedSkill(context, packageRoot)) {
+    final String skillPath = _skillPath(context);
+    if (!isPublishedPackageSkill(skillPath, packageRoot: packageRoot)) {
       return const [];
     }
-    final String skillPath = p.normalize(context.directory.absolute.path);
     final String skillFile = archivePathOf(
       p.join(skillPath, SkillContext.skillFileName),
       packageRoot: packageRoot,
@@ -206,10 +216,8 @@ class PubArchiveIncludesSkillRule extends SkillRule {
     };
   }
 
-  /// Whether the skill is a direct child of `<packageRoot>/skills/`.
-  static bool _isPublishedSkill(SkillContext context, String packageRoot) =>
-      p.dirname(p.normalize(context.directory.absolute.path)) ==
-      p.join(packageRoot, skillsDirectoryName);
+  /// Normalized absolute path of [context]'s skill directory.
+  static String _skillPath(SkillContext context) => p.normalize(context.directory.absolute.path);
 
   ValidationError _error(String message, {SourceRegion? region}) => ValidationError(
     ruleId: name,

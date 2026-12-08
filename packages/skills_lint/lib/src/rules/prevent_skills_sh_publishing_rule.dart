@@ -4,11 +4,13 @@
 
 import 'package:yaml/yaml.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
-import 'valid_yaml_metadata_rule.dart';
 
 /// Enforces that skills are marked as internal to prevent accidental publishing to the public skills.sh registry.
 /// This rule requires `metadata.internal` to be explicitly set to `true` in the SKILL.md YAML frontmatter.
@@ -18,13 +20,21 @@ class PreventSkillsShPublishingRule extends SkillRule {
   static const String ruleName = 'prevent-skills-sh-publishing';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
 
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if skill has metadata: internal: true to prevent publishing.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      PreventSkillsShPublishingRule(severity: severity);
+
   @override
   String get name => ruleName;
 
   @override
   final AnalysisSeverity severity;
-
-  static const String _skillFileName = 'SKILL.md';
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
@@ -40,7 +50,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     }
 
     final YamlMap yaml = context.parsedYaml!;
-    final Object? metadata = yaml[ValidYamlMetadataRule.keyMetadata];
+    final Object? metadata = yaml[SkillFrontmatter.keyMetadata];
 
     if (metadata == null) {
       errors.add(_buildMissingMetadataBlockError());
@@ -48,16 +58,16 @@ class PreventSkillsShPublishingRule extends SkillRule {
     }
 
     if (metadata is! YamlMap) {
-      final YamlNode? metadataNode = yaml.nodes[ValidYamlMetadataRule.keyMetadata];
+      final YamlNode? metadataNode = yaml.nodes[SkillFrontmatter.keyMetadata];
       errors.add(_buildMetadataNotMapError(context.yamlNodeToRegion(metadataNode)));
       return errors;
     }
 
     final YamlMap metadataMap = metadata;
-    final Object? internalVal = metadataMap[ValidYamlMetadataRule.keyInternal];
+    final Object? internalVal = metadataMap[SkillFrontmatter.keyInternal];
 
     if (internalVal is String) {
-      final YamlNode? internalNode = metadataMap.nodes[ValidYamlMetadataRule.keyInternal];
+      final YamlNode? internalNode = metadataMap.nodes[SkillFrontmatter.keyInternal];
       errors.add(
         _buildStringBooleanError(
           stringValue: internalVal,
@@ -69,8 +79,8 @@ class PreventSkillsShPublishingRule extends SkillRule {
 
     if (internalVal != true) {
       final YamlNode? targetNode =
-          metadataMap.nodes[ValidYamlMetadataRule.keyInternal] ??
-          yaml.nodes[ValidYamlMetadataRule.keyMetadata];
+          metadataMap.nodes[SkillFrontmatter.keyInternal] ??
+          yaml.nodes[SkillFrontmatter.keyMetadata];
       errors.add(_buildInternalNotTrueError(region: context.yamlNodeToRegion(targetNode)));
     }
 
@@ -81,7 +91,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'Missing YAML frontmatter. Expected:\n'
           'metadata:\n'
@@ -102,7 +112,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'Missing "metadata" block in YAML frontmatter. Expected:\n'
           'metadata:\n'
@@ -123,7 +133,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           '"metadata" must be a YAML mapping (dictionary). Expected:\n'
           'metadata:\n'
@@ -151,7 +161,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'The "internal" field under "metadata" is set to a string "$stringValue". '
           'Please remove quotes and set to boolean true.',
@@ -172,7 +182,7 @@ class PreventSkillsShPublishingRule extends SkillRule {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       message:
           'The "internal" field under "metadata" must be explicitly set to boolean true to prevent accidental publishing. Expected:\n'
           'metadata:\n'
