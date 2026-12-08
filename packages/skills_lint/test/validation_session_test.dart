@@ -815,57 +815,56 @@ void _registerSessionStateTableTests() {
       }
     });
 
-    for (final fastFail in [false, true]) {
-      for (final generateBaseline in [false, true]) {
-        if (fastFail && generateBaseline) {
-          continue;
-        }
-        final flags = 'fastFail=$fastFail, generateBaseline=$generateBaseline';
+    for (final (bool fastFail, bool generateBaseline) in const [
+      (false, false),
+      (false, true),
+      (true, false),
+    ]) {
+      final flags = 'fastFail=$fastFail, generateBaseline=$generateBaseline';
 
-        for (final _SessionStateCase c in _sessionStateCases(fastFail: fastFail)) {
-          test('${c.label} ($flags)', () async {
-            final String targetPath = await _createStateTableTarget(tempDir, c);
-            final ValidationSession session = createTestSession(
-              fastFail: fastFail,
-              generateBaseline: generateBaseline,
-            );
-            final bool shouldContinue = c.isRoot
-                ? await session.processSkillRoot(targetPath)
-                : await session.processIndividualSkill(targetPath);
-
-            expect(shouldContinue, equals(c.expectedContinue), reason: 'shouldContinue for $c');
-            expect(session.anyFailed, equals(c.expectedFailed), reason: 'anyFailed for $c');
-            expect(
-              session.anySkillsValidated,
-              equals(c.expectedValidated),
-              reason: 'anySkillsValidated for $c',
-            );
-            expect(session.results, hasLength(c.expectedResults), reason: 'results length for $c');
-          });
-        }
-
-        test('processSkillRoot unreadable ($flags)', () async {
-          final String rootPath = await _createSkillRoot(tempDir, 'unreadable-root', [
-            ('some-skill', 'some-skill'),
-          ]);
-          _chmod('000', rootPath);
-          addTearDown(() => _chmod('755', rootPath));
-
+      for (final _SessionStateCase c in _sessionStateCases(fastFail: fastFail)) {
+        test('${c.label} ($flags)', () async {
+          final String targetPath = await _createStateTableTarget(tempDir, c);
           final ValidationSession session = createTestSession(
             fastFail: fastFail,
             generateBaseline: generateBaseline,
           );
-          final bool shouldContinue = await session.processSkillRoot(rootPath);
+          final bool shouldContinue = c.isRoot
+              ? await session.processSkillRoot(targetPath)
+              : await session.processIndividualSkill(targetPath);
 
-          expect(shouldContinue, isTrue);
-          expect(session.anyFailed, isTrue);
-          expect(session.anySkillsValidated, isFalse);
-          expect(session.results, hasLength(1));
-          // Skipped on Windows: the test removes permissions with the POSIX `chmod`
-          // command (see `_chmod`), which Windows does not provide, and NTFS access
-          // is controlled by ACLs rather than mode bits.
-        }, testOn: '!windows');
+          expect(shouldContinue, equals(c.expectedContinue), reason: 'shouldContinue for $c');
+          expect(session.anyFailed, equals(c.expectedFailed), reason: 'anyFailed for $c');
+          expect(
+            session.anySkillsValidated,
+            equals(c.expectedValidated),
+            reason: 'anySkillsValidated for $c',
+          );
+          expect(session.results, hasLength(c.expectedResults), reason: 'results length for $c');
+        });
       }
+
+      test('processSkillRoot unreadable ($flags)', () async {
+        final String rootPath = await _createSkillRoot(tempDir, 'unreadable-root', [
+          ('some-skill', 'some-skill'),
+        ]);
+        _chmod('000', rootPath);
+        addTearDown(() => _chmod('755', rootPath));
+
+        final ValidationSession session = createTestSession(
+          fastFail: fastFail,
+          generateBaseline: generateBaseline,
+        );
+        final bool shouldContinue = await session.processSkillRoot(rootPath);
+
+        expect(shouldContinue, isTrue);
+        expect(session.anyFailed, isTrue);
+        expect(session.anySkillsValidated, isFalse);
+        expect(session.results, hasLength(1));
+        // Skipped on Windows: the test removes permissions with the POSIX `chmod`
+        // command (see `_chmod`), which Windows does not provide, and NTFS access
+        // is controlled by ACLs rather than mode bits.
+      }, testOn: '!windows');
     }
 
     test(
