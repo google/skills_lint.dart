@@ -622,6 +622,7 @@ Future<bool> validateSkillsInternal({
     }
   }
   if (session.anyFailed && fastFail) {
+    session.reportStaleIgnores();
     if (format != OutputFormat.text) {
       session.emitFormattedOutput();
     }
@@ -640,6 +641,7 @@ Future<bool> validateSkillsInternal({
   }
 
   await session.revalidateAfterRenames();
+  session.reportStaleIgnores();
   session.reportNoSkillsValidated([for (final root in effectiveSkillDirs) root.path]);
 
   if (format != OutputFormat.text) {
