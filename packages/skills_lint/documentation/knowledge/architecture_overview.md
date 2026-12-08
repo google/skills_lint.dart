@@ -31,14 +31,15 @@ The core analysis engine responsible for inspecting individual skills.
 The extensible framework for authoring and running skill checks.
 - **Diagnostic Rules:** Independent rule checkers that validate specific constraints (such as metadata schemas, directory layout, path portability, and naming conventions).
 - **Auto-Fix Interface:** Rules that support automated remediation define pure transformation operations. Each takes a `SkillContext` and returns the modified `SKILL.md` content without touching the filesystem.
-- **Fix Planning and Writing:** [`SkillFixer`](../../lib/src/skill_fixer.dart) plans the fixes for one skill in memory, keeping a fix only if it lowers the errors, then warnings. [`SkillWriter`](../../lib/src/skill_writer.dart) does all `--fix` file I/O: it renames the skill directory, then writes `SKILL.md`, and returns every failure as an `ApplyResult`.
+- **Fix Planning and Writing:** [`SkillFixer`](../../lib/src/skill_fixer.dart) plans the fixes for one skill in memory, keeping a fix only if it lowers the errors, then warnings. [`SkillWriter`](../../lib/src/write/skill_writer.dart) does all `--fix` file I/O: it renames the skill directory, then writes `SKILL.md`, and returns every failure as an `ApplyResult`.
 - **Markdown Links:** [`feature/markdown/`](../../lib/src/feature/markdown/) finds the links in Markdown with their source spans. It also writes the new destinations for fixes such as `check-absolute-paths --fix`, escaped so that they read back as the intended path. Rules use it rather than parsing Markdown themselves.
 - **Link Classification:** The Markdown layer keeps each destination both as written and as decoded. [`skill_links.dart`](../../lib/src/skill_links.dart) classifies each link once as absolute, relative or external, and rules switch on that type without reading escapes or Windows path forms.
 
-### 5. [Baseline & Suppression Subsystem](../../lib/src/skills_ignores_storage.dart)
-The persistent suppression mechanism enabling incremental adoption and baseline suppression management.
-- **Structured Suppressions:** Stores and matches ignored diagnostics using structured identifiers and file paths rather than brittle free-form string matching.
+### 5. [Baseline & Write Confinement Subsystem](../../lib/src/write/)
+The persistent suppression and confined file-writing subsystem.
+- **Structured Suppressions:** [`SkillsIgnoresStorage`](../../lib/src/write/skills_ignores_storage.dart) stores and matches ignored diagnostics using structured identifiers and file paths rather than brittle free-form string matching.
 - **Lifecycle Tracking:** Records generated baseline entries when requested and tracks active suppression usage during lint runs to report stale or obsolete entries.
+- **Write Confinement:** [`WriteBoundary`](../../lib/src/write/write_boundary.dart) gates every file mutation in [`SkillWriter`](../../lib/src/write/skill_writer.dart), and every ignore-file save in [`SessionIgnores`](../../lib/src/session_ignores.dart).
 
 ### 6. [Reporter Subsystem](../../lib/src/reporters/)
 The multi-format output streaming subsystem.
@@ -142,6 +143,9 @@ The codebase applies the [SOLID principles](https://en.wikipedia.org/wiki/SOLID)
 
 12. **Acyclic, One-Way Subsystem Imports**  
     Libraries under `lib/` and `bin/` form an acyclic, one-way dependency graph: data models and shared helpers do not depend upward on higher layers (validation, rules, reporters, or orchestration); the validation engine, fixer, and rules stay pure and isolated from CLI orchestration, configuration loading, reporters, file-system writes, and process or terminal APIs; and only designated boundary files touch process or terminal state. Enforcing these boundaries prevents circular dependencies and keeps analysis layers isolated from side effects. [`repo_test/import_direction_convention_test.dart`](../../repo_test/import_direction_convention_test.dart) defines the exact dependency rules, boundary allowlists, and per-entry rationales.
+
+13. **Writes Stay Inside the Scanned Directories**  
+    Content in the scanned files never chooses where skills_lint writes: every write and rename is checked against the scan target's [`WriteBoundary`](../../lib/src/write/write_boundary.dart) first.
 
 ---
 

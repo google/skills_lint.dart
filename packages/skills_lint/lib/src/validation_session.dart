@@ -27,9 +27,10 @@ import 'reporters/reporters.dart';
 import 'rule_config_resolver.dart';
 import 'rules/pub_archive_includes_skill_rule.dart';
 import 'session_ignores.dart';
-import 'skill_writer.dart';
 import 'unknown_rule_names.dart';
 import 'validator.dart';
+import 'write/skill_writer.dart';
+import 'write/write_boundary.dart';
 
 /// The ignore file for a skill in the given directory.
 typedef IgnorePathFor = String Function(Directory skillDir);
@@ -69,6 +70,8 @@ class ValidationSession {
   ///   disk, taking precedence over [fix].
   // TODO(reidbaker): Remove deprecated fixApply parameter on next major version bump. #73
   /// * [format] specifies the output format for diagnostics ([OutputFormat.text], [OutputFormat.json], [OutputFormat.sarif]).
+  /// * [allowWrite] lists directories from `--allow-write` that every
+  ///   target's writes may also land in.
   /// * [pubArchiveLoader] lists the files pub publishes. Tests pass one with a
   ///   fake process runner.
   /// * [skillWriter] builds the [SkillWriter] that does the `--fix` file I/O.
@@ -91,12 +94,14 @@ class ValidationSession {
     // TODO(reidbaker): Remove deprecated fixApply parameter on next major version bump. #73
     required this.fixApply,
     this.format = OutputFormat.text,
+    List<String> allowWrite = const [],
     @visibleForTesting PubArchiveLoader? pubArchiveLoader,
     @visibleForTesting SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
   }) : _pubArchiveLoader = pubArchiveLoader ?? PubArchiveLoader(),
        _reporter = createReporter(format, quiet: quiet, printWarnings: printWarnings),
        resolvedRuleConfigs = mergeDeprecatedRules(resolvedRules, resolvedRuleConfigs),
-       ignoreFileOverride = _ingestOptionalPath(ignoreFileOverride) {
+       ignoreFileOverride = _ingestOptionalPath(ignoreFileOverride),
+       _allowWrite = [for (final String path in allowWrite) _ingestPath(path)] {
     if (fastFail && generateBaseline) {
       throw ArgumentError(
         'Cannot combine fastFail with generateBaseline: '
@@ -114,6 +119,7 @@ class ValidationSession {
             path: _ingestPath(target.path),
             ignoreFile: _ingestOptionalPath(target.ignoreFile),
             ruleConfigs: target.ruleConfigs,
+            configDirectory: declarationOf(target)?.anchorDirectory,
           ),
       ],
       overrides: this.resolvedRuleConfigs,
@@ -173,6 +179,10 @@ class ValidationSession {
   // TODO(reidbaker): Remove deprecated fixApply field on next major version bump. #73
   final bool fixApply;
   final OutputFormat format;
+
+  /// The anchored directories from `--allow-write`.
+  final List<String> _allowWrite;
+
   final Reporter _reporter;
   final PubArchiveLoader _pubArchiveLoader;
 
@@ -198,13 +208,20 @@ class ValidationSession {
   /// whatever the skill's diagnostics.
   bool _fixWriteFailed = false;
 
+  /// Whether `--fix` refused a write or rename because it would land outside a
+  /// [WriteBoundary].
+  bool _fixWriteRefused = false;
+
+  bool get _writeRefused => _fixWriteRefused || _ignores.writeRefused;
+
   /// Whether any recorded result has an unignored error.
   ///
   /// Every failure path records a result with an unignored error, except a
-  /// `--fix` write failure, which [_fixWriteFailed] tracks separately.
+  /// `--fix` write failure, which [_fixWriteFailed] tracks separately, and a
+  /// refused write, which [_writeRefused] tracks.
   bool get _hasInvalidResult => _results.any((ValidationResult result) => !result.isValid);
 
-  bool get anyFailed => _hasInvalidResult || _fixWriteFailed;
+  bool get anyFailed => _hasInvalidResult || _fixWriteFailed || _writeRefused;
   bool get anySkillsValidated => _validatedSkills.isNotEmpty;
 
   /// Records a synthetic [Validator.pathDoesNotExist] error result in
@@ -285,10 +302,21 @@ class ValidationSession {
     }
 
     final Validator validator = _buildValidatorForPath(normalizedSkillPath);
-    final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
+    final (:String? configDirectory, :List<String> configAllowed) = _declarationScope(declaredBy);
+    final boundary = WriteBoundary.forSkill(
+      normalizedSkillPath,
+      configDirectory: configDirectory,
+      configAllowed: configAllowed,
+      allowed: _allowWrite,
+    );
+    final (:String? localIgnoreFile, boundary: WriteBoundary ignoreBoundary) = _ignoreFileFor(
+      normalizedSkillPath,
+      targetBoundary: boundary,
+    );
     final (:String ignorePath, :SkillsIgnores ignores) = await _ignores.loadForTarget(
       localIgnoreFile: localIgnoreFile,
       defaultDir: skillDir,
+      boundary: ignoreBoundary,
     );
     // Without a configured ignore file, the skill's own ignore file moves
     // with the skill directory when --fix renames it.
@@ -297,6 +325,7 @@ class ValidationSession {
         : (Directory _) => ignorePath;
     final (:ValidationResult result, :bool shouldContinue) = await _processSkill(
       skillDir: skillDir,
+      boundary: boundary,
       validator: validator,
       ignores: ignores,
       ignorePathFor: ignorePathFor,
@@ -353,13 +382,20 @@ class ValidationSession {
     entities.sort((a, b) => a.path.compareTo(b.path));
 
     final RootIgnores rootIgnores = _ignores.forRoot(rootDir);
+    final (:String? configDirectory, :List<String> configAllowed) = _declarationScope(declaredBy);
+    final boundary = WriteBoundary.forSkillsDirectory(
+      normalizedRootPath,
+      configDirectory: configDirectory,
+      configAllowed: configAllowed,
+      allowed: _allowWrite,
+    );
 
     for (final entity in entities) {
       if (entity is! Directory || p.basename(entity.path).startsWith('.')) {
         continue;
       }
 
-      final bool shouldContinue = await _processRootSkillEntity(entity, rootIgnores);
+      final bool shouldContinue = await _processRootSkillEntity(entity, rootIgnores, boundary);
       if (!shouldContinue) {
         _stoppedEarly = true;
         break;
@@ -379,24 +415,72 @@ class ValidationSession {
   }
 
   /// Processes and validates a single skill directory ([entity]) located
-  /// immediately inside a skills root directory.
-  Future<bool> _processRootSkillEntity(Directory entity, RootIgnores rootIgnores) async {
+  /// immediately inside a skills root directory whose [WriteBoundary] is
+  /// [boundary].
+  Future<bool> _processRootSkillEntity(
+    Directory entity,
+    RootIgnores rootIgnores,
+    WriteBoundary boundary,
+  ) async {
     // The root directory is already anchored, so its children are absolute as well.
     final String normalizedSkillPath = p.normalize(entity.path);
     final Validator validator = _buildValidatorForPath(normalizedSkillPath);
-    final String? localIgnoreFile = _configResolver.resolveIgnoreFile(normalizedSkillPath);
+    final (:String? localIgnoreFile, boundary: WriteBoundary ignoreBoundary) = _ignoreFileFor(
+      normalizedSkillPath,
+      targetBoundary: boundary,
+    );
     final (:String ignorePath, :SkillsIgnores ignores) = await rootIgnores.loadForSkill(
       localIgnoreFile,
+      boundary: ignoreBoundary,
     );
 
     final (:bool shouldContinue, result: _) = await _processSkill(
       skillDir: entity,
+      boundary: boundary,
       validator: validator,
       ignores: ignores,
       ignorePathFor: (Directory _) => ignorePath,
     );
     return shouldContinue;
   }
+
+  /// The directory of the configuration file that declared [declaredBy] and
+  /// the anchored `write_allow` directories it adds, for a [WriteBoundary].
+  ///
+  /// Both are empty for a target from the command line ([declaredBy] is
+  /// `null`).
+  static ({String? configDirectory, List<String> configAllowed}) _declarationScope(
+    LintTargetConfig? declaredBy,
+  ) => (
+    configDirectory: declaredBy == null ? null : declarationOf(declaredBy)?.anchorDirectory,
+    configAllowed: [
+      for (final String directory in declaredBy?.writeAllow ?? const <String>[])
+        _ingestPath(directory),
+    ],
+  );
+
+  /// The configured ignore file for the already-anchored
+  /// [normalizedSkillPath], or `null` for the default file, paired with the
+  /// [WriteBoundary] that saving the ignore file must stay inside.
+  ///
+  /// The default file is confined to [targetBoundary]. A file from
+  /// `--ignore-file`, the API, or a [Configuration] built in code is not
+  /// confined. A file named in a configuration file is confined to the
+  /// directory of that file.
+  ({String? localIgnoreFile, WriteBoundary boundary}) _ignoreFileFor(
+    String normalizedSkillPath, {
+    required WriteBoundary targetBoundary,
+  }) => switch (_configResolver.resolveIgnoreFileSource(normalizedSkillPath)) {
+    null => (localIgnoreFile: null, boundary: targetBoundary),
+    (path: final String path, configDirectory: null) => (
+      localIgnoreFile: path,
+      boundary: const WriteBoundary.none(),
+    ),
+    (path: final String path, configDirectory: final String configDirectory) => (
+      localIgnoreFile: path,
+      boundary: WriteBoundary(configDirectory, allowed: _allowWrite),
+    ),
+  };
 
   /// Resolves the rule configuration and builds a [Validator] for the
   /// already-anchored [normalizedSkillPath].
@@ -512,13 +596,15 @@ class ValidationSession {
   /// [_results] and [_validatedSkills], and updates [ignores] in memory when
   /// [generateBaseline] is set.
   ///
-  /// [skillDir] must hold an already-anchored path. [ignorePathFor] locates
+  /// [skillDir] must hold an already-anchored path. `--fix` writes and
+  /// renames only inside [boundary]. [ignorePathFor] locates
   /// the ignore file for a skill directory, allowing a per-skill default file
   /// to move with the directory when `--fix` renames it.
   ///
   /// Does not save [ignores] or report stale entries.
   Future<({ValidationResult result, bool shouldContinue})> _processSkill({
     required Directory skillDir,
+    required WriteBoundary boundary,
     required Validator validator,
     required SkillsIgnores ignores,
     required IgnorePathFor ignorePathFor,
@@ -534,6 +620,7 @@ class ValidationSession {
 
     final ValidationResult finalResult = await _applyFixesIfNeeded(
       skillDir: skillDir,
+      boundary: boundary,
       result: result,
       validator: validator,
       skillIgnores: skillIgnores,
@@ -622,6 +709,7 @@ class ValidationSession {
 
   Future<ValidationResult> _applyFixesIfNeeded({
     required Directory skillDir,
+    required WriteBoundary boundary,
     required ValidationResult result,
     required Validator validator,
     required List<IgnoreEntry> skillIgnores,
@@ -632,17 +720,22 @@ class ValidationSession {
       return result;
     }
     if (!fixApply) {
-      await _fixWorkflow.preview(
+      final FixRunResult previewed = await _fixWorkflow.preview(
         skillDir: skillDir,
+        boundary: boundary,
         result: result,
         validator: validator,
         skillIgnores: skillIgnores,
       );
+      if (previewed.writeRefused) {
+        _fixWriteRefused = true;
+      }
       return result;
     }
 
     final FixRunResult applied = await _fixWorkflow.apply(
       skillDir: skillDir,
+      boundary: boundary,
       result: result,
       validator: validator,
       skillIgnores: skillIgnores,
@@ -667,6 +760,9 @@ class ValidationSession {
     );
     if (applied.writeFailed) {
       _fixWriteFailed = true;
+    }
+    if (applied.writeRefused) {
+      _fixWriteRefused = true;
     }
     if (applied.renamed) {
       _anySkillRenamed = true;
@@ -793,6 +889,11 @@ class ValidationSession {
     return true;
   }
 }
+
+/// Whether [session] refused a write or rename because it fell outside a
+/// [WriteBoundary].
+@internal
+bool writeRefusedInSession(ValidationSession session) => session._writeRefused;
 
 class _ValidatedSkill {
   const _ValidatedSkill({

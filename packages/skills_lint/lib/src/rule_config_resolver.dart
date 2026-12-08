@@ -13,7 +13,12 @@ import 'rule_registry.dart';
 /// A configuration target whose paths are already anchored to absolute paths.
 @immutable
 class AnchoredLintTarget {
-  const AnchoredLintTarget({required this.path, this.ruleConfigs = const {}, this.ignoreFile});
+  const AnchoredLintTarget({
+    required this.path,
+    this.ruleConfigs = const {},
+    this.ignoreFile,
+    this.configDirectory,
+  });
 
   /// Absolute, normalized path of the directory or individual skill this target covers.
   final String path;
@@ -23,6 +28,10 @@ class AnchoredLintTarget {
 
   /// Absolute, normalized path to this target's ignore file, or `null` when unset.
   final String? ignoreFile;
+
+  /// Absolute path of the directory that holds the configuration file that
+  /// declared this target, or `null` for a target built in code.
+  final String? configDirectory;
 }
 
 /// Resolves effective rule settings and ignore-file paths for anchored skill paths.
@@ -92,16 +101,25 @@ class RuleConfigResolver {
   /// neither [ignoreFileOverride] nor any covering target sets one.
   ///
   /// [skillPath] must be an absolute, normalized path.
-  String? resolveIgnoreFile(String skillPath) {
-    if (ignoreFileOverride != null) {
-      return ignoreFileOverride;
+  String? resolveIgnoreFile(String skillPath) => resolveIgnoreFileSource(skillPath)?.path;
+
+  /// The ignore file that [resolveIgnoreFile] picks for [skillPath], paired
+  /// with the [AnchoredLintTarget.configDirectory] of the target that set it.
+  ///
+  /// `configDirectory` is `null` when [ignoreFileOverride] or a target built
+  /// in code named the file.
+  ({String path, String? configDirectory})? resolveIgnoreFileSource(String skillPath) {
+    final String? override = ignoreFileOverride;
+    if (override != null) {
+      return (path: override, configDirectory: null);
     }
-    String? resolvedIgnoreFile;
+    ({String path, String? configDirectory})? source;
     for (final AnchoredLintTarget target in targets) {
-      if (isAtOrWithin(target.path, skillPath)) {
-        resolvedIgnoreFile = target.ignoreFile ?? resolvedIgnoreFile;
+      final String? ignoreFile = target.ignoreFile;
+      if (ignoreFile != null && isAtOrWithin(target.path, skillPath)) {
+        source = (path: ignoreFile, configDirectory: target.configDirectory);
       }
     }
-    return resolvedIgnoreFile;
+    return source;
   }
 }

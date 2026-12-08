@@ -2,24 +2,24 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
 import 'package:skills_lint/src/models/ignore_entry.dart';
 import 'package:skills_lint/src/models/skills_ignores.dart';
 import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/session_ignores.dart';
-import 'package:skills_lint/src/skills_ignores_storage.dart';
+import 'package:skills_lint/src/write/skills_ignores_storage.dart';
+import 'package:skills_lint/src/write/write_boundary.dart';
 import 'package:test/test.dart';
 
 class _RecordingReporter extends Reporter {
   final List<String> ignoreFileErrors = [];
   final List<({String path, int entryCount, List<String> skills})> droppedEntries = [];
   final List<({String path, Object error})> baselineFailures = [];
+  final List<({String action, String reason})> writeRefusals = [];
   final List<({String ruleId, String skillName, String ignorePath, String? subject})> staleIgnores =
       [];
 
@@ -40,6 +40,11 @@ class _RecordingReporter extends Reporter {
   @override
   void onBaselineFailed(String ignorePath, Object error) {
     baselineFailures.add((path: ignorePath, error: error));
+  }
+
+  @override
+  void onWriteRefused({required String action, required String reason}) {
+    writeRefusals.add((action: action, reason: reason));
   }
 
   @override
@@ -81,33 +86,24 @@ void main() {
   SessionIgnores createStore({bool generateBaseline = false}) =>
       SessionIgnores(reporter: reporter, generateBaseline: generateBaseline);
 
+  // Tests of loading, caching and stale reporting rather than confinement
+  // let saves land anywhere.
+  const unbounded = WriteBoundary.none();
+
   group('missing ignore files', () {
-    test('creates an empty custom ignore file with expected bytes and logs a warning', () async {
+    test('does not create a missing configured ignore file on load', () async {
       final String customPath = p.join(tempDir.path, 'custom_ignore.json');
-      final records = <LogRecord>[];
-      final StreamSubscription<LogRecord> sub = Logger('skills_lint').onRecord.listen(records.add);
-      addTearDown(sub.cancel);
-
       final SessionIgnores store = createStore();
-      final SkillsIgnores loaded = await store.loadCustom(customPath);
 
-      expect(loaded.skills, isEmpty);
-      expect(File(customPath).existsSync(), isTrue);
-      expect(File(customPath).readAsStringSync(), equals('{"skills":{}}'));
-      expect(
-        records.map((r) => (r.level, r.message)),
-        contains((Level.WARNING, 'File not found generating-baseline')),
+      final (:String ignorePath, :SkillsIgnores ignores) = await store.loadForTarget(
+        localIgnoreFile: customPath,
+        defaultDir: tempDir,
+        boundary: unbounded,
       );
-    });
 
-    test('silently returns empty ignores when a missing custom file cannot be created', () async {
-      final String unwritablePath = p.join(tempDir.path, 'no-such-dir', 'custom_ignore.json');
-      final SessionIgnores store = createStore();
-
-      final SkillsIgnores loaded = await store.loadCustom(unwritablePath);
-
-      expect(loaded.skills, isEmpty);
-      expect(File(unwritablePath).existsSync(), isFalse);
+      expect(ignorePath, equals(customPath));
+      expect(ignores.skills, isEmpty);
+      expect(File(customPath).existsSync(), isFalse, reason: 'only save creates an ignore file');
       expect(reporter.baselineFailures, isEmpty);
     });
 
@@ -185,9 +181,13 @@ void main() {
 
       final SessionIgnores store = createStore();
       final RootIgnores firstPass = store.forRoot(rootDir);
-      final ({String ignorePath, SkillsIgnores ignores}) first = await firstPass.loadForSkill(null);
+      final ({String ignorePath, SkillsIgnores ignores}) first = await firstPass.loadForSkill(
+        null,
+        boundary: unbounded,
+      );
       final ({String ignorePath, SkillsIgnores ignores}) second = await firstPass.loadForSkill(
         null,
+        boundary: unbounded,
       );
 
       expect(first.ignorePath, equals(ignorePath));
@@ -201,6 +201,7 @@ void main() {
       final RootIgnores secondPass = store.forRoot(rootDir);
       final ({String ignorePath, SkillsIgnores ignores}) third = await secondPass.loadForSkill(
         null,
+        boundary: unbounded,
       );
       expect(third.ignorePath, equals(ignorePath));
       expect(identical(third.ignores, first.ignores), isTrue);
@@ -245,6 +246,7 @@ void main() {
       final RootIgnores rootIgnores = store.forRoot(rootDir);
       final ({String ignorePath, SkillsIgnores ignores}) loaded = await rootIgnores.loadForSkill(
         null,
+        boundary: unbounded,
       );
 
       store.recordRename(
@@ -284,6 +286,7 @@ void main() {
       final RootIgnores rootIgnores = store.forRoot(rootDir);
       final ({String ignorePath, SkillsIgnores ignores}) loaded = await rootIgnores.loadForSkill(
         null,
+        boundary: unbounded,
       );
       loaded.ignores.skills['skill-a'] = [IgnoreEntry(fileName: 'SKILL.md', ruleId: 'rule-a')];
 
@@ -326,6 +329,7 @@ void main() {
       final (:String ignorePath, :SkillsIgnores ignores) = await store.loadForTarget(
         localIgnoreFile: null,
         defaultDir: oldDir,
+        boundary: unbounded,
       );
       expect(ignorePath, equals(oldIgnorePath));
       expect(reporter.ignoreFileErrors, hasLength(1));
@@ -363,6 +367,58 @@ void main() {
                   as Map<String, dynamic>)[SkillsIgnores.skillsKey]
               as Map<String, dynamic>;
       expect(rawSkills.keys, equals(['new-skill']));
+    });
+  });
+
+  group('write boundaries', () {
+    test(
+      'save refuses a shared file outside any boundary recorded for it, and reports it once',
+      () async {
+        final repo = Directory(p.join(tempDir.path, 'repo'))..createSync();
+        final sub = Directory(p.join(repo.path, 'sub'))..createSync();
+        final String sharedPath = p.join(repo.path, 'shared_ignore.json');
+        File(sharedPath).writeAsStringSync('{"skills": {}}');
+        final SessionIgnores store = createStore(generateBaseline: true);
+
+        // The first target allows `repo/`, the second only `repo/sub/`.
+        final (:String ignorePath, :SkillsIgnores ignores) = await store.loadForTarget(
+          localIgnoreFile: sharedPath,
+          defaultDir: repo,
+          boundary: WriteBoundary(repo.path),
+        );
+        await store.loadForTarget(
+          localIgnoreFile: sharedPath,
+          defaultDir: sub,
+          boundary: WriteBoundary(sub.path),
+        );
+        ignores.skills['foo'] = [IgnoreEntry(ruleId: 'invalid-skill-name', fileName: 'SKILL.md')];
+        // Each target that shares the file tries to save it.
+        await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
+        await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
+
+        expect(store.writeRefused, isTrue);
+        expect(reporter.writeRefusals, hasLength(1));
+        expect(reporter.writeRefusals.single.action, "write ignore file '$sharedPath'");
+        expect(reporter.writeRefusals.single.reason, contains('outside'));
+        expect(jsonDecode(File(sharedPath).readAsStringSync()), {'skills': <String, Object?>{}});
+      },
+    );
+
+    test('save writes a file inside every boundary recorded for it', () async {
+      final SessionIgnores store = createStore(generateBaseline: true);
+      final (:String ignorePath, :SkillsIgnores ignores) = await store.loadForTarget(
+        localIgnoreFile: null,
+        defaultDir: tempDir,
+        boundary: WriteBoundary(tempDir.path),
+      );
+      ignores.skills['foo'] = [IgnoreEntry(ruleId: 'invalid-skill-name', fileName: 'SKILL.md')];
+
+      await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
+
+      expect(store.writeRefused, isFalse);
+      expect(reporter.writeRefusals, isEmpty);
+      final IgnoresLoad reloaded = await SkillsIgnoresStorage().load(ignorePath);
+      expect(reloaded.ignores.skills.keys, ['foo']);
     });
   });
 }

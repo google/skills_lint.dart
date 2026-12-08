@@ -24,9 +24,9 @@ import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
-import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
+import 'package:skills_lint/src/write/skills_ignores_storage.dart';
 import 'package:test/test.dart';
 
 import 'src/fake_skill_writers.dart';

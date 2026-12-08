@@ -8,11 +8,15 @@
 
 - `--fast-fail` with `--generate-baseline` exits with usage error `64`, and `validateSkills` and `ValidationSession` throw `ArgumentError`, instead of exiting `1` or writing a partial baseline. [#242](https://github.com/google/skills_lint.dart/issues/242)
 - Callers driving `ValidationSession` directly now call `reportStaleIgnores()` after processing targets to emit stale ignore entries; `processIndividualSkill` and `processSkillRoot` no longer emit them. After a `--fast-fail` stop, only unused entries of validated skills are reported.
+- `--fix` and `--generate-baseline` write only inside the scanned directories. A write that would land elsewhere, such as through a symlinked skill directory, fails the run with an `Error:`. [#98](https://github.com/google/skills_lint.dart/issues/98)
+- Only `--generate-baseline` creates a missing ignore file. A lint run treats a missing `ignore_file` or `--ignore-file` as empty and writes nothing, instead of creating an empty file.
 
 ### New features
 
 - Added `RuleConfig.keySeverity` and `RuleConfig.keyFix` for rule configuration map keys, and deprecated `ConfigParser.severityKey` and `ConfigParser.fixKey`.
 - Added `ValidationError.skillFileInaccessible` for the inaccessible-file rule ID, and deprecated `Validator.skillFileInaccessible`.
+- `write_allow:` on a `directories` or `individual_skills` entry, and `--allow-write`, add directories that `--fix` and `--generate-baseline` may write in beyond the default.
+- `validateSkills` and `ValidationSession` take `allowWrite`, the API form of `--allow-write`.
 
 ### Bug fixes
 

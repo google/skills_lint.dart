@@ -2,17 +2,16 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import 'loaded_ignore_files.dart';
-import 'logger.dart';
 import 'models/ignore_entry.dart';
 import 'models/skills_ignores.dart';
 import 'reporters/reporter.dart';
-import 'skills_ignores_storage.dart';
+import 'write/skills_ignores_storage.dart';
+import 'write/write_boundary.dart';
 
 /// Owns the ignore files loaded, modified, saved, and audited during a run.
 ///
@@ -41,8 +40,8 @@ class SessionIgnores {
   /// Problems found the first time each ignore file was loaded.
   ///
   /// Keyed by the path string returned by [resolvePath]. Every caller must
-  /// pass [load], [loadCustom], [save], and [recordRename] the same path
-  /// string for a given file.
+  /// pass [load], [save], and [recordRename] the same path string for a given
+  /// file.
   final Map<String, List<IgnoreProblem>> _ignoreFilesWithErrors = {};
 
   /// Ignore file paths for which dropped malformed entries have already been
@@ -51,6 +50,13 @@ class SessionIgnores {
 
   final LoadedIgnoreFiles _ignoreFiles = LoadedIgnoreFiles();
   bool _staleIgnoresReported = false;
+
+  /// Ignore files that [save] refused to write.
+  final Set<String> _refusedPaths = {};
+
+  /// Whether [save] refused to write an ignore file because the file is
+  /// outside a [WriteBoundary] recorded for it.
+  bool get writeRefused => _refusedPaths.isNotEmpty;
 
   /// Resolves the ignore-file path for a target under [defaultDir].
   ///
@@ -64,22 +70,25 @@ class SessionIgnores {
 
   /// Loads the ignore file for a target whose configured ignore file is
   /// [localIgnoreFile] and whose default directory is [defaultDir].
+  ///
+  /// Records [boundary] as a [WriteBoundary] that [save] must stay inside
+  /// when it writes the file.
   Future<({String ignorePath, SkillsIgnores ignores})> loadForTarget({
     required String? localIgnoreFile,
     required Directory defaultDir,
+    required WriteBoundary boundary,
   }) async {
     final String ignorePath = resolvePath(localIgnoreFile, defaultDir);
-    final SkillsIgnores ignores = await _loadResolved(ignorePath, localIgnoreFile);
+    final SkillsIgnores ignores = await load(ignorePath);
+    _ignoreFiles[ignorePath]!.boundaries.add(boundary);
     return (ignorePath: ignorePath, ignores: ignores);
   }
-
-  Future<SkillsIgnores> _loadResolved(String ignorePath, String? localIgnoreFile) =>
-      localIgnoreFile != null ? loadCustom(ignorePath) : load(ignorePath);
 
   /// Loads or returns the cached ignore JSON at [ignorePath], returning empty
   /// ignores when the file does not exist.
   ///
-  /// Reports each unreadable entry the first time [ignorePath] is loaded.
+  /// Never writes: only [save] creates an ignore file. Reports each unreadable
+  /// entry the first time [ignorePath] is loaded.
   Future<SkillsIgnores> load(String ignorePath) async {
     final LoadedIgnoreFile? cached = _ignoreFiles[ignorePath];
     if (cached != null) {
@@ -90,38 +99,6 @@ class SessionIgnores {
     final SkillsIgnores ignores = file.existsSync()
         ? await _loadExisting(ignorePath)
         : SkillsIgnores(skills: {});
-    _ignoreFiles.add(ignorePath, LoadedIgnoreFile(ignores));
-    return ignores;
-  }
-
-  /// Loads or returns a cached user-specified ignore file at [ignorePath],
-  /// creating an empty ignore file on disk when [ignorePath] does not exist.
-  ///
-  /// Reports each unreadable entry the first time [ignorePath] is loaded.
-  /// Swallows file-system write errors when creating a missing file and
-  /// returns empty ignores.
-  Future<SkillsIgnores> loadCustom(String ignorePath) async {
-    final LoadedIgnoreFile? cached = _ignoreFiles[ignorePath];
-    if (cached != null) {
-      return cached.ignores;
-    }
-
-    final file = File(ignorePath);
-    final SkillsIgnores ignores;
-    if (file.existsSync()) {
-      ignores = await _loadExisting(ignorePath);
-    } else {
-      // If a custom ignore file was specified but not found, create an empty one
-      // so the user can start adding ignores to it.
-      skillsLintLogger.warning('File not found generating-baseline');
-      try {
-        await file.writeAsString(jsonEncode({SkillsIgnores.skillsKey: <String, dynamic>{}}));
-      } on FileSystemException {
-        // Ignore write errors, we will just return empty ignores.
-      }
-      ignores = SkillsIgnores(skills: {});
-    }
-
     _ignoreFiles.add(ignorePath, LoadedIgnoreFile(ignores));
     return ignores;
   }
@@ -173,10 +150,17 @@ class SessionIgnores {
   /// Writes the file regardless of earlier load problems so regenerating a
   /// baseline always works. Reports write failures via
   /// [Reporter.onBaselineFailed] without rethrowing.
+  ///
+  /// Refuses to write, and reports only the refusal, when [ignorePath] is
+  /// outside any [WriteBoundary] recorded for it by [loadForTarget].
   Future<void> save(String ignorePath, SkillsIgnores ignores) async {
+    final LoadedIgnoreFile? file = _ignoreFiles[ignorePath];
     // Clear before writing, so a failed write is reported once rather than
     // retried for every later skill.
-    _ignoreFiles[ignorePath]?.needsSave = false;
+    file?.needsSave = false;
+    if (_refuseWrite(ignorePath, file?.boundaries ?? const [])) {
+      return;
+    }
     final List<IgnoreProblem>? problems = _ignoreFilesWithErrors[ignorePath];
     if (problems != null && _reportedDroppedEntries.add(ignorePath)) {
       reporter.onIgnoreEntriesDropped(
@@ -191,6 +175,24 @@ class SessionIgnores {
     } on FileSystemException catch (e) {
       reporter.onBaselineFailed(ignorePath, e);
     }
+  }
+
+  /// Reports and returns `true` when [ignorePath] is outside one of
+  /// [boundaries].
+  bool _refuseWrite(String ignorePath, List<WriteBoundary> boundaries) {
+    // Targets that share a file each try to save it; report the refusal once.
+    if (_refusedPaths.contains(ignorePath)) {
+      return true;
+    }
+    for (final boundary in boundaries) {
+      final String? reason = boundary.refusal(ignorePath);
+      if (reason != null) {
+        reporter.onWriteRefused(action: "write ignore file '$ignorePath'", reason: reason);
+        _refusedPaths.add(ignorePath);
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Persists [ignores] to [ignorePath] when baseline generation or a skill
@@ -274,11 +276,16 @@ class RootIgnores {
   final Set<String> _touchedPaths = {};
 
   /// Loads or returns the session-cached ignore file for a skill under this
-  /// root whose resolved override is [localIgnoreFile].
-  Future<({String ignorePath, SkillsIgnores ignores})> loadForSkill(String? localIgnoreFile) async {
+  /// root whose resolved override is [localIgnoreFile], recording [boundary]
+  /// as in [SessionIgnores.loadForTarget].
+  Future<({String ignorePath, SkillsIgnores ignores})> loadForSkill(
+    String? localIgnoreFile, {
+    required WriteBoundary boundary,
+  }) async {
     final (:String ignorePath, :SkillsIgnores ignores) = await _owner.loadForTarget(
       localIgnoreFile: localIgnoreFile,
       defaultDir: _rootDir,
+      boundary: boundary,
     );
     _owner._ignoreFiles[ignorePath]!.usedBySkillsRoot = true;
     _touchedPaths.add(ignorePath);

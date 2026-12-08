@@ -35,6 +35,7 @@ class CliOptions {
     required this.ignoreConfig,
     required this.allowMisconfiguredKeys,
     required this.ignoreFileOverride,
+    this.allowWrite = const [],
     required this.resolvedRuleConfigs,
   });
 
@@ -46,6 +47,7 @@ class CliOptions {
   static const String skillsDirectoryFlag = 'skills-directory';
   static const String skillOption = 'skill';
   static const String ignoreFileOption = 'ignore-file';
+  static const String allowWriteOption = 'allow-write';
   static const String ignoreConfigFlag = 'ignore-config';
   static const String generateBaselineFlag = 'generate-baseline';
   static const String fixFlag = 'fix';
@@ -94,6 +96,12 @@ class CliOptions {
   ///
   /// An empty string indicates `--ignore-file=` was passed explicitly.
   final String? ignoreFileOverride;
+
+  /// Directory paths passed with `--allow-write`, unanchored.
+  ///
+  /// Each is a path, not a glob or pattern. Every path under the file system
+  /// root passes the write check, so the root allows writes anywhere.
+  final List<String> allowWrite;
 
   /// Per-rule severity, fixability, and parameter overrides from CLI flags.
   final Map<String, RuleConfigPatch> resolvedRuleConfigs;
@@ -291,6 +299,7 @@ CliParseResult parseCliArgs(List<String> args) {
       ignoreConfig: results[CliOptions.ignoreConfigFlag] as bool,
       allowMisconfiguredKeys: results[CliOptions.allowMisconfiguredKeysFlag] as bool,
       ignoreFileOverride: ignoreFileOverride,
+      allowWrite: List<String>.unmodifiable(results[CliOptions.allowWriteOption] as List<String>),
       resolvedRuleConfigs: Map<String, RuleConfigPatch>.unmodifiable(resolvedRuleConfigs),
     ),
   );
@@ -367,6 +376,13 @@ ArgParser createArgParser() {
     ..addOption(
       CliOptions.ignoreFileOption,
       help: 'Path to a JSON file listing lints to ignore for the run.',
+    )
+    ..addMultiOption(
+      CliOptions.allowWriteOption,
+      help:
+          'A directory that --fix and --generate-baseline may write in, in addition to '
+          'the directories being scanned. Takes a path, not a glob or pattern. The file '
+          'system root, such as /, allows every path.',
     )
     ..addFlag(
       CliOptions.generateBaselineFlag,

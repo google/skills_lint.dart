@@ -131,6 +131,7 @@ Future<void> runApp(List<String> args) async {
       fix: options.previewFixes,
       fixApply: options.writeFixes,
       ignoreFileOverride: options.ignoreFileOverride,
+      allowWrite: options.allowWrite,
       config: config,
       format: options.format,
     );
@@ -213,6 +214,8 @@ Future<Configuration?> _loadConfig({
 /// [quiet] suppresses non-error/warning output.
 /// [generateBaseline] writes current errors to a baseline file instead of reporting them.
 /// [ignoreFileOverride] is an optional path to a baseline file to use.
+/// [allowWrite] lists directories that `--fix` and baseline writes may also
+/// land in beyond the scanned directories.
 /// [config] is the loaded configuration. Each entry in its
 /// [Configuration.parsingErrors], and each rule name in a [Configuration]
 /// built in code that names no built-in rule, is printed to standard error as
@@ -227,7 +230,8 @@ Future<Configuration?> _loadConfig({
 ///
 /// Returns a [Future] that resolves to `true` if all skills validated successfully
 /// (or if [generateBaseline] is true), and `false` if any validation failures
-/// were encountered.
+/// were encountered. Is `false` whenever a write was refused because it would
+/// land outside the directories being scanned.
 Future<bool> validateSkills({
   List<String> skillDirPaths = const [],
   List<String> individualSkillPaths = const [],
@@ -239,6 +243,7 @@ Future<bool> validateSkills({
   bool quiet = false,
   bool generateBaseline = false,
   String? ignoreFileOverride,
+  List<String> allowWrite = const [],
   Configuration? config,
   List<SkillRule> customRules = const [],
   OutputFormat format = OutputFormat.text,
@@ -252,6 +257,7 @@ Future<bool> validateSkills({
     quiet: quiet,
     generateBaseline: generateBaseline,
     ignoreFileOverride: ignoreFileOverride,
+    allowWrite: allowWrite,
     config: config,
     customRules: customRules,
     format: format,
@@ -267,7 +273,8 @@ Future<bool> validateSkills({
 /// [ValidationSession.reportConfigurationWarnings] reports configuration and
 /// unknown-rule warnings.
 ///
-/// Returns `true` if all validations passed (or if generating a baseline), `false` otherwise.
+/// Returns `true` if all validations passed (or if generating a baseline
+/// without a refused write), `false` otherwise.
 @visibleForTesting
 Future<bool> validateSkillsInternal({
   List<String> skillDirPaths = const [],
@@ -281,6 +288,7 @@ Future<bool> validateSkillsInternal({
   // TODO(reidbaker): Remove deprecated fixApply parameter on next major version bump. #73
   bool fixApply = false,
   String? ignoreFileOverride,
+  List<String> allowWrite = const [],
   Configuration? config,
   List<SkillRule> customRules = const [],
   OutputFormat format = OutputFormat.text,
@@ -309,6 +317,10 @@ Future<bool> validateSkillsInternal({
     ignoreFileOverride,
     baseDirectory: workingDirectory,
   );
+  final List<String> canonicalAllowWrite = canonicalizePaths(
+    allowWrite,
+    baseDirectory: workingDirectory,
+  );
 
   // Construct the session before discovering targets so incompatible option
   // combinations (such as fastFail with generateBaseline) throw ArgumentError
@@ -325,6 +337,7 @@ Future<bool> validateSkillsInternal({
     fix: fix,
     fixApply: fixApply,
     format: format,
+    allowWrite: canonicalAllowWrite,
   );
 
   final bool hasCliTargets =
@@ -383,7 +396,8 @@ Future<bool> validateSkillsInternal({
   }
 
   if (generateBaseline) {
-    return true;
+    // A baseline run passes even with findings, unless a write was refused.
+    return !writeRefusedInSession(session);
   }
   return !session.anyFailed;
 }
