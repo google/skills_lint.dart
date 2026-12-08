@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:io/io.dart' show ExitCode;
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
+import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
@@ -570,6 +571,34 @@ skills_lint:
         expect(p.basename(error.file), 'c.yaml');
         expect(error.region?.startLine, 1);
         expect(error.region?.startColumn, 1);
+      },
+    );
+
+    test(
+      '--format=json reports a problem without a location against the absolute config path',
+      () async {
+        // YamlLimits rejects a file over its size limit without a span, so
+        // the problem has no location.
+        await File(
+          '${tempDir.path}/c.yaml',
+        ).writeAsString('skills_lint:\n# ${'x' * YamlLimits.maxBytes}\n');
+
+        final TestProcess process = await startCli([
+          '--format=json',
+          '--config',
+          './c.yaml',
+        ], workingDirectory: tempDir.path);
+
+        final String stdout = (await process.stdout.rest.toList()).join('\n');
+        await process.shouldExit(ExitCode.config.code);
+
+        final ValidationError error = ValidationResult.fromJson(
+          (jsonDecode(stdout) as List<Object?>).single! as Map<String, Object?>,
+        ).validationErrors.single;
+        expect(error.ruleId, 'invalid-configuration');
+        expect(p.isAbsolute(error.file), isTrue, reason: error.file);
+        expect(p.basename(error.file), 'c.yaml');
+        expect(error.region, isNull);
       },
     );
 
