@@ -3,6 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:skills_lint/src/models/source_region.dart';
+import 'package:source_span/source_span.dart';
 import 'package:test/test.dart';
 
 import 'test_utils.dart';
@@ -16,6 +17,14 @@ void main() {
       expect(region.startColumn, equals(5));
       expect(region.endLine, equals(4));
       expect(region.endColumn, equals(10));
+    });
+
+    test('fromSpan reads the 1-based line and column of the start of the span', () {
+      final source = SourceFile.fromString('a: 1\nkey: value\n');
+
+      final region = SourceRegion.fromSpan(source.span(10, 15));
+
+      expect((region.startLine, region.startColumn), (2, 6));
     });
 
     test('wholeFile points to line 1 with no other coordinates', () {
