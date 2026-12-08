@@ -146,7 +146,7 @@ final RegExp line = RegExp(r'^([0-9a-f]{64})' '$separator' r'(\S+)$');
 
 ## 🔑 Class Constants for Schema and Property Keys
 
-All JSON schema property keys, serialization map keys, YAML frontmatter keys, and CLI option names must be declared as `static const String` constants co-located on their owning model classes (e.g., `keyRuleId`, `keyStartLine`, `keyName`).
+All JSON schema property keys, serialization map keys, YAML frontmatter keys, and CLI option names must be declared as `static const String` constants co-located on their owning classes (e.g., `keyRuleId`, `keyStartLine`, `SkillFrontmatter.keyName`). [source_conventions_test.dart](../../repo_test/source_conventions_test.dart) enforces this for map keys and indices across `lib/`.
 
 ```dart
 class SourceRegion {
@@ -274,5 +274,5 @@ CI runs every test on Windows, macOS, and Linux.
 
 - **Stdout:** Reserved exclusively for standard human-readable lint reports (`--format=text`) and valid, parseable machine documents (`--format=json`, `--format=sarif`).
 - **Stderr:** Reserved for operational failures, runtime error messages, usage help on bad arguments, deprecation notices, and human-readable violation summaries when standard output carries a SARIF document (`--format=sarif`).
-- All internal tool errors must be prefixed with `${Reporter.toolErrorPrefix}` (`skills_lint internal error:`).
-- Failures caused by the user's files or environment, such as a `--fix` rename onto an existing directory or a read-only `SKILL.md`, are user errors, not tool errors. Start them with `${Reporter.userErrorPrefix}` (`Error:`) and leave out the bug notice.
+- All internal tool errors must be prefixed with `${ErrorPrefixes.tool}` (`skills_lint internal error:`).
+- Failures caused by the user's files or environment, such as a `--fix` rename onto an existing directory or a read-only `SKILL.md`, are user errors, not tool errors. Start them with `${ErrorPrefixes.user}` (`Error:`) and leave out the bug notice.

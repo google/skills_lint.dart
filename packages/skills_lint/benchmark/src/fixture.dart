@@ -20,6 +20,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
+import 'package:skills_lint/src/rules/description_length_rule.dart';
+import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:yaml/yaml.dart';
 
 /// Name of the directory under the fixture root that holds the skills.
@@ -53,6 +55,7 @@ final String fixtureConfig = Configuration(
     'check-absolute-paths': const RuleConfigPatch(severity: AnalysisSeverity.error),
     'check-trailing-whitespace': const RuleConfigPatch(severity: AnalysisSeverity.error),
     'disallowed-field': const RuleConfigPatch(severity: AnalysisSeverity.error),
+    'frontmatter-inline-comment': const RuleConfigPatch(severity: AnalysisSeverity.error),
     'prevent-skills-sh-publishing': const RuleConfigPatch(severity: AnalysisSeverity.error),
     'pub-archive-includes-skill': const RuleConfigPatch(severity: AnalysisSeverity.error),
     'published-skill-name': RuleConfigPatch(
@@ -72,12 +75,6 @@ final String fixtureConfig = Configuration(
 /// Every [invalidEvery]th skill, starting with the first, has violations.
 const int invalidEvery = 10;
 
-/// Longest description that `description-too-long` allows.
-const int maxDescriptionLength = 1024;
-
-/// Longest `compatibility:` value that `valid-yaml-metadata` allows.
-const int maxCompatibilityLength = 500;
-
 /// A change to a valid skill that makes one rule report.
 typedef SkillEdit = void Function(FixtureSkill skill);
 
@@ -87,9 +84,12 @@ typedef SkillEdit = void Function(FixtureSkill skill);
 final Map<String, SkillEdit> violations = {
   'invalid-skill-name': (s) => s.name = '${s.name}-renamed',
   'check-trailing-whitespace': (s) => s.bodySuffix = 'This line ends in a space. \n',
-  'description-too-long': (s) => s.description = 'x' * (maxDescriptionLength + 1),
-  'valid-yaml-metadata': (s) => s.fields['compatibility'] = 'x' * (maxCompatibilityLength + 1),
+  'description-too-long': (s) =>
+      s.description = 'x' * (DescriptionLengthRule.maxDescriptionLength + 1),
+  'valid-yaml-metadata': (s) =>
+      s.fields['compatibility'] = 'x' * (ValidYamlMetadataRule.maxCompatibilityLength + 1),
   'disallowed-field': (s) => s.fields['owner'] = 'benchmarks',
+  'frontmatter-inline-comment': (s) => s.description = '${s.description} # inline comment',
   'prevent-skills-sh-publishing': (s) => s.internal = false,
   'published-skill-name': (s) => s
     ..directoryName = 'tool-${s.directoryName}'
@@ -121,6 +121,7 @@ const List<List<String>> plantedViolations = [
   ['path-does-not-exist'],
   ['pub-archive-includes-skill', 'disallowed-field'],
   ['skill-naming', 'check-trailing-whitespace'],
+  ['frontmatter-inline-comment', 'disallowed-field'],
 ];
 
 /// A checked-in sample skill that the fixture copies.

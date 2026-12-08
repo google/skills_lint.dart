@@ -11,11 +11,6 @@ import 'sarif_driver.dart';
 class SarifTool {
   const SarifTool({required this.driver});
 
-  /// Constructs a [SarifTool] from a JSON map.
-  factory SarifTool.fromJson(Map<String, Object?> json) {
-    return SarifTool(driver: SarifDriver.fromJson(json[keyDriver]! as Map<String, Object?>));
-  }
-
   /// JSON key for [driver].
   static const String keyDriver = 'driver';
 

@@ -12,9 +12,6 @@
 /// that this repository does not own.
 library;
 
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:path/path.dart' as p;
 
 /// The pairs that [checkPubignorePlacement] reports, each sorted by path.
@@ -30,7 +27,7 @@ typedef PubignorePlacement = ({
 /// Checks the `.pubignore` files in [paths] against [intendedPairs].
 ///
 /// [paths] are repository-relative file paths with `/` separators, such as
-/// the output of [gitListedFiles]. [intendedPairs] maps the path of each
+/// the output of `gitListedFiles`. [intendedPairs] maps the path of each
 /// `.pubignore` that shares a directory with a `.gitignore` on purpose to
 /// the reason.
 PubignorePlacement checkPubignorePlacement(
@@ -49,28 +46,6 @@ PubignorePlacement checkPubignorePlacement(
     unexpected: pairs.where((path) => !intendedPairs.containsKey(path)).toList()..sort(),
     stale: intendedPairs.keys.where((path) => !pairs.contains(path)).toList()..sort(),
   );
-}
-
-/// Lists the files in the git repository at [root]: tracked files and new
-/// files that git does not ignore, so files that are not committed yet count
-/// too.
-///
-/// Paths are relative to [root], with `/` separators. Throws a [StateError]
-/// if `git ls-files` fails.
-Future<List<String>> gitListedFiles(String root) async {
-  final ProcessResult result = await Process.run(
-    'git',
-    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-    workingDirectory: root,
-    stdoutEncoding: utf8,
-  );
-  if (result.exitCode != 0) {
-    throw StateError('git ls-files failed in $root:\n${result.stderr}');
-  }
-  return [
-    for (final String path in (result.stdout as String).split('\x00'))
-      if (path.isNotEmpty) path,
-  ];
 }
 
 String _siblingOf(String path, String name) {

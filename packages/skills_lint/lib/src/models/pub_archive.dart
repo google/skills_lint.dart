@@ -3,6 +3,17 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
+
+/// Directory under a Dart package root that holds published skills.
+const String _publishedSkillsDirectoryName = 'skills';
+
+/// Whether [skillPath] is a direct child of `<packageRoot>/skills/`.
+///
+/// [skillPath] and [packageRoot] must be normalized absolute paths.
+@internal
+bool isPublishedPackageSkill(String skillPath, {required String packageRoot}) =>
+    p.dirname(skillPath) == p.join(packageRoot, _publishedSkillsDirectoryName);
 
 /// The files `dart pub publish` would upload for the package that holds a
 /// skill.

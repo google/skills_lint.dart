@@ -6,12 +6,28 @@
 library;
 
 import 'dart:io';
+
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 import 'pub_archive.dart';
+import 'skill_frontmatter.dart';
 import 'source_region.dart';
+
+/// Copy of [context] with [SkillContext.activeDirectoryName] set to
+/// [activeDirectoryName].
+@internal
+SkillContext withActiveDirectoryName(SkillContext context, String activeDirectoryName) =>
+    SkillContext(
+      directory: context.directory,
+      rawContent: context.rawContent,
+      parsedYaml: context.parsedYaml,
+      yamlParsingError: context.yamlParsingError,
+      activeDirectoryName: activeDirectoryName,
+      pubArchive: context.pubArchive,
+    );
 
 /// Context provided to [SkillRule]s during validation.
 class SkillContext {
@@ -35,7 +51,9 @@ class SkillContext {
 
   /// Regex to match the YAML frontmatter in SKILL.md.
   static final RegExp skillStartRegex = RegExp(
-    r'^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)',
+    r'^'
+    '${SkillFrontmatter.openingDelimiterPattern}'
+    '${SkillFrontmatter.bodyAndClosingDelimiterPattern}',
     dotAll: true,
   );
 
@@ -86,15 +104,13 @@ class SkillContext {
     if (node == null) {
       return null;
     }
-    final RegExpMatch? match = skillStartRegex.firstMatch(rawContent);
-    if (match == null) {
+    final FrontmatterBlock? block = SkillFrontmatter.find(rawContent);
+    if (block == null) {
       return null;
     }
-    final String yamlStr = match.group(1)!;
-    final int yamlOffset = rawContent.indexOf(yamlStr, match.start);
-    final int startLine = offsetToLine(yamlOffset + node.span.start.offset);
+    final int startLine = offsetToLine(block.yamlOffset + node.span.start.offset);
     final int startColumn = node.span.start.column + 1;
-    final int endLine = offsetToLine(yamlOffset + node.span.end.offset);
+    final int endLine = offsetToLine(block.yamlOffset + node.span.end.offset);
     final int endColumn = node.span.end.column + 1;
     return SourceRegion(
       startLine: startLine,

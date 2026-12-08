@@ -26,9 +26,9 @@ void main() {
     Iterable<Source> under(List<String> directories) =>
         sources.where((source) => directories.any((d) => source.path.startsWith('$d/')));
 
-    test('map keys and indices under lib/src/models/ are not string literals', () {
+    test('map keys and indices under lib/ are not string literals', () {
       final List<ConventionViolation> violations = [];
-      for (final Source source in under(const ['lib/src/models'])) {
+      for (final Source source in under(const ['lib'])) {
         violations.addAll(findStringLiteralKeys(source));
       }
       expectNoViolations(violations, fix: _stringLiteralKeyFix);
@@ -43,7 +43,7 @@ void main() {
       expectNoViolations(violations, fix: _forbiddenOverrideFix);
     });
 
-    test('no constant in bin/ or lib/ is declared as an alias of another constant', () {
+    test('no constant in bin/ or lib/ aliases another constant unless @Deprecated', () {
       expectNoViolations(findConstAliases(under(shippedDirectories)), fix: _constAliasFix);
     });
 
@@ -72,8 +72,9 @@ const Map<String, Set<String>> _allowedOverrides = {
 };
 
 const String _stringLiteralKeyFix =
-    'Declare the key as a `static const String` on the model class that owns '
-    "it (for example `static const String keyStartLine = 'startLine';`) and "
+    'Declare the key as a `static const String` on its owning class '
+    "(for example `static const String keyStartLine = 'startLine';` on a "
+    'model, or `SkillFrontmatter.keyName` for a frontmatter key) and '
     'use that constant wherever the key is read or written.';
 
 /// Built from [_allowedOverrides] so the message and the allowlist agree.
@@ -86,7 +87,9 @@ final String _forbiddenOverrideFix = () {
 }();
 
 const String _constAliasFix =
-    'Delete the second constant and reference the original constant directly.';
+    'Delete the second constant and reference the original constant directly. '
+    'If the constant is a shipped public name kept as a forwarder to its '
+    'replacement, annotate the declaration with `@Deprecated`.';
 
 const String _skipFix =
     'Pass the reason as the `skip:` string, so the test runner prints it next to '

@@ -18,21 +18,6 @@ class SarifResult {
     this.ruleIndex,
   });
 
-  /// Constructs a [SarifResult] from a JSON map.
-  factory SarifResult.fromJson(Map<String, Object?> json) {
-    return SarifResult(
-      ruleId: json[keyRuleId]! as String,
-      level: (json[keyLevel] ?? 'warning') as String,
-      message: SarifMessage.fromJson(json[keyMessage]! as Map<String, Object?>),
-      locations:
-          (json[keyLocations] as List<Object?>?)
-              ?.map((l) => SarifLocation.fromJson(l! as Map<String, Object?>))
-              .toList() ??
-          [],
-      ruleIndex: json[keyRuleIndex] as int?,
-    );
-  }
-
   /// JSON key for [ruleId].
   static const String keyRuleId = 'ruleId';
 

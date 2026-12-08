@@ -41,7 +41,7 @@ still work and are unchanged.
 Add to your `pubspec.yaml`:
 ```yaml
 dev_dependencies:
-  skills_lint: ^0.5.3+1
+  skills_lint: ^0.5.4
 ```
 
 Then:
@@ -97,7 +97,7 @@ and verify its SHA256 against the release's `SHA256SUMS` asset.
 
 ```bash
 TARGET="linux-x64"     # the <platform> of a skills_lint-<platform>.tar.gz asset
-VERSION="0.5.3+1"
+VERSION="0.5.4"
 BASE="https://github.com/google/skills_lint.dart/releases/download/skills_lint-v${VERSION}"
 curl -fsSLO "${BASE}/skills_lint-${TARGET}.tar.gz"
 curl -fsSLO "${BASE}/SHA256SUMS"
@@ -147,13 +147,14 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `-s`, `--skill`: Specifies an individual skill directory to validate directly. Can be passed multiple times.
 - `-q`, `--quiet`: Hide non-error validation output.
 - `-w`, `--print-warnings`: Enable printing of warning messages.
-- `--fast-fail`: Halt execution immediately on the error.
+- `--fast-fail`: Stop after the first skill that fails validation. Cannot be combined with `--generate-baseline`.
 - `--version`: Print the skills_lint version and exit. All other flags are ignored. Arguments that fail to parse, such as an unknown flag or `--format xml`, exit with a usage error.
 - `-c`, `--config`: Path to a configuration file. Defaults to `skills_lint.yaml` in the current directory. Paths declared inside a configuration file resolve relative to that file's directory.
 - `--ignore-config`: Ignore the YAML configuration file entirely.
 - `--ignore-file`: Path to a JSON file listing lints to ignore for the run. Each entry names a `rule_id` and a `file_name`. An optional `subject` limits the entry to the findings about one thing in that file; [`RULES.md`](RULES.md) says which rules set one, and in what format.
 - `--generate-baseline`: Write every current error into `skills_lint_ignore.json` so existing violations are ignored on future runs. Entries it can't read are not carried over, and it prints a message naming the skills they belonged to.
 - `--[no-]check-trailing-whitespace`: Enable/disable checking for trailing whitespace. (Disabled by default).
+- `--[no-]frontmatter-inline-comment`: Enable/disable checking for inline YAML comments on unquoted frontmatter values. (Disabled by default).
 - `--[no-]pub-archive-includes-skill`: Check that `dart pub publish` includes each skill in `skills/` and the files it links to. (Disabled by default).
 - `--[no-]published-skill-name`: Enable/disable checking that published package skills follow the package naming convention. (Disabled by default).
 - `--[no-]skill-naming`: Enable/disable checking skill names against the conventions set by `--skill-naming-prefix` and `--skill-naming-max-length`. (Disabled by default).
@@ -231,7 +232,7 @@ When resolving which severity and parameters to apply for a rule, `skills_lint` 
    - Rule severity overrides: Explicit flags passed to the CLI (e.g., `--check-trailing-whitespace` or `--no-check-trailing-whitespace`).
    - Rule parameter overrides: Namespaced command-line parameter flags (e.g., `--path-does-not-exist-exclude=".*-workspace"`). Passing an empty string (e.g. `--path-does-not-exist-exclude=""`) explicitly clears the custom parameter.
 2. **Path-Specific Config**: Rules defined under `directories:` or `individual_skills:` in `skills_lint.yaml` for a matching path.
-   - If a target config specifies a **map** (e.g. `path-does-not-exist: { severity: error, exclude: "..." }`), the parameters map completely overrides any global parameters for that rule.
+   - If a target config specifies a **map** (e.g. `path-does-not-exist: { severity: error, exclude: "..." }`), its parameters merge key by key over the global parameters for that rule (set a parameter to `null` to clear an inherited value).
    - If a target config specifies a **simple string** severity (e.g. `path-does-not-exist: error`), the severity is overridden, but the global parameters map is inherited/preserved.
 3. **Global Config**: Rules and parameters defined under the top-level `rules:` in `skills_lint.yaml`.
 4. **Defaults**: The hardcoded defaults for each rule.

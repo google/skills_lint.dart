@@ -2,30 +2,50 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'package:json_annotation/json_annotation.dart';
-
 import 'validation_error.dart';
 
-part 'ignore_entry.g.dart';
-
 /// A rule to ignore in one file, or only for one [subject] in it.
-@JsonSerializable()
 class IgnoreEntry {
   IgnoreEntry({required this.ruleId, required this.fileName, this.subject, this.used = false});
-
-  /// Creates an IgnoreEntry from a JSON map.
-  factory IgnoreEntry.fromJson(Map<String, dynamic> json) => _$IgnoreEntryFromJson(json);
 
   static const String ruleIdKey = 'rule_id';
   static const String fileNameKey = 'file_name';
   static const String subjectKey = 'subject';
 
-  /// The rule ID that should be suppressed (e.g., 'description_too_long').
-  @JsonKey(name: ruleIdKey)
+  /// Parses [json] into an [IgnoreEntry] or a problem description.
+  ///
+  /// The returned record sets either `entry` or `problem`, never both.
+  static ({IgnoreEntry? entry, String? problem}) tryParse(Object? json) {
+    if (json is! Map<String, dynamic>) {
+      return (entry: null, problem: 'must be a JSON object.');
+    }
+    final Object? ruleId = json[ruleIdKey];
+    final Object? fileName = json[fileNameKey];
+    final Object? subject = json[subjectKey];
+    if (ruleId is String && fileName is String && subject is String?) {
+      return (
+        entry: IgnoreEntry(ruleId: ruleId, fileName: fileName, subject: subject),
+        problem: null,
+      );
+    }
+    final problems = <String>[
+      if (!json.containsKey(ruleIdKey))
+        'missing "$ruleIdKey"'
+      else if (ruleId is! String)
+        '"$ruleIdKey" must be a string',
+      if (!json.containsKey(fileNameKey))
+        'missing "$fileNameKey"'
+      else if (fileName is! String)
+        '"$fileNameKey" must be a string',
+      if (subject is! String?) '"$subjectKey" must be a string',
+    ];
+    return (entry: null, problem: '${problems.join('; ')}.');
+  }
+
+  /// The rule ID that should be suppressed (e.g., 'description-too-long').
   final String ruleId;
 
   /// The file name to apply this suppression to.
-  @JsonKey(name: fileNameKey)
   final String fileName;
 
   /// The thing within [fileName] that this entry suppresses findings about.
@@ -33,13 +53,19 @@ class IgnoreEntry {
   /// When `null`, the entry covers every finding of [ruleId] in [fileName].
   /// Otherwise it covers only the findings whose [ValidationError.subject] is
   /// exactly this value.
-  @JsonKey(name: subjectKey, includeIfNull: false)
   final String? subject;
 
   /// Whether this entry has been used during the run.
-  @JsonKey(includeFromJson: false, includeToJson: false)
   bool used;
 
-  /// Converts an IgnoreEntry to a JSON map.
-  Map<String, dynamic> toJson() => _$IgnoreEntryToJson(this);
+  /// Tuple of `(ruleId, fileName, subject)` that identifies the findings an
+  /// [IgnoreEntry] suppresses.
+  (String, String, String?) get identity => (ruleId, fileName, subject);
+
+  /// Converts the ignore entry to a JSON map.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    ruleIdKey: ruleId,
+    fileNameKey: fileName,
+    if (subject case final String value) subjectKey: value,
+  };
 }

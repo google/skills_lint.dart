@@ -9,14 +9,6 @@ import 'package:meta/meta.dart';
 class SarifArtifactLocation {
   const SarifArtifactLocation({required this.uri, this.uriBaseId});
 
-  /// Constructs a [SarifArtifactLocation] from a JSON map.
-  factory SarifArtifactLocation.fromJson(Map<String, Object?> json) {
-    return SarifArtifactLocation(
-      uri: json[keyUri]! as String,
-      uriBaseId: json[keyUriBaseId] as String?,
-    );
-  }
-
   /// JSON key for [uri].
   static const String keyUri = 'uri';
 

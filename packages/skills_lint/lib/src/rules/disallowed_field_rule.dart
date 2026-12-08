@@ -4,7 +4,10 @@
 
 import 'package:yaml/yaml.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -17,26 +20,21 @@ class DisallowedFieldRule extends SkillRule {
   static const String ruleName = 'disallowed-field';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
 
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check for disallowed fields in YAML metadata.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      DisallowedFieldRule(severity: severity);
+
   @override
   String get name => ruleName;
 
   @override
   final AnalysisSeverity severity;
-
-  static const _allowedFields = {
-    'name',
-    'description',
-    'license',
-    'allowed-tools',
-    'metadata',
-    'compatibility',
-    'category',
-    'tags',
-    'version',
-    'eval_task',
-  };
-
-  static const _skillFileName = 'SKILL.md';
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
@@ -52,7 +50,7 @@ class DisallowedFieldRule extends SkillRule {
       final String keyStr = keyObj is YamlScalar
           ? keyObj.value?.toString() ?? ''
           : keyObj?.toString() ?? '';
-      final bool isDisallowed = !_allowedFields.contains(keyStr);
+      final bool isDisallowed = !SkillFrontmatter.allowedFields.contains(keyStr);
       if (isDisallowed) {
         final YamlNode keyNode = keyObj is YamlNode ? keyObj : entry.value;
         final SourceRegion? region = context.yamlNodeToRegion(keyNode);
@@ -60,7 +58,7 @@ class DisallowedFieldRule extends SkillRule {
           ValidationError(
             ruleId: name,
             severity: severity,
-            file: _skillFileName,
+            file: SkillContext.skillFileName,
             message: 'Disallowed field: $keyStr (see ${SpecificationUrls.frontmatter})',
             markdownMessage:
                 '**Disallowed frontmatter field:** `$keyStr`\n\n'

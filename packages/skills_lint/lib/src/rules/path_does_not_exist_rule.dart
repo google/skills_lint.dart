@@ -7,6 +7,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/validation_error.dart';
@@ -20,8 +23,26 @@ class PathDoesNotExistRule extends SkillRule {
   PathDoesNotExistRule({required this.severity, this.excludeRegExp});
 
   static const String ruleName = 'path-does-not-exist';
+  static const AnalysisSeverity defaultSeverity = AnalysisSeverity.error;
   static const String excludeParameter = 'exclude';
   static const String _dirStructureUrl = 'https://agentskills.io/specification#directory-structure';
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if SKILL.md and directory structure are correct.',
+    parameterSchema: {excludeParameter: RuleParameterType.regExp},
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) {
+    RegExp? excludeRegExp;
+    final String? excludePattern = parameters.getString(excludeParameter);
+    if (excludePattern != null && excludePattern.isNotEmpty) {
+      excludeRegExp = RegExp(excludePattern);
+    }
+    return PathDoesNotExistRule(severity: severity, excludeRegExp: excludeRegExp);
+  }
 
   @override
   final AnalysisSeverity severity;

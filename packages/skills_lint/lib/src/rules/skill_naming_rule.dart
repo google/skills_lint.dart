@@ -2,17 +2,24 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+/// @docImport 'name_format_rule.dart';
+library;
+
 import 'package:yaml/yaml.dart';
 
+import '../config_source.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/parameter_constraint.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
 import '../skill_name/name_prefix.dart';
-import 'name_format_rule.dart';
+import '../skill_name/skill_name.dart';
 
 /// Enforces the naming conventions a project chooses for its skills.
 ///
@@ -40,11 +47,27 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     accepts: _isValidSkillName,
   );
 
-  /// Restricts [maxLengthParameter] to positive integers.
-  static const maxLengthConstraint = ParameterConstraint(
-    description: 'a positive integer',
-    accepts: _isNameLength,
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if skill name follows the naming conventions set by its parameters.',
+    parameterSchema: {
+      prefixParameter: RuleParameterType.string,
+      maxLengthParameter: RuleParameterType.integer,
+    },
+    parameterConstraints: {
+      prefixParameter: prefixConstraint,
+      maxLengthParameter: ParameterConstraint.positiveInteger,
+    },
+    create: _create,
   );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      SkillNamingRule(
+        severity: severity,
+        prefix: parameters.getString(prefixParameter),
+        maxLength: parameters.getInt(maxLengthParameter),
+      );
 
   @override
   String get name => ruleName;
@@ -67,8 +90,8 @@ class SkillNamingRule extends SkillRule implements FixableRule {
       return const [];
     }
 
-    final YamlNode? nameNode = yaml.nodes['name'];
-    final String skillName = nameNode?.value?.toString().trim() ?? '';
+    final YamlNode? nameNode = getNameNode(yaml);
+    final String skillName = skillNameOf(nameNode)?.trim() ?? '';
     if (skillName.isEmpty) {
       return const [];
     }
@@ -118,13 +141,13 @@ class SkillNamingRule extends SkillRule implements FixableRule {
       file: SkillContext.skillFileName,
       message:
           'The $ruleName rule has no convention to check. Set its $prefixParameter or '
-          '$maxLengthParameter parameter in skills_lint.yaml or pass $prefixFlag or '
+          '$maxLengthParameter parameter in $defaultConfigFileName or pass $prefixFlag or '
           '$maxLengthFlag, or disable the rule.',
       markdownMessage:
           '**The `$ruleName` rule has no convention to check.**\n\n'
           '**How to fix:**\n'
           '- Set its `$prefixParameter` or `$maxLengthParameter` parameter in '
-          '`skills_lint.yaml`, or\n'
+          '`$defaultConfigFileName`, or\n'
           '- Pass `$prefixFlag` or `$maxLengthFlag`, or\n'
           '- Disable the `$ruleName` rule.',
       region: region,
@@ -213,7 +236,7 @@ class SkillNamingRule extends SkillRule implements FixableRule {
     if (prefix == null || ignoredSubjects.contains(prefixParameter)) {
       return context.rawContent;
     }
-    return renameSkillInFrontmatter(context.rawContent, (String currentName) {
+    return renameSkillInFrontmatter(context, (String currentName) {
       if (hasNamePrefix(currentName, prefix)) {
         return null;
       }
@@ -223,6 +246,4 @@ class SkillNamingRule extends SkillRule implements FixableRule {
   }
 }
 
-bool _isValidSkillName(Object value) => value is String && NameFormatRule.isValidSkillName(value);
-
-bool _isNameLength(Object value) => value is int && value >= 1;
+bool _isValidSkillName(Object value) => value is String && isValidSkillName(value);

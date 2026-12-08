@@ -2,19 +2,15 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:convert';
-
 import 'package:path/path.dart' as p;
 
-import '../models/sarif/models/models.dart';
-import '../models/sarif/sarif_serializer.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/validation_error.dart';
 import '../models/validation_result.dart';
-import '../rule_registry.dart';
 import '../rules/path_does_not_exist_rule.dart';
 import 'reporter.dart';
+import 'result_encoders.dart';
 import 'text_reporter.dart';
 
 /// SARIF 2.1.0 document reporter for CI and GitHub Code Scanning.
@@ -24,19 +20,10 @@ import 'text_reporter.dart';
 /// `skills_lint --format=sarif > skills-lint.sarif` leaves a clean SARIF file
 /// on standard output while showing violations in the terminal or CI log.
 class SarifReporter extends Reporter {
-  SarifReporter({
-    super.out,
-    super.err,
-    this.pretty = true,
-    this.quiet = false,
-    this.printWarnings = true,
-    this.toolVersion,
-  });
+  SarifReporter({super.out, super.err, this.quiet = false, this.printWarnings = true});
 
-  final bool pretty;
   final bool quiet;
   final bool printWarnings;
-  final String? toolVersion;
 
   /// Formats human-readable messages for [err] the way `--format=text` does.
   late final TextReporter _errReporter = TextReporter(
@@ -58,14 +45,7 @@ class SarifReporter extends Reporter {
 
   @override
   void onSessionComplete(List<ValidationResult> results, {List<SkillRule> customRules = const []}) {
-    final SarifLog sarif = SarifSerializer.toSarifLog(
-      results,
-      toolVersion: toolVersion,
-      checkTypes: RuleRegistry.allChecks,
-      customRules: customRules,
-    );
-    final encoder = pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
-    out.writeln(encoder.convert(sarif.toJson()));
+    out.writeln(encodeSarifResults(results, customRules: customRules));
     _writeFindingsSummary(results);
   }
 

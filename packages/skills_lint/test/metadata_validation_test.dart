@@ -12,7 +12,6 @@ import 'package:skills_lint/src/rules/disallowed_field_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -157,12 +156,9 @@ Body''');
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = ValidYamlMetadataRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -184,13 +180,7 @@ Body''');
       await File('${skillDir.path}/SKILL.md').writeAsString(content);
 
       final rule = DisallowedFieldRule(severity: AnalysisSeverity.error);
-      final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-      final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-      final context = SkillContext(
-        directory: skillDir,
-        rawContent: content,
-        parsedYaml: parsedYaml,
-      );
+      final SkillContext context = createTestSkillContext(directory: skillDir, rawContent: content);
 
       final List<ValidationError> errors = await rule.validate(context);
       expect(errors, hasLength(1));
@@ -319,6 +309,16 @@ Body''');
         contains('more than the limit of ${YamlLimits.maxFlowCollectionStarts}'),
       );
     }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('reports a tagged scalar that crashes the YAML loader', () async {
+      final ValidationResult result = await validateFrontmatter(
+        tempDir,
+        'name: tagged\ndescription: Use when testing.\nk: !!float 1\n',
+      );
+
+      expect(result.context?.parsedYaml, isNull);
+      expect(onlyYamlError(result).message, contains('Failed to parse YAML'));
+    });
 
     test('accepts nesting and text with stars and ampersands', () async {
       final ValidationResult result = await validateFrontmatter(tempDir, '''

@@ -9,11 +9,6 @@ import 'package:meta/meta.dart';
 class SarifReportingConfiguration {
   const SarifReportingConfiguration({required this.level});
 
-  /// Constructs a [SarifReportingConfiguration] from a JSON map.
-  factory SarifReportingConfiguration.fromJson(Map<String, Object?> json) {
-    return SarifReportingConfiguration(level: (json[keyLevel] ?? 'warning') as String);
-  }
-
   /// JSON key for [level].
   static const String keyLevel = 'level';
 
