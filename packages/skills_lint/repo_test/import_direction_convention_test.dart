@@ -149,15 +149,12 @@ const Map<String, String> _allowedProcessOrTerminalFiles = {
 /// package-relative path with the reason and `architecture_overview.md`
 /// section each boundary implements.
 const Map<String, String> _allowedFileSystemMutationFiles = {
-  'lib/src/skill_writer.dart':
-      'Performs `--fix` directory renames and `SKILL.md` writes '
-      '(architecture_overview.md: Rule Subsystem & Extensibility, Pattern 3).',
-  'lib/src/skills_ignores_storage.dart':
+  'lib/src/write/skill_writer.dart':
+      'Performs `--fix` directory renames and `SKILL.md` writes inside a WriteBoundary '
+      '(architecture_overview.md: Baseline & Write Confinement Subsystem, Patterns 3 and 13).',
+  'lib/src/write/skills_ignores_storage.dart':
       'Persists baseline ignore files to disk '
-      '(architecture_overview.md: Baseline & Suppression Subsystem, Pattern 4).',
-  'lib/src/session_ignores.dart':
-      'Creates an empty custom ignore file when the configured file does not exist '
-      '(architecture_overview.md: Baseline & Suppression Subsystem, Pattern 4).',
+      '(architecture_overview.md: Baseline & Write Confinement Subsystem, Pattern 4).',
   'lib/src/pub_archive_loader.dart':
       'Creates and deletes a temporary directory to hold the archive written by '
       '`dart pub publish --skip-validation --to-archive=...` '
@@ -401,8 +398,8 @@ const String _processAccessFix =
 const String _fileSystemMutationFix =
     'Return proposed edits as data from rules and helpers instead of writing '
     'to disk, and keep file-system mutations inside dedicated writer or '
-    'storage boundaries (such as lib/src/skill_writer.dart or '
-    'lib/src/skills_ignores_storage.dart). Because this scan matches method '
+    'storage boundaries (such as lib/src/write/skill_writer.dart or '
+    'lib/src/write/skills_ignores_storage.dart). Because this scan matches method '
     'names without type resolution, if the flagged call is on a type that is '
     'not a dart:io entity (such as Map.update), record the (path, method) pair '
     'and its reason in _exemptNonFileCalls in '

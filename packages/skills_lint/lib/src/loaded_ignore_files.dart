@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'models/skills_ignores.dart';
+import 'write/write_boundary.dart';
 
 /// An ignore file that a validation session has loaded, and what the session
 /// still has to do with it.
@@ -21,6 +22,12 @@ class LoadedIgnoreFile {
   /// Whether `--fix` renamed a skill in [ignores] since the file was last
   /// saved, so the file must be saved even without `--generate-baseline`.
   bool needsSave = false;
+
+  /// The [WriteBoundary] of every target that loaded this file.
+  ///
+  /// Targets can share an ignore file, so saving it must stay inside all of
+  /// their boundaries.
+  final List<WriteBoundary> boundaries = [];
 }
 
 /// The ignore files loaded in one validation session, keyed by the path each

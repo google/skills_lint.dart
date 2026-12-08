@@ -67,6 +67,7 @@ const Map<String, String> _ciOnlyCommands = {
       'CI LCOV coverage formatting.',
   'dart pub global activate pana': 'CI pana installation.',
   'dart pub global run pana --no-warning --exit-code-threshold 0 .': 'CI pub.dev pana score gate.',
+  'dart pub publish --dry-run': 'CI pub.dev packaging dry run.',
 };
 
 /// CI commands that the definition-of-done skill instructs contributors to run

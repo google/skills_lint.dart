@@ -21,9 +21,9 @@ on:
     paths:
       - '.github/actions/**'
       - '.github/workflows/release_build_and_tag.yaml'
-      - 'packages/skills_lint/pubspec.yaml'
       - 'packages/skills_lint/scripts/install.sh'
       - 'release/**'
+      - '!release/test/**'
   workflow_dispatch:
     inputs:
       version:

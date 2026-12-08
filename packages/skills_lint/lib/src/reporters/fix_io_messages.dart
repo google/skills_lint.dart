@@ -25,6 +25,16 @@ abstract final class FixIoMessages {
       "${ErrorPrefixes.user} could not write '$skillMdPath': ${describe(error)}.\n"
       '  The skill was left unchanged.';
 
+  /// Message for a write or rename that would land outside the directories
+  /// skills_lint scans.
+  ///
+  /// [action] says what was not done, such as `write '<path>'`, and [reason]
+  /// says why, readable as the end of a sentence.
+  static String writeRefused({required String action, required String reason}) =>
+      '${ErrorPrefixes.user} did not $action: $reason.\n'
+      '  To allow writes there, pass --allow-write <dir>, or list the directory under '
+      "the target's write_allow if it is inside the directory that holds skills_lint.yaml.";
+
   /// Message for a skill directory that `--fix` renamed, then couldn't write
   /// or rename back.
   static String renamedButNotWritten({

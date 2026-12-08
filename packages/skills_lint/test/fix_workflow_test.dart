@@ -13,7 +13,8 @@ import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/rules/skill_naming_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/skill_fixer.dart';
-import 'package:skills_lint/src/skill_writer.dart';
+import 'package:skills_lint/src/write/skill_writer.dart';
+import 'package:skills_lint/src/write/write_boundary.dart';
 import 'package:test/test.dart';
 
 import 'src/fake_skill_writers.dart';
@@ -91,6 +92,10 @@ class _RecordingReporter extends Reporter {
   }
 }
 
+/// The boundary for tests of planning and writing rather than confinement,
+/// which lets the workflow write anywhere.
+const WriteBoundary _unbounded = WriteBoundary.none();
+
 class _ApplyTimeRenameBlockedWriter extends SkillWriter {
   _ApplyTimeRenameBlockedWriter(this._reporter) : super(_reporter);
 
@@ -98,10 +103,16 @@ class _ApplyTimeRenameBlockedWriter extends SkillWriter {
   int applyCalls = 0;
 
   @override
-  ApplyResult preflight(Directory skill, String wantedName) => Applied(skill, renamed: false);
+  ApplyResult preflight(Directory skill, String wantedName, WriteBoundary boundary) =>
+      Applied(skill, renamed: false);
 
   @override
-  Future<ApplyResult> apply(Directory skill, String content, String wantedName) async {
+  Future<ApplyResult> apply(
+    Directory skill,
+    String content,
+    String wantedName,
+    WriteBoundary boundary,
+  ) async {
     applyCalls++;
     if (wantedName != p.basename(skill.path)) {
       const reason = 'directory became locked at apply time';
@@ -112,7 +123,7 @@ class _ApplyTimeRenameBlockedWriter extends SkillWriter {
       );
       return RenameBlocked(target: wantedName, reason: reason);
     }
-    return super.apply(skill, content, wantedName);
+    return super.apply(skill, content, wantedName, boundary);
   }
 }
 
@@ -192,6 +203,7 @@ void main() {
     var revalidateCalled = false;
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -224,6 +236,7 @@ void main() {
 
     await workflow.preview(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -248,6 +261,7 @@ void main() {
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -283,6 +297,7 @@ void main() {
 
       final FixRunResult run = await workflow.apply(
         skillDir: skillDir,
+        boundary: _unbounded,
         result: initial,
         validator: validator,
         skillIgnores: const [],
@@ -324,6 +339,7 @@ void main() {
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -368,6 +384,7 @@ void main() {
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -402,6 +419,7 @@ void main() {
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -430,6 +448,7 @@ void main() {
 
     final FixRunResult run = await workflow.apply(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],
@@ -465,6 +484,7 @@ void main() {
 
     await workflow.preview(
       skillDir: skillDir,
+      boundary: _unbounded,
       result: initial,
       validator: validator,
       skillIgnores: const [],

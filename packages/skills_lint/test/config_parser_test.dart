@@ -390,6 +390,131 @@ skills_lint:
     });
   });
 
+  group('write_allow', () {
+    final String anchor = p.join(p.current, 'project');
+    Configuration parse(String yaml) => ConfigParser.parse(
+      yaml,
+      configSource: ConfigSource.file(p.join(anchor, 'skills_lint.yaml')),
+    );
+
+    final String yaml = rawConfigYaml(
+      'skills_lint:\n'
+      '  directories:\n'
+      '    - path: skills\n'
+      '      write_allow: [vendor, vendor/more]\n',
+      reason: 'Tests parsing flow-style write_allow syntax.',
+    );
+
+    test('parses write_allow as anchored directories', () {
+      final Configuration config = parse(yaml);
+
+      expect(config.parsingErrors, isEmpty);
+      final LintTargetConfig target = config.directoryConfigs.single;
+      expect(target.writeAllow, [p.join(anchor, 'vendor'), p.join(anchor, 'vendor', 'more')]);
+    });
+
+    test('parses write_allow on an individual_skills entry', () {
+      final String individualYaml = const Configuration(
+        individualSkillConfigs: [
+          LintTargetConfig(path: 'skill', writeAllow: ['vendor']),
+        ],
+      ).toYamlString();
+
+      final Configuration config = parse(individualYaml);
+
+      expect(config.parsingErrors, isEmpty);
+      expect(config.individualSkillConfigs.single.writeAllow, [p.join(anchor, 'vendor')]);
+    });
+
+    test('round-trips through toYamlString', () {
+      final Configuration config = parse(yaml);
+      final Configuration reparsed = parse(config.toYamlString());
+
+      expect(reparsed.parsingErrors, isEmpty);
+      expect(
+        reparsed.directoryConfigs.single.writeAllow,
+        config.directoryConfigs.single.writeAllow,
+      );
+    });
+
+    test('rejects a non-list write_allow value', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: vendor\n',
+          reason: 'Tests non-list write_allow value error.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" must be a list of paths'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('rejects a non-string write_allow entry', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [1]\n',
+          reason: 'Tests non-string write_allow entry error.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" has 1, which must be a string'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('rejects a write_allow entry outside the configuration directory', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [../elsewhere]\n',
+          reason: 'Tests write_allow entry escaping config directory.',
+        ),
+      );
+      expect(config.parsingErrors, [contains('"write_allow" for "skills" has "../elsewhere"')]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('rejects a write_allow symlink pointing outside the configuration directory', () {
+      final Directory tempDir = Directory.systemTemp.createTempSync('config_write_allow_symlink.');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final repoDir = Directory(p.join(tempDir.path, 'repo'))..createSync();
+      final outsideDir = Directory(p.join(tempDir.path, 'outside'))..createSync();
+      Link(p.join(repoDir.path, 'escape')).createSync(outsideDir.path);
+
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [escape]\n',
+          reason: 'Tests write_allow symlink escaping config directory.',
+        ),
+        configSource: ConfigSource.file(p.join(repoDir.path, 'skills_lint.yaml')),
+      );
+
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" has "escape", which a symlink leads outside'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('reports a write_allow symlink loop as a parsing error without throwing', () {
+      final Directory tempDir = Directory.systemTemp.createTempSync('config_write_allow_loop.');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      Link(p.join(tempDir.path, 'loop')).createSync('loop');
+
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [loop]\n',
+          reason: 'Tests write_allow symlink loop parsing error.',
+        ),
+        configSource: ConfigSource.file(p.join(tempDir.path, 'skills_lint.yaml')),
+      );
+
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" has "loop", which could not resolve symlinks'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+  });
+
   group('fix', () {
     Configuration parse(String yaml) => ConfigParser.parse(
       yaml,

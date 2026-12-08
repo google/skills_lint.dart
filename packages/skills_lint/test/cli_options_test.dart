@@ -65,6 +65,10 @@ void main() {
         '--allow-misconfigured-keys',
         '--ignore-file',
         ignorePath,
+        '--allow-write',
+        dirA,
+        '--allow-write',
+        dirB,
         '--${RelativePathsRule.ruleName}',
       ]);
 
@@ -79,6 +83,7 @@ void main() {
       expect(options.ignoreConfig, isTrue);
       expect(options.allowMisconfiguredKeys, isTrue);
       expect(options.ignoreFileOverride, ignorePath);
+      expect(options.allowWrite, [dirA, dirB]);
       expect(
         options.resolvedRuleConfigs[RelativePathsRule.ruleName]?.severity,
         AnalysisSeverity.error,
@@ -117,6 +122,12 @@ void main() {
       final CliParseResult result = parseCliArgs(const ['--not-a-flag']);
       expect(result, isA<CliUsageError>());
       expect((result as CliUsageError).message, contains('--not-a-flag'));
+    });
+
+    test('reports usage error for --no-allow-write', () {
+      final CliParseResult result = parseCliArgs(const ['--no-allow-write']);
+      expect(result, isA<CliUsageError>());
+      expect((result as CliUsageError).message, contains('--no-allow-write'));
     });
 
     test('reports usage error for an invalid --format value', () {
