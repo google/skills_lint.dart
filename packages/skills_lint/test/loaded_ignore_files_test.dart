@@ -94,14 +94,12 @@ void main() {
     });
   });
 
-  group('LoadedIgnoreFile.takeNeedsSave', () {
-    test('is true once after markNeedsSave', () {
+  group('LoadedIgnoreFile', () {
+    test('starts with nothing to save and not used by a skills root', () {
       final LoadedIgnoreFile file = newFile();
 
-      expect(file.takeNeedsSave(), isFalse);
-      file.markNeedsSave();
-      expect(file.takeNeedsSave(), isTrue);
-      expect(file.takeNeedsSave(), isFalse);
+      expect(file.needsSave, isFalse);
+      expect(file.usedBySkillsRoot, isFalse);
     });
   });
 }

@@ -316,7 +316,7 @@ class ValidationSession {
     final String effectiveIgnorePath = ignorePathFor(effectiveSkillDir);
     if (generateBaseline) {
       await _saveBaseline(effectiveIgnorePath, ignores);
-    } else if (_ignoreFiles[effectiveIgnorePath]?.takeNeedsSave() ?? false) {
+    } else if (_ignoreFiles[effectiveIgnorePath]?.needsSave ?? false) {
       await _saveBaseline(effectiveIgnorePath, ignores);
     }
 
@@ -486,7 +486,7 @@ class ValidationSession {
       }
       // A rename moved this file's keys, so it is saved even after a
       // fast-fail stop.
-      if (file.takeNeedsSave()) {
+      if (file.needsSave) {
         await _saveBaseline(ignorePath, ignores);
       }
     }
@@ -1112,7 +1112,7 @@ class ValidationSession {
     _ignoreFiles.move(from: oldIgnorePath, to: ignorePath);
     if (ignores.renameSkill(oldName, p.basename(renamedDir.path)) &&
         File(ignorePath).existsSync()) {
-      _ignoreFiles[ignorePath]?.markNeedsSave();
+      _ignoreFiles[ignorePath]?.needsSave = true;
     }
   }
 
@@ -1206,6 +1206,9 @@ class ValidationSession {
   /// [ignores] lacks them. Writes the file regardless, so that regenerating a
   /// baseline always works.
   Future<void> _saveBaseline(String ignorePath, SkillsIgnores ignores) async {
+    // Clear before writing, so a failed write is reported once rather than
+    // retried for every later skill.
+    _ignoreFiles[ignorePath]?.needsSave = false;
     final List<IgnoreProblem>? problems = _ignoreFilesWithErrors[ignorePath];
     if (problems != null && _reportedDroppedEntries.add(ignorePath)) {
       _reporter.onIgnoreEntriesDropped(

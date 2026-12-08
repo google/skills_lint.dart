@@ -18,18 +18,9 @@ class LoadedIgnoreFile {
   /// skills that were not validated are then reported as stale too.
   bool usedBySkillsRoot = false;
 
-  bool _needsSave = false;
-
-  /// Marks the file to be saved, because `--fix` renamed a skill in
-  /// [ignores].
-  void markNeedsSave() => _needsSave = true;
-
-  /// Whether the file was marked to be saved. Clears the mark.
-  bool takeNeedsSave() {
-    final bool needsSave = _needsSave;
-    _needsSave = false;
-    return needsSave;
-  }
+  /// Whether `--fix` renamed a skill in [ignores] since the file was last
+  /// saved, so the file must be saved even without `--generate-baseline`.
+  bool needsSave = false;
 }
 
 /// The ignore files loaded in one validation session, keyed by the path each
