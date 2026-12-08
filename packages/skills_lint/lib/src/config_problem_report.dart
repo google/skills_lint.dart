@@ -82,7 +82,8 @@ Iterable<String> _problemLines(List<ConfigProblem> problems) {
 /// The line that [span] starts on, as written in its file, and a line that
 /// marks [span] on it with `^`.
 ///
-/// Is empty when [span] does not carry the text of its file.
+/// Is empty when [span] does not carry the text of its file, or when its
+/// line is blank.
 List<String> _excerpt(SourceSpan? span) {
   if (span is! FileSpan) {
     return const [];
@@ -94,6 +95,11 @@ List<String> _excerpt(SourceSpan? span) {
     line + 1 < file.lines ? file.getOffset(line + 1) : null,
   );
   final String sourceLine = _withoutLineEnding(text);
+  if (sourceLine.trim().isEmpty) {
+    // A YAML syntax error at the end of the file points past the last line,
+    // where there is nothing to show.
+    return const [];
+  }
   // Keep tabs so that the marker lines up under the same characters.
   final String before = sourceLine
       .substring(0, span.start.column.clamp(0, sourceLine.length))

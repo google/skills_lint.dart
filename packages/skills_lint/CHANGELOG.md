@@ -10,7 +10,7 @@
 - Callers driving `ValidationSession` directly now call `reportStaleIgnores()` after processing targets to emit stale ignore entries; `processIndividualSkill` and `processSkillRoot` no longer emit them. After a `--fast-fail` stop, only unused entries of validated skills are reported.
 - Configuration errors show the `<file>:<line>` of each problem and suggest a close name, and the CLI lists them in one block with a count, marking the problem under a copy of its line.
 - `--format=sarif` (and `OutputFormat.sarif`) prints errors and warnings to standard error in addition to writing the SARIF document to standard output.
-- With `--format=json`, configuration errors go to standard output as `invalid-configuration` results with the file and line of each problem, and standard error stays empty. They used to go only to standard error, with nothing on standard output.
+- With `--format=json`, configuration errors go to standard output as `invalid-configuration` results with the file and line of each problem, standard error stays empty, and the exit code stays `78`. They used to go only to standard error.
 
 ### New features
 

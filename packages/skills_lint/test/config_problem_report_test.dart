@@ -142,6 +142,19 @@ void main() {
       );
     });
 
+    test('shows no excerpt for a problem on a blank line at the end of the file', () {
+      // package:yaml reports an unclosed flow sequence at the end of the file.
+      final source = SourceFile.fromString('rules: [\n');
+      final String report = configProblemReport([
+        ConfigProblem(
+          'invalid YAML.',
+          location: ConfigLocation.ofSpan(config, source.span(source.length, source.length)),
+        ),
+      ], ignored: false);
+
+      expect(report, isNot(contains('^')));
+    });
+
     test('shows no excerpt for a problem about the whole document', () {
       final String report = configProblemReport([at(config, 1, 'not a map.')], ignored: false);
 
