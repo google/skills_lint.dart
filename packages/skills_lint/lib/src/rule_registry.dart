@@ -6,7 +6,6 @@ import 'fixable_rule.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
 import 'models/custom_rule_parameters.dart';
-import 'models/rule_parameter_type.dart';
 import 'models/skill_rule.dart';
 import 'rules/absolute_paths_rule.dart';
 import 'rules/description_length_rule.dart';
@@ -29,99 +28,44 @@ class RuleRegistry {
 
   /// All registered rules and their default configurations.
   static final List<CheckType> allChecks = [
-    const CheckType(
-      name: PathDoesNotExistRule.ruleName,
-      defaultSeverity: AnalysisSeverity.error,
-      help: 'Check if SKILL.md and directory structure are correct.',
-      parameterSchema: {PathDoesNotExistRule.excludeParameter: RuleParameterType.regExp},
-    ),
-    const CheckType(
-      name: AbsolutePathsRule.ruleName,
-      defaultSeverity: AbsolutePathsRule.defaultSeverity,
-      help: 'Check if absolute paths exist.',
-    ),
-    const CheckType(
-      name: DescriptionLengthRule.ruleName,
-      defaultSeverity: DescriptionLengthRule.defaultSeverity,
-      help: 'Check if description is too long.',
-      parameterSchema: {DescriptionLengthRule.maxLengthParameter: RuleParameterType.integer},
-      parameterConstraints: {
-        DescriptionLengthRule.maxLengthParameter: DescriptionLengthRule.maxLengthConstraint,
-      },
-    ),
-    const CheckType(
-      name: DisallowedFieldRule.ruleName,
-      defaultSeverity: DisallowedFieldRule.defaultSeverity,
-      help: 'Check for disallowed fields in YAML metadata.',
-    ),
-    const CheckType(
-      name: FrontmatterInlineCommentRule.ruleName,
-      defaultSeverity: FrontmatterInlineCommentRule.defaultSeverity,
-      help: 'Check for inline YAML comments on unquoted frontmatter values.',
-    ),
-    const CheckType(
-      name: PreventSkillsShPublishingRule.ruleName,
-      defaultSeverity: PreventSkillsShPublishingRule.defaultSeverity,
-      help: 'Check if skill has metadata: internal: true to prevent publishing.',
-    ),
-    const CheckType(
-      name: NameFormatRule.ruleName,
-      defaultSeverity: NameFormatRule.defaultSeverity,
-      help: 'Check if skill name is invalid.',
-    ),
-    const CheckType(
-      name: PublishedSkillNameRule.ruleName,
-      defaultSeverity: PublishedSkillNameRule.defaultSeverity,
-      help: 'Check if published skill name follows Dart package naming convention.',
-      parameterSchema: {
-        PublishedSkillNameRule.packageNameParameter: RuleParameterType.string,
-        PublishedSkillNameRule.pubspecPathParameter: RuleParameterType.string,
-      },
-    ),
-    const CheckType(
-      name: PubArchiveIncludesSkillRule.ruleName,
-      defaultSeverity: PubArchiveIncludesSkillRule.defaultSeverity,
-      help: 'Check that dart pub publish includes each skill in skills/ and the files it links to.',
-    ),
-    const CheckType(
-      name: RelativePathsRule.ruleName,
-      defaultSeverity: RelativePathsRule.defaultSeverity,
-      help: 'Check if relative paths exist.',
-      parameterSchema: {RelativePathsRule.withinSkillParameter: RuleParameterType.boolean},
-    ),
-    const CheckType(
-      name: SkillNamingRule.ruleName,
-      defaultSeverity: SkillNamingRule.defaultSeverity,
-      help: 'Check if skill name follows the naming conventions set by its parameters.',
-      parameterSchema: {
-        SkillNamingRule.prefixParameter: RuleParameterType.string,
-        SkillNamingRule.maxLengthParameter: RuleParameterType.integer,
-      },
-      parameterConstraints: {
-        SkillNamingRule.prefixParameter: SkillNamingRule.prefixConstraint,
-        SkillNamingRule.maxLengthParameter: SkillNamingRule.maxLengthConstraint,
-      },
-    ),
-    const CheckType(
-      name: TrailingWhitespaceRule.ruleName,
-      defaultSeverity: TrailingWhitespaceRule.defaultSeverity,
-      help: 'Check for trailing whitespace (allows exactly 2 spaces for line breaks).',
-    ),
-    const CheckType(
-      name: ValidYamlMetadataRule.ruleName,
-      defaultSeverity: ValidYamlMetadataRule.defaultSeverity,
-      help: 'Check if YAML metadata is valid.',
-    ),
+    PathDoesNotExistRule.check,
+    AbsolutePathsRule.check,
+    DescriptionLengthRule.check,
+    DisallowedFieldRule.check,
+    FrontmatterInlineCommentRule.check,
+    PreventSkillsShPublishingRule.check,
+    NameFormatRule.check,
+    PublishedSkillNameRule.check,
+    PubArchiveIncludesSkillRule.check,
+    RelativePathsRule.check,
+    SkillNamingRule.check,
+    TrailingWhitespaceRule.check,
+    ValidYamlMetadataRule.check,
   ];
+
+  /// The registered [CheckType] named [name].
+  ///
+  /// Is `null` when no registered check has that name.
+  static CheckType? findCheck(String name) {
+    for (final CheckType check in allChecks) {
+      if (check.name == name) {
+        return check;
+      }
+    }
+    return null;
+  }
 
   /// The names of the built-in rules that implement [FixableRule], which are
   /// the rules `fix:` and `--[no-]<rule>-fix` apply to.
   static final Set<String> fixableRuleNames = {
     for (final CheckType check in allChecks)
-      if (createRule(check.name, check.defaultSeverity) is FixableRule) check.name,
+      if (check.create(check.defaultSeverity, const CustomRuleParameters.empty()) is FixableRule)
+        check.name,
   };
 
-  /// Creates a rule instance by name, or returns null if not a class-based rule.
+  /// Creates the rule named [name] with [severity].
+  ///
+  /// Is `null` when no registered check has that name.
   ///
   /// Throws an [ArgumentError] if a parameter in [parameters] fails
   /// [CheckType.validateParameterValues]. Configuration files and CLI flags
@@ -132,68 +76,18 @@ class RuleRegistry {
     AnalysisSeverity severity, [
     CustomRuleParameters? parameters,
   ]) {
-    _checkParameterValues(name, parameters);
-    switch (name) {
-      case PathDoesNotExistRule.ruleName:
-        RegExp? excludeRegExp;
-        final String? excludePattern = parameters?.getString(PathDoesNotExistRule.excludeParameter);
-        if (excludePattern != null && excludePattern.isNotEmpty) {
-          excludeRegExp = RegExp(excludePattern);
-        }
-        return PathDoesNotExistRule(severity: severity, excludeRegExp: excludeRegExp);
-      case AbsolutePathsRule.ruleName:
-        return AbsolutePathsRule(severity: severity);
-      case DescriptionLengthRule.ruleName:
-        return DescriptionLengthRule(
-          severity: severity,
-          maxLength:
-              parameters?.getInt(DescriptionLengthRule.maxLengthParameter) ??
-              DescriptionLengthRule.maxDescriptionLength,
-        );
-      case DisallowedFieldRule.ruleName:
-        return DisallowedFieldRule(severity: severity);
-      case FrontmatterInlineCommentRule.ruleName:
-        return FrontmatterInlineCommentRule(severity: severity);
-      case PreventSkillsShPublishingRule.ruleName:
-        return PreventSkillsShPublishingRule(severity: severity);
-      case NameFormatRule.ruleName:
-        return NameFormatRule(severity: severity);
-      case PublishedSkillNameRule.ruleName:
-        return PublishedSkillNameRule(
-          severity: severity,
-          packageName: parameters?.getString(PublishedSkillNameRule.packageNameParameter),
-          pubspecPath: parameters?.getString(PublishedSkillNameRule.pubspecPathParameter),
-        );
-      case PubArchiveIncludesSkillRule.ruleName:
-        return PubArchiveIncludesSkillRule(severity: severity);
-      case RelativePathsRule.ruleName:
-        return RelativePathsRule(
-          severity: severity,
-          withinSkill: parameters?.getBool(RelativePathsRule.withinSkillParameter),
-        );
-      case SkillNamingRule.ruleName:
-        return SkillNamingRule(
-          severity: severity,
-          prefix: parameters?.getString(SkillNamingRule.prefixParameter),
-          maxLength: parameters?.getInt(SkillNamingRule.maxLengthParameter),
-        );
-      case TrailingWhitespaceRule.ruleName:
-        return TrailingWhitespaceRule(severity: severity);
-      case ValidYamlMetadataRule.ruleName:
-        return ValidYamlMetadataRule(severity: severity);
-      default:
-        return null;
+    final CheckType? check = findCheck(name);
+    if (check == null) {
+      return null;
     }
-  }
-
-  static void _checkParameterValues(String name, CustomRuleParameters? parameters) {
-    if (parameters == null || parameters.isEmpty) {
-      return;
+    final CustomRuleParameters effectiveParameters =
+        parameters ?? const CustomRuleParameters.empty();
+    if (effectiveParameters.isNotEmpty) {
+      final List<String> errors = check.validateParameterValues(effectiveParameters);
+      if (errors.isNotEmpty) {
+        throw ArgumentError(errors.join('\n'));
+      }
     }
-    final CheckType? check = allChecks.where((CheckType c) => c.name == name).firstOrNull;
-    final List<String> errors = check?.validateParameterValues(parameters) ?? const [];
-    if (errors.isNotEmpty) {
-      throw ArgumentError(errors.join('\n'));
-    }
+    return check.create(severity, effectiveParameters);
   }
 }

@@ -772,7 +772,7 @@ Body''');
         ], workingDirectory: tempDir.path);
 
         final List<String> stderr = await process.stderr.rest.toList();
-        expect(stderr.join('\n'), contains('Configuration file not found'));
+        expect(stderr.join('\n'), startsWith('Error: Configuration file not found ('));
         expect(stderr.join('\n'), contains('non_existent_config.yaml'));
         await process.shouldExit(ExitCode.config.code);
       },
@@ -1540,14 +1540,11 @@ skills_lint:
     });
 
     test('round-trips rule configurations with rich parameter types', () {
-      const check = CheckType(
+      final CheckType check = mockCheckType(
         name: 'custom-rule',
-        defaultSeverity: AnalysisSeverity.disabled,
-        help: 'Mock rule for testing.',
-        parameterSchema: {
+        parameterSchema: const {
           'count': RuleParameterType.integer,
           'enabled': RuleParameterType.boolean,
-          'tags': RuleParameterType.stringList,
           'pattern': RuleParameterType.regExp,
         },
       );
@@ -1573,9 +1570,10 @@ skills_lint:
       final String yamlString = config.toYamlString();
       final Configuration parsed = ConfigParser.parse(yamlString);
 
-      // No RuleParameterType describes an int list or a nested map, so the
-      // parser reports those two parameters but still keeps their values.
+      // No RuleParameterType describes a list or a nested map, so the parser
+      // reports those three parameters but still keeps their values.
       expect(parsed.parsingErrors, [
+        'Global rules: Unrecognized parameter "tags" for rule "custom-rule".',
         'Global rules: Unrecognized parameter "numbers" for rule "custom-rule".',
         'Global rules: Unrecognized parameter "nested" for rule "custom-rule".',
       ]);

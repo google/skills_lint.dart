@@ -21,20 +21,6 @@ class SarifDriver {
     this.rules = const [],
   });
 
-  /// Constructs a [SarifDriver] from a JSON map.
-  factory SarifDriver.fromJson(Map<String, Object?> json) {
-    return SarifDriver(
-      name: (json[keyName] ?? defaultDriverName) as String,
-      version: json[keyVersion] as String?,
-      informationUri: json[keyInformationUri] as String?,
-      rules:
-          (json[keyRules] as List<Object?>?)
-              ?.map((r) => SarifRule.fromJson(r! as Map<String, Object?>))
-              .toList() ??
-          [],
-    );
-  }
-
   /// JSON key for [name].
   static const String keyName = 'name';
 

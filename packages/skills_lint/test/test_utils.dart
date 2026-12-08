@@ -7,18 +7,28 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
+import 'package:skills_lint/src/models/check_type.dart';
+import 'package:skills_lint/src/models/custom_rule_parameters.dart';
+import 'package:skills_lint/src/models/output_format.dart';
+import 'package:skills_lint/src/models/parameter_constraint.dart';
+import 'package:skills_lint/src/models/pub_archive.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
+import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
+import 'package:skills_lint/src/pub_archive_loader.dart';
+import 'package:skills_lint/src/reporters/reporter.dart';
+import 'package:skills_lint/src/skill_writer.dart';
 import 'package:skills_lint/src/suggestions/did_you_mean.dart';
+import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
-import 'package:tar/tar.dart';
+import 'package:tar/tar.dart' show TarEntry, TarHeader, tarWriter;
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 /// Asserts that [instance] serializes via [toJson] to [expectedJson] (or matching map),
 /// and that deserializing via [fromJson] yields an object whose [toJson] output matches [expectedJson]
@@ -170,37 +180,33 @@ Future<ValidationResult> validateFrontmatter(Directory skillDir, String frontmat
   return Validator().validate(skillDir);
 }
 
-/// Constructs an in-memory [SkillContext] data object for unit testing [SkillRule]s.
+/// Builds a [SkillContext] for [directory] by parsing [rawContent] with the
+/// production frontmatter parser.
+///
+/// When [rawContent] is omitted, builds frontmatter from [name] (defaulting to
+/// the basename of [directory]), [description], and optional [compatibility].
+/// Passes [activeDirectoryName] and [pubArchive] through to [parseSkillContext].
 SkillContext createTestSkillContext({
   required Directory directory,
   String? name,
   String description = 'Test',
   String? compatibility,
   String? rawContent,
-  YamlMap? parsedYaml,
-  String? yamlParsingError,
+  String? activeDirectoryName,
+  PubArchive? pubArchive,
 }) {
-  if (yamlParsingError != null) {
-    return SkillContext(
-      directory: directory,
-      rawContent: rawContent ?? '',
-      yamlParsingError: yamlParsingError,
-    );
-  }
-  if (rawContent != null && parsedYaml != null) {
-    return SkillContext(directory: directory, rawContent: rawContent, parsedYaml: parsedYaml);
-  }
-  final String effectiveName = name ?? p.basename(directory.path);
-  final String effectiveRawContent =
+  final String content =
       rawContent ??
-      buildFrontmatter(name: effectiveName, description: description, compatibility: compatibility);
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(effectiveRawContent);
-  final YamlMap effectiveParsedYaml =
-      parsedYaml ?? (match != null ? loadYaml(match.group(1)!) as YamlMap : YamlMap());
-  return SkillContext(
-    directory: directory,
-    rawContent: effectiveRawContent,
-    parsedYaml: effectiveParsedYaml,
+      buildFrontmatter(
+        name: name ?? p.basename(directory.path),
+        description: description,
+        compatibility: compatibility,
+      );
+  return parseSkillContext(
+    directory,
+    content,
+    activeDirectoryName: activeDirectoryName,
+    pubArchive: pubArchive,
   );
 }
 
@@ -245,17 +251,35 @@ class FakePub {
 
 /// A custom rule that finds nothing, for checking how its name is handled.
 class QuietRule extends SkillRule {
-  QuietRule({this.name = 'my-custom-rule'});
+  QuietRule({this.name = 'my-custom-rule', this.severity = AnalysisSeverity.disabled});
 
   @override
   final String name;
 
   @override
-  AnalysisSeverity get severity => AnalysisSeverity.disabled;
+  final AnalysisSeverity severity;
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async => const [];
 }
+
+/// Builds a [CheckType] backed by [QuietRule] for tests that register a mock
+/// check.
+CheckType mockCheckType({
+  required String name,
+  AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled,
+  String help = 'Mock rule for testing.',
+  Map<String, RuleParameterType> parameterSchema = const {},
+  Map<String, ParameterConstraint> parameterConstraints = const {},
+}) => CheckType(
+  name: name,
+  defaultSeverity: defaultSeverity,
+  help: help,
+  parameterSchema: parameterSchema,
+  parameterConstraints: parameterConstraints,
+  create: (AnalysisSeverity severity, CustomRuleParameters _) =>
+      QuietRule(name: name, severity: severity),
+);
 
 /// Matches a message that reports [name] as unknown, in the section labeled
 /// [section], and suggesting [suggestions].
@@ -316,3 +340,35 @@ String billionLaughs({required bool flowStyle}) {
   buffer.writeln('description: *${levels[levels.length - 1]}');
   return buffer.toString();
 }
+
+/// Builds a [ValidationSession] with quiet text defaults and an empty
+/// [Configuration].
+ValidationSession createTestSession({
+  Configuration config = const Configuration(),
+  Map<String, RuleConfigPatch> resolvedRuleConfigs = const {},
+  String? ignoreFileOverride,
+  List<SkillRule> customRules = const [],
+  bool printWarnings = true,
+  bool fastFail = false,
+  bool quiet = true,
+  bool generateBaseline = false,
+  bool fix = false,
+  bool fixApply = false,
+  OutputFormat format = OutputFormat.text,
+  PubArchiveLoader? pubArchiveLoader,
+  SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
+}) => ValidationSession(
+  config: config,
+  resolvedRuleConfigs: resolvedRuleConfigs,
+  ignoreFileOverride: ignoreFileOverride,
+  customRules: customRules,
+  printWarnings: printWarnings,
+  fastFail: fastFail,
+  quiet: quiet,
+  generateBaseline: generateBaseline,
+  fix: fix,
+  fixApply: fixApply,
+  format: format,
+  pubArchiveLoader: pubArchiveLoader,
+  skillWriter: skillWriter,
+);

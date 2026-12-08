@@ -56,8 +56,8 @@ void main() {
     });
 
     absolute_paths.defineCliTests();
-    cli_integration.main();
-    example_fixtures.main();
+    cli_integration.defineCliTests();
+    example_fixtures.defineCliTests();
     config_file.defineCliTests();
     description_length_limit.defineCliTests();
     ignore_file_errors.defineCliTests();

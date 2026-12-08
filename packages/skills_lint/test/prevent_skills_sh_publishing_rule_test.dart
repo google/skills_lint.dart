@@ -9,12 +9,16 @@ import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/prevent_skills_sh_publishing_rule.dart';
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
+
+import 'test_utils.dart';
 
 void main() {
   group('PreventSkillsShPublishingRule', () {
     test('flags when YAML frontmatter is completely missing', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
+      // Constructs SkillContext directly to produce parsedYaml == null without
+      // a yamlParsingError (the missing-SKILL.md state); parseSkillContext sets
+      // yamlParsingError for non-frontmatter text.
       final context = SkillContext(
         directory: Directory('dummy'),
         rawContent: 'Just some text, no frontmatter.',
@@ -28,10 +32,9 @@ void main() {
 
     test('returns no errors when there is a YAML parsing error', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent: '---\ninvalid: yaml: : mapping\n---\n',
-        yamlParsingError: 'YAML parsing error details',
       );
 
       final List<ValidationError> errors = await rule.validate(context);
@@ -41,10 +44,9 @@ void main() {
 
     test('flags when metadata field is missing', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent: '---\nname: my-skill\ndescription: Test\n---\n',
-        parsedYaml: loadYaml('name: my-skill\ndescription: Test\n') as YamlMap,
       );
 
       final List<ValidationError> errors = await rule.validate(context);
@@ -55,12 +57,9 @@ void main() {
 
     test('flags when metadata is not a map', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final parsed =
-          loadYaml('name: my-skill\ndescription: Test\nmetadata: "some string"\n') as YamlMap;
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent: '---\nname: my-skill\ndescription: Test\nmetadata: "some string"\n---\n',
-        parsedYaml: parsed,
       );
 
       final List<ValidationError> errors = await rule.validate(context);
@@ -71,12 +70,9 @@ void main() {
 
     test('flags when metadata internal is false', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final parsed =
-          loadYaml('name: my-skill\ndescription: Test\nmetadata:\n  internal: false\n') as YamlMap;
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent: '---\nname: my-skill\ndescription: Test\nmetadata:\n  internal: false\n---\n',
-        parsedYaml: parsed,
       );
 
       final List<ValidationError> errors = await rule.validate(context);
@@ -90,12 +86,9 @@ void main() {
 
     test('flags when metadata internal is a string', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final parsed =
-          loadYaml('name: my-skill\ndescription: Test\nmetadata:\n  internal: "True"\n') as YamlMap;
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent: '---\nname: my-skill\ndescription: Test\nmetadata:\n  internal: "True"\n---\n',
-        parsedYaml: parsed,
       );
 
       final List<ValidationError> errors = await rule.validate(context);
@@ -106,14 +99,10 @@ void main() {
 
     test('flags when metadata internal is a string with whitespace', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final parsed =
-          loadYaml('name: my-skill\ndescription: Test\nmetadata:\n  internal: "  True  "\n')
-              as YamlMap;
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent:
             '---\nname: my-skill\ndescription: Test\nmetadata:\n  internal: "  True  "\n---\n',
-        parsedYaml: parsed,
       );
 
       final List<ValidationError> errors = await rule.validate(context);
@@ -124,12 +113,9 @@ void main() {
 
     test('passes when metadata internal is true', () async {
       final rule = PreventSkillsShPublishingRule(severity: AnalysisSeverity.warning);
-      final parsed =
-          loadYaml('name: my-skill\ndescription: Test\nmetadata:\n  internal: true\n') as YamlMap;
-      final context = SkillContext(
+      final SkillContext context = createTestSkillContext(
         directory: Directory('dummy'),
         rawContent: '---\nname: my-skill\ndescription: Test\nmetadata:\n  internal: true\n---\n',
-        parsedYaml: parsed,
       );
 
       final List<ValidationError> errors = await rule.validate(context);

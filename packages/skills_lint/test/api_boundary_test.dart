@@ -95,5 +95,33 @@ void main() {
 
       expect(reportedDefaults, containsAll(['.claude/skills', '.agents/skills']));
     });
+
+    test('firstRunGuideMsg is a const String with the expected guide text', () {
+      const String guide = firstRunGuideMsg;
+      expect(
+        guide,
+        equals('''
+skills_lint: a linter for Agent Skills (SKILL.md).
+
+No skills were found to validate. Get started in one of three ways:
+
+  1. Lint a single skill directory:
+       dart run skills_lint --skill ./path/to/my-skill
+
+  2. Lint every skill under a root directory:
+       dart run skills_lint --skills-directory ./path/to/skills-root
+
+  3. Drop a skill into one of the auto-discovered default paths
+     (relative to the current directory) and re-run with no flags:
+       .claude/skills/<my-skill>/SKILL.md
+       .agents/skills/<my-skill>/SKILL.md
+
+For repo-wide config, create skills_lint.yaml with a
+`skills_lint.directories` entry.
+
+Spec: https://agentskills.io/specification
+Run with --help to see every flag.'''),
+      );
+    });
   });
 }

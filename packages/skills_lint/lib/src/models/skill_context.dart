@@ -6,13 +6,28 @@
 library;
 
 import 'dart:io';
+
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 import 'pub_archive.dart';
+import 'skill_frontmatter.dart';
 import 'source_region.dart';
+
+/// Copy of [context] with [SkillContext.activeDirectoryName] set to
+/// [activeDirectoryName].
+@internal
+SkillContext withActiveDirectoryName(SkillContext context, String activeDirectoryName) =>
+    SkillContext(
+      directory: context.directory,
+      rawContent: context.rawContent,
+      parsedYaml: context.parsedYaml,
+      yamlParsingError: context.yamlParsingError,
+      activeDirectoryName: activeDirectoryName,
+      pubArchive: context.pubArchive,
+    );
 
 /// Context provided to [SkillRule]s during validation.
 class SkillContext {
@@ -36,7 +51,9 @@ class SkillContext {
 
   /// Regex to match the YAML frontmatter in SKILL.md.
   static final RegExp skillStartRegex = RegExp(
-    r'^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)',
+    r'^'
+    '${SkillFrontmatter.openingDelimiterPattern}'
+    '${SkillFrontmatter.bodyAndClosingDelimiterPattern}',
     dotAll: true,
   );
 
@@ -77,18 +94,6 @@ class SkillContext {
     return _sourceFile.getLine(clampedOffset) + 1;
   }
 
-  /// The raw YAML frontmatter text and its 0-based start offset in
-  /// [rawContent], or `null` if [rawContent] has no frontmatter block.
-  @internal
-  ({String content, int offset})? get frontmatterSlice {
-    final RegExpMatch? match = skillStartRegex.firstMatch(rawContent);
-    if (match == null) {
-      return null;
-    }
-    final String yamlStr = match.group(1)!;
-    return (content: yamlStr, offset: rawContent.indexOf(yamlStr, match.start));
-  }
-
   /// Resolves the 1-based [SourceRegion] in [rawContent] for a given [YamlNode].
   ///
   /// Calculates the absolute character offsets of [node] by combining the frontmatter
@@ -99,14 +104,13 @@ class SkillContext {
     if (node == null) {
       return null;
     }
-    final ({String content, int offset})? frontmatter = frontmatterSlice;
-    if (frontmatter == null) {
+    final FrontmatterBlock? block = SkillFrontmatter.find(rawContent);
+    if (block == null) {
       return null;
     }
-    final int yamlOffset = frontmatter.offset;
-    final int startLine = offsetToLine(yamlOffset + node.span.start.offset);
+    final int startLine = offsetToLine(block.yamlOffset + node.span.start.offset);
     final int startColumn = node.span.start.column + 1;
-    final int endLine = offsetToLine(yamlOffset + node.span.end.offset);
+    final int endLine = offsetToLine(block.yamlOffset + node.span.end.offset);
     final int endColumn = node.span.end.column + 1;
     return SourceRegion(
       startLine: startLine,

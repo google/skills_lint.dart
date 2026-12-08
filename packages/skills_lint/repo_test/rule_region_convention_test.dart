@@ -18,7 +18,6 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/output_format.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
@@ -103,20 +102,11 @@ Future<List<ValidationError>> _validateFixture() async {
         '- [Absolute]($absoluteLink)\n',
   );
 
-  final session = ValidationSession(
-    config: const Configuration(),
+  final ValidationSession session = createTestSession(
     resolvedRuleConfigs: {
       for (final String rule in RuleRegistry.ruleNames)
         rule: const RuleConfigPatch(severity: AnalysisSeverity.error),
     },
-    ignoreFileOverride: null,
-    customRules: const [],
-    printWarnings: true,
-    fastFail: false,
-    quiet: true,
-    generateBaseline: false,
-    fix: false,
-    fixApply: false,
     // The JSON reporter writes only when the session completes, so the test
     // prints nothing.
     format: OutputFormat.json,

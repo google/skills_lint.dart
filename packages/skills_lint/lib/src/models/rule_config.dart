@@ -4,7 +4,6 @@
 
 import 'package:meta/meta.dart';
 
-import '../config_parser.dart';
 import '../config_serializer.dart';
 import 'analysis_severity.dart';
 import 'custom_rule_parameters.dart';
@@ -17,14 +16,20 @@ class RuleConfig {
     : parameters = parameters ?? const CustomRuleParameters.empty(),
       mayFix = mayFix ?? defaultMayFix;
 
+  /// YAML key for a rule's [severity] in a rule configuration map.
+  static const String keySeverity = 'severity';
+
+  /// YAML key for a rule's [mayFix] setting in a rule configuration map.
+  static const String keyFix = 'fix';
+
+  /// The value of [mayFix] when no configuration sets it.
+  static const bool defaultMayFix = true;
+
   final AnalysisSeverity severity;
   final CustomRuleParameters parameters;
 
   /// Whether `--fix` may run this rule's fix.
   final bool mayFix;
-
-  /// The value of [mayFix] when no configuration sets it.
-  static const bool defaultMayFix = true;
 
   /// Converts this rule configuration into its YAML representation (String severity or Map).
   Object toYaml() {
@@ -34,11 +39,10 @@ class RuleConfig {
       return severity.name;
     }
     return <String, Object?>{
-      ConfigParser.severityKey: severity.name,
-      if (mayFix != defaultMayFix) ConfigParser.fixKey: mayFix,
+      keySeverity: severity.name,
+      if (mayFix != defaultMayFix) keyFix: mayFix,
       for (final MapEntry<String, Object?> entry in parameters.params.entries)
-        if (entry.key != ConfigParser.severityKey && entry.key != ConfigParser.fixKey)
-          entry.key: entry.value,
+        if (entry.key != keySeverity && entry.key != keyFix) entry.key: entry.value,
     };
   }
 
@@ -74,11 +78,11 @@ class RuleConfigPatch {
       return severity?.name ?? <String, Object?>{};
     }
     return <String, Object?>{
-      if (severity != null) ConfigParser.severityKey: severity!.name,
-      if (mayFix != null) ConfigParser.fixKey: mayFix,
+      if (severity != null) RuleConfig.keySeverity: severity!.name,
+      if (mayFix != null) RuleConfig.keyFix: mayFix,
       for (final MapEntry<String, Object?> entry
           in params?.params.entries ?? const <MapEntry<String, Object?>>[])
-        if (entry.key != ConfigParser.severityKey && entry.key != ConfigParser.fixKey)
+        if (entry.key != RuleConfig.keySeverity && entry.key != RuleConfig.keyFix)
           entry.key: entry.value,
     };
   }

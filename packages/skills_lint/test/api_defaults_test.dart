@@ -403,17 +403,7 @@ skills_lint:
         ],
       );
 
-      final session = ValidationSession(
-        config: config,
-        ignoreFileOverride: null,
-        customRules: [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-      );
+      final ValidationSession session = createTestSession(config: config);
 
       // Parent path should have parent rules applied
       final Map<String, RuleConfig> parentRules = session.resolveRuleConfigsForPath(
@@ -454,17 +444,7 @@ skills_lint:
         ],
       );
 
-      final session = ValidationSession(
-        config: config,
-        ignoreFileOverride: null,
-        customRules: [],
-        printWarnings: true,
-        fastFail: false,
-        quiet: true,
-        generateBaseline: false,
-        fix: false,
-        fixApply: false,
-      );
+      final ValidationSession session = createTestSession(config: config);
 
       // A configuration built in memory holds a relative ignore file, so the
       // session anchors it to the working directory.
@@ -497,17 +477,7 @@ skills_lint:
       ],
     );
 
-    final session = ValidationSession(
-      config: config,
-      ignoreFileOverride: null,
-      customRules: [],
-      printWarnings: true,
-      fastFail: false,
-      quiet: true,
-      generateBaseline: false,
-      fix: false,
-      fixApply: false,
-    );
+    final ValidationSession session = createTestSession(config: config);
 
     // 1. Evaluate relative input: 'skills/my-skill'
     final Map<String, RuleConfig> relativeRules = session.resolveRuleConfigsForPath(

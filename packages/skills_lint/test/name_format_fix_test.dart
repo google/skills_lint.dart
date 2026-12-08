@@ -6,10 +6,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/skill_context.dart';
+import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
+import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -17,32 +18,11 @@ import 'test_utils.dart';
 String _skillMd({String name = 'Old_Name'}) => '${buildFrontmatter(name: name)}body\n';
 
 Future<String> _fix(String dirName) => NameFormatRule().fix(
-  SkillContext(directory: Directory(p.join('skills', dirName)), rawContent: _skillMd()),
+  createTestSkillContext(directory: Directory(p.join('skills', dirName)), rawContent: _skillMd()),
 );
 
 void main() {
-  group('NameFormatRule.skillNameOf', () {
-    for (final (String name, String text) in [
-      ('123', '123'),
-      ('true', 'true'),
-      ('1e3', '1e3'),
-      ('0x1f', '0x1f'),
-      ("'123'", '123'),
-    ]) {
-      test('reads name: $name as "$text"', () {
-        final SkillContext context = createTestSkillContext(
-          directory: Directory(p.join('skills', 'my-skill')),
-          name: name,
-        );
-
-        expect(NameFormatRule.skillNameOf(NameFormatRule.getNameNode(context.parsedYaml!)), text);
-      });
-    }
-
-    test('trims the trailing spaces of a scalar that ends the document', () {
-      expect(NameFormatRule.skillNameOf(loadYamlNode('1e3   ')), '1e3');
-    });
-
+  group('NameFormatRule.validate', () {
     for (final name in ['1e3', '0x1f']) {
       test('lets validate pass name: $name in directory "$name"', () async {
         final SkillContext context = createTestSkillContext(
@@ -53,10 +33,37 @@ void main() {
         expect(await NameFormatRule().validate(context), isEmpty);
       });
     }
+
+    for (final (String raw, String untagged) in [
+      ('!!int 7', '7'),
+      ('!!bool true', 'true'),
+      ('!!float 1e3', '1e3'),
+      ('!local 8', '8'),
+    ]) {
+      test('reads tagged name $raw as "$untagged"', () async {
+        final SkillContext matching = createTestSkillContext(
+          directory: Directory(p.join('skills', untagged)),
+          name: raw,
+        );
+        expect(await NameFormatRule().validate(matching), isEmpty, reason: 'matching $raw');
+
+        final SkillContext mismatched = createTestSkillContext(
+          directory: Directory(p.join('skills', 'other-skill')),
+          name: raw,
+        );
+        final List<ValidationError> errors = await NameFormatRule().validate(mismatched);
+        expect(errors, hasLength(1), reason: 'mismatched $raw');
+        expect(
+          errors.single.message,
+          contains('Frontmatter `name` "$untagged" does not match'),
+          reason: 'mismatched $raw',
+        );
+      });
+    }
   });
 
   group('NameFormatRule.fix', () {
-    for (final String dirName in ['my-skill', 'a1-b2', 'a' * NameFormatRule.maxNameLength]) {
+    for (final String dirName in ['my-skill', 'a1-b2', 'a' * maxSkillNameLength]) {
       test('sets name to directory name "$dirName", a valid skill name', () async {
         expect(await _fix(dirName), _skillMd(name: dirName));
       });
@@ -69,7 +76,7 @@ void main() {
       'a--b',
       '-',
       '---',
-      'a' * (NameFormatRule.maxNameLength + 1),
+      'a' * (maxSkillNameLength + 1),
       'My Skill #1',
       'a: b',
       '~',
@@ -95,7 +102,7 @@ void main() {
       for (final dirName in ['my-skill', '123']) {
         test('keeps the $quote quotes around name when setting it to "$dirName"', () async {
           final String fixed = await NameFormatRule().fix(
-            SkillContext(
+            createTestSkillContext(
               directory: Directory(p.join('skills', dirName)),
               rawContent: _skillMd(name: '${quote}old$quote'),
             ),

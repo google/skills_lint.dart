@@ -7,53 +7,27 @@ library;
 
 import 'dart:io';
 
-import 'package:args/args.dart';
 import 'package:io/io.dart' show ExitCode;
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
-import 'package:yaml/yaml.dart';
 
+import 'cli_options.dart';
 import 'config_parser.dart';
-import 'feature/yaml/yaml_limits.dart';
+import 'config_source.dart';
+import 'logger.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
-import 'models/check_type.dart';
-import 'models/custom_rule_parameters.dart';
 import 'models/output_format.dart';
 import 'models/rule_config.dart';
-import 'models/rule_parameter_type.dart';
 import 'models/skill_rule.dart';
 import 'models/validation_target.dart';
 import 'path_utils.dart';
-import 'rule_registry.dart';
+import 'reporters/error_prefixes.dart';
 import 'validation_session.dart';
 import 'version.dart';
 
-export 'models/output_format.dart';
-export 'validation_session.dart';
-
-final _log = Logger('skills_lint');
-
-const _printWarningsFlag = 'print-warnings';
-const _fastFailFlag = 'fast-fail';
-const _quietFlag = 'quiet';
-const _skillsDirectoryFlag = 'skills-directory';
-const _skillOption = 'skill';
-const _ignoreFileOption = 'ignore-file';
-const _ignoreConfigFlag = 'ignore-config';
-const _generateBaselineFlag = 'generate-baseline';
-const _fixFlag = 'fix';
-const _dryRunFlag = 'dry-run';
-// TODO(reidbaker): Remove deprecated --fix-apply CLI flag on next major version bump. #73
-const _fixApplyFlag = 'fix-apply';
-const _allowMisconfiguredKeysFlag = 'allow-misconfigured-keys';
-const _configOption = 'config';
-const _versionFlag = 'version';
-
-const _formatOption = 'format';
-const _formatText = 'text';
-const _formatJson = 'json';
-const _formatSarif = 'sarif';
+const String _defaultClaudeSkillsDir = '.claude/skills';
+const String _defaultAgentsSkillsDir = '.agents/skills';
 
 /// User-visible notice that the `--fix-apply` alias is deprecated.
 ///
@@ -66,7 +40,8 @@ const fixApplyDeprecationMsg =
 /// Welcoming first-run guide shown when no args are passed and no default
 /// skills directory exists. Exposed so integration tests can assert the
 /// exact greeting (drift here changes the new-user experience).
-const firstRunGuideMsg = '''
+const firstRunGuideMsg =
+    '''
 skills_lint: a linter for Agent Skills (SKILL.md).
 
 No skills were found to validate. Get started in one of three ways:
@@ -79,10 +54,10 @@ No skills were found to validate. Get started in one of three ways:
 
   3. Drop a skill into one of the auto-discovered default paths
      (relative to the current directory) and re-run with no flags:
-       .claude/skills/<my-skill>/SKILL.md
-       .agents/skills/<my-skill>/SKILL.md
+       $_defaultClaudeSkillsDir/<my-skill>/SKILL.md
+       $_defaultAgentsSkillsDir/<my-skill>/SKILL.md
 
-For repo-wide config, create skills_lint.yaml with a
+For repo-wide config, create $defaultConfigFileName with a
 `skills_lint.directories` entry.
 
 Spec: https://agentskills.io/specification
@@ -100,133 +75,35 @@ void _setupLogger() {
   });
 }
 
-/// A CLI option condition built from a registered [Option] (a boolean flag
-/// with optional deprecated flag aliases, or a single-valued option matched
-/// against a specific value) that participates in an incompatible flag set.
-typedef _FlagCondition = ({Option option, String? value, List<Option> aliases});
-
-/// A set of mutually exclusive CLI flags with the user-facing explanation and
-/// next-step guidance shown when every flag in the set is active.
-typedef _IncompatibleFlagSet = ({List<_FlagCondition> flags, String reason, String guidance});
-
-_FlagCondition _flagCondition(Option option, {String? value, List<Option> aliases = const []}) =>
-    (option: option, value: value, aliases: aliases);
-
-/// Builds the sets of CLI flags that cannot be combined from the [Option]
-/// definitions registered on [parser].
-List<_IncompatibleFlagSet> _incompatibleFlagSets(ArgParser parser) {
-  Option optionOf(String name) => parser.options[name]!;
-
-  final Option fixOption = optionOf(_fixFlag);
-  final Option fixApplyOption = optionOf(_fixApplyFlag);
-  final Option formatOption = optionOf(_formatOption);
-  final Option fastFailOption = optionOf(_fastFailFlag);
-  final Option generateBaselineOption = optionOf(_generateBaselineFlag);
-
-  return [
-    for (final OutputFormat format in OutputFormat.values)
-      if (hasInvalidFixFormatCombination(fix: true, format: format))
-        (
-          flags: [
-            _flagCondition(fixOption, aliases: [fixApplyOption]),
-            _flagCondition(formatOption, value: format.name),
-          ],
-          reason: 'applying fixes modifies files described by the report.',
-          guidance: 'Drop --${fixOption.name}, or use --${formatOption.name}=$_formatText.',
-        ),
-    (
-      flags: [_flagCondition(fastFailOption), _flagCondition(generateBaselineOption)],
-      reason: 'generating a baseline must validate every skill.',
-      guidance:
-          'Drop --${fastFailOption.name} to write a baseline, or drop '
-          '--${generateBaselineOption.name} to stop on the first failing skill.',
-    ),
-  ];
-}
-
-/// Whether [condition] is active in parsed CLI [results].
-bool _isFlagActive(ArgResults results, _FlagCondition condition) {
-  if (condition.option.isFlag) {
-    return results.flag(condition.option.name) ||
-        condition.aliases.any((Option alias) => results.flag(alias.name));
-  }
-  return results.option(condition.option.name) == condition.value;
-}
-
-/// First incompatible CLI flag set active in [results].
-///
-/// Is `null` when all flags in [results] are compatible.
-_IncompatibleFlagSet? _findIncompatibleFlagSet(ArgParser parser, ArgResults results) {
-  for (final _IncompatibleFlagSet set in _incompatibleFlagSets(parser)) {
-    if (set.flags.every((_FlagCondition condition) => _isFlagActive(results, condition))) {
-      return set;
-    }
-  }
-  return null;
-}
-
-/// CLI spelling of [condition] for user-facing error messages.
-String _formatFlag(_FlagCondition condition) => condition.option.isFlag
-    ? '--${condition.option.name}'
-    : '--${condition.option.name}=${condition.value}';
-
-/// User-facing error message explaining why [conflict] cannot be combined.
-String _formatIncompatibleFlagError(_IncompatibleFlagSet conflict) {
-  final List<String> flagNames = [
-    for (final _FlagCondition condition in conflict.flags) _formatFlag(condition),
-  ];
-  final String combined = switch (flagNames) {
-    [final String first, final String second] => '$first with $second',
-    _ => flagNames.join(', '),
-  };
-  return 'Cannot combine $combined: ${conflict.reason} ${conflict.guidance}';
-}
-
 /// Main entrypoint execution logic for the CLI tool.
 ///
 /// Parses arguments and runs validation on the specified directory.
 Future<void> runApp(List<String> args) async {
   _setupLogger();
 
-  const helpFlag = 'help';
-  final ArgParser parser = createArgParser(helpFlag);
-
-  final ArgResults results;
-  final Map<String, RuleConfigPatch> resolvedRuleConfigs;
-  final String formatStr;
-  final OutputFormat format;
-
-  try {
-    results = parser.parse(args);
-    formatStr = results[_formatOption] as String? ?? _formatText;
-    format = OutputFormat.fromString(formatStr);
-
-    if (results[_versionFlag] as bool) {
+  final CliOptions options;
+  switch (parseCliArgs(args)) {
+    case ShowVersion():
       stdout.writeln(packageVersion);
       return;
-    }
-    if (results[helpFlag] as bool) {
-      _printUsage(parser);
+    case ShowUsage():
+      stdout.writeln(cliUsageText());
       return;
-    }
-    resolvedRuleConfigs = resolveRuleConfigsFromCli(results);
-  } on FormatException catch (e) {
-    // ArgParserException (a FormatException) for unknown flags or disallowed
-    // values, and FormatException from resolveRuleConfigsFromCli for invalid
-    // rule parameter values.
-    _printUsage(parser, e.toString());
-    exitCode = ExitCode.usage.code;
-    return;
+    case CliUsageError(:final String message):
+      _printUsageError(message);
+      exitCode = ExitCode.usage.code;
+      return;
+    case RunCli(options: final CliOptions parsed):
+      options = parsed;
   }
 
-  final _IncompatibleFlagSet? flagConflict = _findIncompatibleFlagSet(parser, results);
-  if (flagConflict != null) {
-    _printUsage(parser, _formatIncompatibleFlagError(flagConflict));
-    exitCode = ExitCode.usage.code;
-    return;
-  }
-
-  final Configuration? config = await _loadConfig(results, format: format);
+  final Configuration? config = await _loadConfig(
+    configPath: options.configPath,
+    ignoreConfig: options.ignoreConfig,
+    allowMisconfiguredKeys: options.allowMisconfiguredKeys,
+    quiet: options.quiet,
+    format: options.format,
+  );
   if (config == null) {
     // Errors in a skill exit with 1. Configuration errors exit with 78, so
     // callers can tell the two apart.
@@ -234,49 +111,28 @@ Future<void> runApp(List<String> args) async {
     return;
   }
 
-  // Do not resolve these paths here. [validateSkillsInternal] anchors them in
-  // one place, so a flag and a programmatic call resolve the same string to
-  // the same directory.
-  final skillDirPaths = results[_skillsDirectoryFlag] as List<String>;
-  final individualSkillPaths = results[_skillOption] as List<String>;
-
-  final printWarnings = results[_printWarningsFlag] as bool;
-  final fastFail = results[_fastFailFlag] as bool;
-  final quiet = results[_quietFlag] as bool;
-  final generateBaseline = results[_generateBaselineFlag] as bool;
-  final fixFlag = results[_fixFlag] as bool;
-  final dryRun = results[_dryRunFlag] as bool;
-  final fixApplyAlias = results[_fixApplyFlag] as bool;
-
-  if (fixApplyAlias) {
+  if (options.usedDeprecatedFixApply) {
     stderr.writeln(fixApplyDeprecationMsg);
   }
 
-  // --fix writes fixes to disk; pair with --dry-run to preview without
-  // writing. --fix-apply is a deprecated alias for --fix that still
-  // writes (with a deprecation notice on stderr above).
-  final bool fix = fixFlag && dryRun;
-  final bool fixApply = (fixFlag && !dryRun) || fixApplyAlias;
-
-  final String? ignoreFileOverride = results.wasParsed(_ignoreFileOption)
-      ? results[_ignoreFileOption] as String?
-      : null;
-
+  // Do not resolve target paths here. [validateSkillsInternal] anchors them in
+  // one place, so a flag and a programmatic call resolve the same string to
+  // the same directory.
   var success = false;
   try {
     success = await validateSkillsInternal(
-      skillDirPaths: skillDirPaths,
-      individualSkillPaths: individualSkillPaths,
-      resolvedRuleConfigs: resolvedRuleConfigs,
-      printWarnings: printWarnings,
-      fastFail: fastFail,
-      quiet: quiet,
-      generateBaseline: generateBaseline,
-      fix: fix,
-      fixApply: fixApply,
-      ignoreFileOverride: ignoreFileOverride,
+      skillDirPaths: options.skillDirPaths,
+      individualSkillPaths: options.individualSkillPaths,
+      resolvedRuleConfigs: options.resolvedRuleConfigs,
+      printWarnings: options.printWarnings,
+      fastFail: options.fastFail,
+      quiet: options.quiet,
+      generateBaseline: options.generateBaseline,
+      fix: options.previewFixes,
+      fixApply: options.writeFixes,
+      ignoreFileOverride: options.ignoreFileOverride,
       config: config,
-      format: format,
+      format: options.format,
     );
     if (success) {
       exitCode = 0;
@@ -284,7 +140,7 @@ Future<void> runApp(List<String> args) async {
       exitCode = 1;
     }
   } on MissingDefaultsException catch (_) {
-    if (format != OutputFormat.text) {
+    if (options.format != OutputFormat.text) {
       stderr.writeln(firstRunGuideMsg);
     } else {
       stdout.writeln(firstRunGuideMsg);
@@ -293,163 +149,41 @@ Future<void> runApp(List<String> args) async {
   }
 }
 
-/// Creates the [ArgParser] for the CLI, adding all supported flags and options.
-///
-/// Dynamically adds flags for all registered rules in [RuleRegistry].
-@visibleForTesting
-ArgParser createArgParser(String helpFlag) {
-  final parser = ArgParser()
-    ..addFlag(helpFlag, abbr: 'h', negatable: false, help: 'Show usage information.')
-    ..addFlag(
-      _versionFlag,
-      negatable: false,
-      help: 'Print the skills_lint version and exit. All other flags are ignored.',
-    )
-    ..addFlag(_printWarningsFlag, abbr: 'w', defaultsTo: true, help: 'Print validation warnings.');
-
-  // Dynamically add flags for all registered rules.
-  for (final CheckType check in RuleRegistry.allChecks) {
-    parser.addFlag(
-      check.name,
-      defaultsTo: check.defaultSeverity != AnalysisSeverity.disabled,
-      help: check.help,
-    );
-
-    if (RuleRegistry.fixableRuleNames.contains(check.name)) {
-      parser.addFlag(
-        check.parameterFlag(ConfigParser.fixKey),
-        defaultsTo: RuleConfig.defaultMayFix,
-        help: "Let --fix change files for rule '${check.name}'.",
-      );
-    }
-
-    // Register namespaced delegated parameters
-    for (final String paramName in check.parameterSchema.keys) {
-      final RuleParameterType expectedType = check.parameterSchema[paramName]!;
-      if (expectedType == RuleParameterType.stringList) {
-        parser.addMultiOption(
-          check.parameterFlag(paramName),
-          help: "Override parameter '$paramName' list for rule '${check.name}'.",
-        );
-      } else {
-        parser.addOption(
-          check.parameterFlag(paramName),
-          help: "Override parameter '$paramName' for rule '${check.name}'.",
-        );
-      }
-    }
-  }
-
-  parser
-    ..addFlag(
-      _fastFailFlag,
-      negatable: false,
-      help:
-          'Fail immediately on the first skill validation error. '
-          'Cannot be combined with --$_generateBaselineFlag.',
-    )
-    ..addFlag(
-      _quietFlag,
-      abbr: 'q',
-      negatable: false,
-      help: 'Quiet mode (only print errors and warnings).',
-    )
-    ..addMultiOption(
-      _skillsDirectoryFlag,
-      abbr: 'd',
-      help: 'Path to a skills directory to validate. Can be specified multiple times.',
-    )
-    ..addMultiOption(
-      _skillOption,
-      abbr: 's',
-      help: 'Path to an individual skill directory to validate. Can be specified multiple times.',
-    )
-    ..addOption(_ignoreFileOption, help: 'Path to a JSON file listing lints to ignore for the run.')
-    ..addFlag(
-      _generateBaselineFlag,
-      negatable: false,
-      help: 'Write all current errors into $defaultIgnoreFileName to ignore on future runs.',
-    )
-    ..addFlag(
-      _ignoreConfigFlag,
-      negatable: false,
-      help: 'Ignore the YAML configuration file entirely.',
-    )
-    ..addFlag(
-      _fixFlag,
-      negatable: false,
-      help: 'Write fixes for failing lints to disk. Combine with --dry-run to preview.',
-    )
-    ..addFlag(
-      _dryRunFlag,
-      negatable: false,
-      help: 'When passed with --fix, preview proposed changes without writing.',
-    )
-    // help: omitted — flag is hide: true so --help skips it anyway.
-    // Adopters who hit it still get the runtime deprecation notice
-    // on stderr (see fixApplyDeprecationMsg above).
-    ..addFlag(_fixApplyFlag, negatable: false, hide: true)
-    ..addFlag(
-      _allowMisconfiguredKeysFlag,
-      negatable: false,
-      hide: true,
-      help: 'Allow misconfigured keys in skills_lint.yaml.',
-    )
-    ..addOption(
-      _configOption,
-      abbr: 'c',
-      help: 'Path to a custom configuration file (defaults to skills_lint.yaml).',
-    )
-    ..addOption(
-      _formatOption,
-      allowed: [_formatText, _formatJson, _formatSarif],
-      defaultsTo: _formatText,
-      help: 'Specifies the output format for validation diagnostics.',
-      allowedHelp: {
-        _formatText: 'Standard human-readable terminal output.',
-        _formatJson: 'Machine-readable raw JSON array of validation results.',
-        _formatSarif: 'Standard SARIF 2.1.0 JSON document for CI / GitHub Code Scanning.',
-      },
-    );
-
-  return parser;
-}
-
-Future<Configuration?> _loadConfig(
-  ArgResults results, {
-  OutputFormat format = OutputFormat.text,
+Future<Configuration?> _loadConfig({
+  required String? configPath,
+  required bool ignoreConfig,
+  required bool allowMisconfiguredKeys,
+  required bool quiet,
+  required OutputFormat format,
 }) async {
-  final ignoreConfig = results[_ignoreConfigFlag] as bool;
   final Configuration config;
   if (ignoreConfig) {
     config = const Configuration();
   } else {
     try {
-      final configPath = results[_configOption] as String?;
       config = await ConfigParser.loadConfig(path: configPath);
     } on FileSystemException catch (e) {
-      _log.severe('Error: ${e.message} (${e.path})');
+      skillsLintLogger.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
       return null;
     }
   }
-  if (ignoreConfig && !(results[_quietFlag] as bool) && format == OutputFormat.text) {
-    _log.info('Ignoring configuration file due to $_ignoreConfigFlag flag');
+  if (ignoreConfig && !quiet && format == OutputFormat.text) {
+    skillsLintLogger.info('Ignoring configuration file due to ${CliOptions.ignoreConfigFlag} flag');
   }
 
   if (config.parsingErrors.isNotEmpty) {
-    final allowMisconfiguredKeys = results[_allowMisconfiguredKeysFlag] as bool;
     if (allowMisconfiguredKeys) {
-      _log.warning(
-        'DEPRECATION WARNING: --allow-misconfigured-keys is deprecated and will be removed in a future release. Fix misconfigured configuration keys rather than bypassing validation.',
+      skillsLintLogger.warning(
+        'DEPRECATION WARNING: --${CliOptions.allowMisconfiguredKeysFlag} is deprecated and will be removed in a future release. Fix misconfigured configuration keys rather than bypassing validation.',
       );
       for (final String error in config.parsingErrors) {
-        _log.warning('Configuration warning: $error');
+        skillsLintLogger.warning('Configuration warning: $error');
       }
     } else {
       for (final String error in config.parsingErrors) {
-        _log.severe('Configuration error: $error');
+        skillsLintLogger.severe('Configuration error: $error');
       }
-      _log.severe('Fix or remove these entries in the configuration file.');
+      skillsLintLogger.severe('Fix or remove these entries in the configuration file.');
       return null;
     }
   }
@@ -671,8 +405,8 @@ List<ValidationTarget> _commandLineTargets(List<String> rawPaths, List<String> c
 /// Computes the list of skill directories to validate.
 ///
 /// If [skillDirs] is empty, falls back to configured directories, and then to
-/// default locations (`.claude/skills`, `.agents/skills`) resolved against
-/// [workingDirectory].
+/// default locations ([_defaultClaudeSkillsDir], [_defaultAgentsSkillsDir])
+/// resolved against [workingDirectory].
 /// Throws [MissingDefaultsException] if no directories are found.
 List<ValidationTarget> _getEffectiveSkillDirs({
   required List<ValidationTarget> skillDirs,
@@ -692,7 +426,7 @@ List<ValidationTarget> _getEffectiveSkillDirs({
           ValidationTarget.fromConfiguration(target),
       ];
     } else {
-      const defaults = ['.claude/skills', '.agents/skills'];
+      const List<String> defaults = [_defaultClaudeSkillsDir, _defaultAgentsSkillsDir];
       final List<String> existingDefaults = canonicalizePaths(
         defaults,
         baseDirectory: workingDirectory,
@@ -707,129 +441,7 @@ List<ValidationTarget> _getEffectiveSkillDirs({
   return effectiveSkillDirs;
 }
 
-@visibleForTesting
-Map<String, RuleConfigPatch> resolveRuleConfigsFromCli(ArgResults results) {
-  final configs = <String, RuleConfigPatch>{};
-
-  // 1. Resolve severities from CLI flags (e.g. --path-does-not-exist)
-  final severityOverrides = <String, AnalysisSeverity>{};
-  for (final CheckType check in RuleRegistry.allChecks) {
-    final String name = check.name;
-    if (results.options.contains(name) && results.wasParsed(name)) {
-      final Object? value = results[name];
-      if (value is bool) {
-        severityOverrides[name] = value ? AnalysisSeverity.error : AnalysisSeverity.disabled;
-      }
-    }
-  }
-
-  // 2. Resolve parameter overrides from CLI flags (e.g. --path-does-not-exist-exclude)
-  final parameterOverrides = <String, Map<String, Object?>>{};
-  for (final CheckType check in RuleRegistry.allChecks) {
-    final Map<String, Object?> checkOverrides = _resolveParametersForCheck(check, results);
-    if (checkOverrides.isNotEmpty) {
-      parameterOverrides[check.name] = checkOverrides;
-    }
-  }
-
-  // 3. Resolve mayFix overrides from CLI flags (e.g. --no-check-absolute-paths-fix)
-  final Map<String, bool> mayFixOverrides = _resolveMayFixOverrides(results);
-
-  // 4. Combine into RuleConfigPatch overrides
-  final Set<String> allRuleNames = {
-    ...severityOverrides.keys,
-    ...parameterOverrides.keys,
-    ...mayFixOverrides.keys,
-  };
-  for (final ruleName in allRuleNames) {
-    configs[ruleName] = RuleConfigPatch(
-      severity: severityOverrides[ruleName],
-      mayFix: mayFixOverrides[ruleName],
-      parameters: parameterOverrides.containsKey(ruleName)
-          ? CustomRuleParameters(parameterOverrides[ruleName])
-          : null,
-    );
-  }
-
-  return configs;
-}
-
-/// The [RuleConfig.mayFix] setting of each fixable rule whose
-/// `--[no-]<rule>-fix` flag was passed in [results].
-Map<String, bool> _resolveMayFixOverrides(ArgResults results) {
-  final overrides = <String, bool>{};
-  for (final CheckType check in RuleRegistry.allChecks) {
-    if (!RuleRegistry.fixableRuleNames.contains(check.name)) {
-      continue;
-    }
-    final String flag = check.parameterFlag(ConfigParser.fixKey);
-    if (results.options.contains(flag) && results.wasParsed(flag)) {
-      overrides[check.name] = results[flag] as bool;
-    }
-  }
-  return overrides;
-}
-
-Map<String, Object?> _resolveParametersForCheck(CheckType check, ArgResults results) {
-  final checkOverrides = <String, Object?>{};
-  for (final String paramName in check.parameterSchema.keys) {
-    final String paramFlag = check.parameterFlag(paramName);
-    if (results.options.contains(paramFlag) && results.wasParsed(paramFlag)) {
-      final RuleParameterType expectedType = check.parameterSchema[paramName]!;
-      checkOverrides[paramName] = _parseParameterValue(paramFlag, results[paramFlag], expectedType);
-    }
-  }
-  final List<String> errors = check.validateParameterValues(CustomRuleParameters(checkOverrides));
-  if (errors.isNotEmpty) {
-    throw FormatException(errors.join('\n'));
-  }
-  return checkOverrides;
-}
-
-/// Converts the value [rawValue] of the CLI flag [paramFlag] to the
-/// [expectedType] of its rule parameter.
-///
-/// Integer and boolean values are read as YAML, so a flag accepts what
-/// `skills_lint.yaml` accepts. Values of other types are kept as given, and an
-/// empty [rawValue] gives `null`.
-///
-/// Throws a [FormatException] if an integer or boolean value has another type.
-Object? _parseParameterValue(String paramFlag, Object? rawValue, RuleParameterType expectedType) {
-  if (rawValue == '') {
-    return null;
-  }
-
-  final String? expected = switch (expectedType) {
-    RuleParameterType.integer => 'an integer',
-    RuleParameterType.boolean => '"true" or "false"',
-    _ => null,
-  };
-  if (expected == null) {
-    return rawValue;
-  }
-
-  final invalid = FormatException(
-    'Invalid value "$rawValue" for parameter "$paramFlag". Expected $expected.',
-  );
-  final Object? value;
-  try {
-    value = YamlLimits.loadYaml(rawValue.toString());
-  } on YamlException {
-    throw invalid;
-  }
-  if (!expectedType.isValid(value)) {
-    throw invalid;
-  }
-  return value;
-}
-
-void _printUsage(ArgParser parser, [String? error]) {
-  if (error != null) {
-    stderr.writeln('Error: $error');
-    stderr.writeln('Usage: skills_lint [options] --$_skillsDirectoryFlag <$_skillsDirectoryFlag>');
-    stderr.writeln(parser.usage);
-  } else {
-    stdout.writeln('Usage: skills_lint [options] --$_skillsDirectoryFlag <$_skillsDirectoryFlag>');
-    stdout.writeln(parser.usage);
-  }
+void _printUsageError(String error) {
+  stderr.writeln('${ErrorPrefixes.user} $error');
+  stderr.writeln(cliUsageText());
 }

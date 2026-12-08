@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import 'feature/markdown/markdown_links.dart';
 import 'models/skill_context.dart';
+import 'models/skill_frontmatter.dart';
 import 'models/source_region.dart';
 
 /// The links and images in the Markdown body of [context], after any YAML
@@ -15,7 +16,7 @@ import 'models/source_region.dart';
 /// Spans are in [SkillContext.rawContent].
 List<SkillLink> bodyLinksOf(SkillContext context) {
   final String rawContent = context.rawContent;
-  final int bodyStart = SkillContext.skillStartRegex.firstMatch(rawContent)?.end ?? 0;
+  final int bodyStart = SkillFrontmatter.find(rawContent)?.bodyOffset ?? 0;
   return [
     for (final MarkdownLink link in markdownLinksIn(rawContent, start: bodyStart))
       SkillLink.of(link),

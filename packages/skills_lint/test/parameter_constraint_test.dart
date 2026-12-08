@@ -3,8 +3,8 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:args/args.dart';
+import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/config_parser.dart';
-import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
@@ -16,18 +16,19 @@ import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/skill_naming_rule.dart';
 import 'package:test/test.dart';
 
+import 'test_utils.dart';
+
 // A constraint that no built-in rule uses, so these tests exercise the
 // mechanism rather than one rule's policy.
 const _evenInteger = ParameterConstraint(description: 'an even integer', accepts: _isEven);
 
 bool _isEven(Object value) => value is int && value.isEven;
 
-const _mockCheck = CheckType(
+final CheckType _mockCheck = mockCheckType(
   name: 'mock-rule',
-  defaultSeverity: AnalysisSeverity.disabled,
   help: 'Mock rule.',
-  parameterSchema: {'count': RuleParameterType.integer, 'label': RuleParameterType.string},
-  parameterConstraints: {'count': _evenInteger},
+  parameterSchema: const {'count': RuleParameterType.integer, 'label': RuleParameterType.string},
+  parameterConstraints: const {'count': _evenInteger},
 );
 
 /// A value that each constrained built-in parameter must reject, keyed by
@@ -57,6 +58,15 @@ void main() {
       expect(_evenInteger.accepts(2), isTrue);
       expect(_evenInteger.accepts(3), isFalse);
       expect(_evenInteger.accepts('2'), isFalse);
+    });
+
+    test('positiveInteger accepts integers >= 1 and rejects 0, negatives, and non-integers', () {
+      expect(ParameterConstraint.positiveInteger.description, 'a positive integer');
+      expect(ParameterConstraint.positiveInteger.accepts(1), isTrue);
+      expect(ParameterConstraint.positiveInteger.accepts(100), isTrue);
+      for (final Object value in [0, -1, 1.5, '1']) {
+        expect(ParameterConstraint.positiveInteger.accepts(value), isFalse, reason: '$value');
+      }
     });
   });
 
@@ -117,6 +127,37 @@ void main() {
   });
 
   group('built-in rules enforce their parameter constraints', () {
+    test('positive-integer max-length errors report the exact expected message for both rules', () {
+      for (final String ruleName in [DescriptionLengthRule.ruleName, SkillNamingRule.ruleName]) {
+        const param = 'max-length';
+        final expectedMessage =
+            'Invalid value for parameter "$param" in rule "$ruleName". '
+            'Expected a positive integer, got "0".';
+        final Configuration config = ConfigParser.parse(
+          Configuration(
+            ruleConfigs: {
+              ruleName: RuleConfigPatch(parameters: _params({param: 0})),
+            },
+          ).toYamlString(),
+        );
+        expect(config.parsingErrors, ['Global rules: $expectedMessage'], reason: ruleName);
+
+        final flag = '$ruleName-$param';
+        final ArgResults results = (ArgParser()..addOption(flag)).parse(['--$flag=0']);
+        expect(
+          () => resolveRuleConfigsFromCli(results),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', expectedMessage)),
+          reason: ruleName,
+        );
+
+        expect(
+          () => RuleRegistry.createRule(ruleName, AnalysisSeverity.error, _params({param: 0})),
+          throwsA(isA<ArgumentError>().having((e) => e.message, 'message', expectedMessage)),
+          reason: ruleName,
+        );
+      }
+    });
+
     test('every constraint applies to a parameter in the rule schema', () {
       for (final (CheckType check, String param) in _builtInConstrainedParameters()) {
         expect(check.parameterSchema, contains(param), reason: '${check.name} $param');

@@ -5,9 +5,9 @@
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
-import '../feature/yaml/yaml_limits.dart';
 import '../models/skill_context.dart';
-import '../path_utils.dart';
+import '../models/skill_frontmatter.dart';
+import 'skill_name.dart';
 
 /// Whether [skillName] is [prefix] or starts with [prefix] followed by a
 /// hyphen.
@@ -76,43 +76,37 @@ String suggestPrefixedName({required String currentName, required String prefix}
 List<String> _tokenize(String input) =>
     input.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((token) => token.isNotEmpty).toList();
 
-/// A copy of [rawContent] with the frontmatter `name` replaced by the value
-/// returned by [rename] for the trimmed current name.
+/// A copy of [SkillContext.rawContent] on [context] with the frontmatter `name`
+/// replaced by the value returned by [rename] for the trimmed current name.
 ///
-/// Unchanged when [rename] returns `null`, or when the frontmatter has no
-/// non-empty scalar `name`.
-String renameSkillInFrontmatter(String rawContent, String? Function(String currentName) rename) {
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(rawContent);
-  if (match == null) {
+/// Unchanged when [rename] returns `null`, when [SkillContext.parsedYaml] is
+/// `null`, or when the frontmatter has no non-empty scalar `name`.
+String renameSkillInFrontmatter(SkillContext context, String? Function(String currentName) rename) {
+  final String rawContent = context.rawContent;
+  final YamlMap? parsedYaml = context.parsedYaml;
+  if (parsedYaml == null) {
     return rawContent;
   }
-  final String yamlStr = match.group(1)!;
-
-  final Object? yamlObj;
-  try {
-    yamlObj = YamlLimits.loadFrontmatter(yamlStr);
-  } on YamlException {
+  final FrontmatterBlock? block = SkillFrontmatter.find(rawContent);
+  if (block == null) {
     return rawContent;
   }
 
-  if (yamlObj is! YamlMap) {
+  final YamlNode? nameNode = getNameNode(parsedYaml);
+  if (nameNode is! YamlScalar) {
+    return rawContent;
+  }
+  final String? currentName = skillNameOf(nameNode)?.trim();
+  if (currentName == null || currentName.isEmpty) {
     return rawContent;
   }
 
-  final YamlNode? nameNode = yamlObj.nodes['name'];
-  if (nameNode == null ||
-      nameNode is! YamlScalar ||
-      nameNode.value == null ||
-      nameNode.value.toString().trim().isEmpty) {
-    return rawContent;
-  }
-
-  final String? newName = rename(nameNode.value.toString().trim());
+  final String? newName = rename(currentName);
   if (newName == null) {
     return rawContent;
   }
 
-  final int yamlOffset = rawContent.indexOf(yamlStr, match.start);
+  final int yamlOffset = block.yamlOffset;
   final SourceSpan span = nameNode.span;
   final String before = rawContent.substring(0, yamlOffset + span.start.offset);
   final String after = rawContent.substring(yamlOffset + span.end.offset);

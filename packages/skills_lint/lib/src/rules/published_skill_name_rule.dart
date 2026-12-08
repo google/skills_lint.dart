@@ -9,14 +9,19 @@ import 'package:path/path.dart' as p;
 import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:yaml/yaml.dart';
 
+import '../config_source.dart';
 import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
 import '../skill_name/name_prefix.dart';
+import '../skill_name/skill_name.dart';
 
 /// Enforces that published package skills follow the naming convention required
 /// by `package:skills`.
@@ -32,6 +37,24 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
   static const String packageNameParameter = 'package_name';
   static const String pubspecPathParameter = 'pubspec_path';
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if published skill name follows Dart package naming convention.',
+    parameterSchema: {
+      packageNameParameter: RuleParameterType.string,
+      pubspecPathParameter: RuleParameterType.string,
+    },
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      PublishedSkillNameRule(
+        severity: severity,
+        packageName: parameters.getString(packageNameParameter),
+        pubspecPath: parameters.getString(pubspecPathParameter),
+      );
 
   static const String _specUrl = 'https://pub.dev/packages/skills#naming-convention';
 
@@ -64,8 +87,8 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     }
 
     final YamlMap yaml = context.parsedYaml!;
-    final YamlNode? nameNode = yaml.nodes['name'];
-    final String skillName = nameNode?.value?.toString().trim() ?? '';
+    final YamlNode? nameNode = getNameNode(yaml);
+    final String skillName = skillNameOf(nameNode)?.trim() ?? '';
 
     if (skillName.isEmpty) {
       return errors;
@@ -110,13 +133,13 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
       message:
           'Unable to resolve enclosing Dart package name. Add a '
           'pubspec.yaml in an ancestor directory, configure the '
-          'package_name parameter in skills_lint.yaml, or disable the '
+          'package_name parameter in $defaultConfigFileName, or disable the '
           'published-skill-name rule.',
       markdownMessage:
           '**Unable to resolve enclosing Dart package name.**\n\n'
           '**How to fix:**\n'
           '- Add a `pubspec.yaml` in an ancestor directory, or\n'
-          '- Configure the `package_name` parameter in `skills_lint.yaml`, or\n'
+          '- Configure the `package_name` parameter in `$defaultConfigFileName`, or\n'
           '- Disable the `published-skill-name` rule.',
     );
   }
@@ -268,7 +291,7 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     }
 
     return renameSkillInFrontmatter(
-      context.rawContent,
+      context,
       (String currentName) => _hasPackagePrefix(currentName, resolvedPackageName)
           ? null
           : suggestPrefixedName(currentName: currentName, prefix: resolvedPackageName),

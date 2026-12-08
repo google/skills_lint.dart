@@ -12,19 +12,6 @@ import 'sarif_tool.dart';
 class SarifRun {
   const SarifRun({required this.tool, this.results = const [], this.originalUriBaseIds});
 
-  /// Constructs a [SarifRun] from a JSON map.
-  factory SarifRun.fromJson(Map<String, Object?> json) {
-    return SarifRun(
-      tool: SarifTool.fromJson(json[keyTool]! as Map<String, Object?>),
-      results:
-          (json[keyResults] as List<Object?>?)
-              ?.map((r) => SarifResult.fromJson(r! as Map<String, Object?>))
-              .toList() ??
-          [],
-      originalUriBaseIds: json[keyOriginalUriBaseIds] as Map<String, Object?>?,
-    );
-  }
-
   /// JSON key for [tool].
   static const String keyTool = 'tool';
 

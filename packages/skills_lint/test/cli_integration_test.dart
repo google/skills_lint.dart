@@ -20,6 +20,7 @@ import 'package:skills_lint/src/rule_registry.dart';
 import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
+import 'package:skills_lint/src/skills_ignores_storage.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:skills_lint/src/version.dart';
 import 'package:test/test.dart';
@@ -28,7 +29,9 @@ import 'package:test_process/test_process.dart';
 import 'src/raw_config_yaml.dart';
 import 'test_utils.dart';
 
-void main() {
+void main() => defineCliTests();
+
+void defineCliTests() {
   group('CLI Integration', () {
     late Directory tempDir;
 
@@ -537,9 +540,14 @@ void main() {
           reason: 'Expected baseline file at ${ignoreFile.path}',
         );
         final String raw = await ignoreFile.readAsString();
-        final ignores = SkillsIgnores.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        final IgnoresLoad loaded = await SkillsIgnoresStorage().load(ignoreFile.path);
         expect(
-          ignores.skills.keys,
+          loaded.problems,
+          isEmpty,
+          reason: 'Baseline at ${ignoreFile.path} had problems:\n$raw',
+        );
+        expect(
+          loaded.ignores.skills.keys,
           unorderedEquals(expectedSkills),
           reason: 'Baseline at ${ignoreFile.path} should cover $expectedSkills; got:\n$raw',
         );
@@ -1500,7 +1508,7 @@ Body with trailing space
       await process.shouldExit(64);
       final List<String> stderr = await process.stderr.rest.toList();
       final String output = stderr.join();
-      expect(output, contains('Cannot combine --fix with --format=json'));
+      expect(output, startsWith('Error: Cannot combine --fix with --format=json: '));
       expect(output, contains('applying fixes modifies files described by the report'));
     });
 
@@ -1648,6 +1656,19 @@ Body with trailing space
       await runAndAssertValidJson(['--ignore-config', '--format=json', '-d', tempDir.path], 0);
     });
 
+    test('--ignore-config with -q suppresses the ignoring configuration file notice', () async {
+      final TestProcess process = await startCli([
+        '--ignore-config',
+        '-q',
+        '-d',
+        tempDir.path,
+      ], workingDirectory: tempDir.path);
+      final String stdoutText = await process.stdoutStream().join('\n');
+      await process.shouldExit(0);
+
+      expect(stdoutText, isNot(contains('Ignoring configuration file')));
+    });
+
     test('--format=sarif with -s (single skill) produces valid JSON', () async {
       // Setup ignore config to trigger "Ignoring configuration file due to ignore-config flag"
       await runAndAssertValidJson([
@@ -1716,6 +1737,20 @@ Body with trailing space
       failsWithFormat('text');
       failsWithFormat('json');
       failsWithFormat('sarif');
+
+      test('reports fix-and-format usage error before configuration error', () async {
+        final ({String stdout, String stderr}) result = await run([
+          '--config',
+          configPath,
+          '--fix',
+          '--format=json',
+          '-d',
+          tempDir.path,
+        ], ExitCode.usage.code);
+
+        expect(result.stderr, contains('Cannot combine --fix with --format=json'));
+        expect(result.stderr, isNot(contains('Configuration error:')));
+      });
 
       test('is a warning with --allow-misconfigured-keys', () async {
         final ({String stdout, String stderr}) result = await run([

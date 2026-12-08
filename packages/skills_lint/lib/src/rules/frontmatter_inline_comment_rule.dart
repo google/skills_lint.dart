@@ -5,7 +5,10 @@
 import 'package:yaml/yaml.dart';
 
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -20,6 +23,16 @@ class FrontmatterInlineCommentRule extends SkillRule {
 
   static const String ruleName = 'frontmatter-inline-comment';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check for inline YAML comments on unquoted frontmatter values.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      FrontmatterInlineCommentRule(severity: severity);
 
   @override
   String get name => ruleName;
@@ -43,7 +56,7 @@ class FrontmatterInlineCommentRule extends SkillRule {
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final YamlMap? yaml = context.parsedYaml;
-    final ({String content, int offset})? frontmatter = context.frontmatterSlice;
+    final FrontmatterBlock? frontmatter = SkillFrontmatter.find(context.rawContent);
     if (yaml == null || frontmatter == null) {
       return const [];
     }
@@ -59,7 +72,7 @@ class FrontmatterInlineCommentRule extends SkillRule {
   static Iterable<SourceRegion> _findInlineCommentRegions(
     YamlNode node,
     SkillContext context,
-    ({String content, int offset}) frontmatter,
+    FrontmatterBlock frontmatter,
   ) sync* {
     switch (node) {
       case YamlMap():
@@ -88,7 +101,7 @@ class FrontmatterInlineCommentRule extends SkillRule {
   static Iterable<SourceRegion> _findMapCommentRegions(
     YamlMap map,
     SkillContext context,
-    ({String content, int offset}) frontmatter,
+    FrontmatterBlock frontmatter,
   ) sync* {
     for (final MapEntry<Object?, YamlNode> entry in map.nodes.entries) {
       final Object? key = entry.key;
@@ -118,7 +131,7 @@ class FrontmatterInlineCommentRule extends SkillRule {
   static Iterable<SourceRegion> _findListCommentRegions(
     YamlList list,
     SkillContext context,
-    ({String content, int offset}) frontmatter,
+    FrontmatterBlock frontmatter,
   ) sync* {
     for (var i = 0; i < list.nodes.length; i++) {
       final YamlNode item = list.nodes[i];
@@ -155,9 +168,9 @@ class FrontmatterInlineCommentRule extends SkillRule {
     required int searchStart,
     required int itemStart,
     required SkillContext context,
-    required ({String content, int offset}) frontmatter,
+    required FrontmatterBlock frontmatter,
   }) {
-    final String yamlContent = frontmatter.content;
+    final String yamlContent = frontmatter.yaml;
     if (searchStart < 0 || itemStart > yamlContent.length || searchStart >= itemStart) {
       return null;
     }
@@ -169,7 +182,7 @@ class FrontmatterInlineCommentRule extends SkillRule {
     final String comment = match.group(2)!;
     final int commentOffsetInYaml = searchStart + match.start + match.group(1)!.length;
     final int lineStart = yamlContent.lastIndexOf('\n', commentOffsetInYaml) + 1;
-    final int line = context.offsetToLine(frontmatter.offset + commentOffsetInYaml);
+    final int line = context.offsetToLine(frontmatter.yamlOffset + commentOffsetInYaml);
     final int startColumn = commentOffsetInYaml - lineStart + 1;
     return SourceRegion(
       startLine: line,
@@ -186,9 +199,9 @@ class FrontmatterInlineCommentRule extends SkillRule {
     required int scanColumn,
     required bool stepPastColonOrDash,
     required SkillContext context,
-    required ({String content, int offset}) frontmatter,
+    required FrontmatterBlock frontmatter,
   }) {
-    final String yamlContent = frontmatter.content;
+    final String yamlContent = frontmatter.yaml;
     var offset = scanOffset;
     var column = scanColumn;
     if (offset < 0 || offset >= yamlContent.length) {
@@ -214,7 +227,7 @@ class FrontmatterInlineCommentRule extends SkillRule {
 
     // Convert frontmatter-relative 0-based coordinates to 1-based SKILL.md
     // line and column numbers.
-    final int line = context.offsetToLine(frontmatter.offset + commentOffsetInYaml);
+    final int line = context.offsetToLine(frontmatter.yamlOffset + commentOffsetInYaml);
     final int startColumn = column + leadingSpace.length + 1;
     final int endColumn = startColumn + comment.length;
 

@@ -20,29 +20,6 @@ class SarifRule {
     this.properties,
   });
 
-  /// Constructs a [SarifRule] from a JSON map.
-  factory SarifRule.fromJson(Map<String, Object?> json) {
-    return SarifRule(
-      id: json[keyId]! as String,
-      shortDescription: SarifMessage.fromJson(json[keyShortDescription]! as Map<String, Object?>),
-      fullDescription: json[keyFullDescription] != null
-          ? SarifMessage.fromJson(json[keyFullDescription]! as Map<String, Object?>)
-          : null,
-      help: json[keyHelp] != null
-          ? SarifMessage.fromJson(json[keyHelp]! as Map<String, Object?>)
-          : null,
-      helpUri: json[keyHelpUri] as String?,
-      defaultConfiguration: json[keyDefaultConfiguration] != null
-          ? SarifReportingConfiguration.fromJson(
-              json[keyDefaultConfiguration]! as Map<String, Object?>,
-            )
-          : null,
-      properties: json[keyProperties] != null
-          ? Map<String, Object?>.from(json[keyProperties]! as Map)
-          : null,
-    );
-  }
-
   /// JSON key for [id].
   static const String keyId = 'id';
 

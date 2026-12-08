@@ -6,7 +6,10 @@ import 'package:yaml/yaml.dart';
 import '../cutoff_excerpt.dart';
 import '../length_limit.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
@@ -19,20 +22,15 @@ class ValidYamlMetadataRule extends SkillRule {
   static const String ruleName = 'valid-yaml-metadata';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.error;
 
-  /// Frontmatter field key for name.
-  static const String keyName = 'name';
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if YAML metadata is valid.',
+    create: _create,
+  );
 
-  /// Frontmatter field key for description.
-  static const String keyDescription = 'description';
-
-  /// Frontmatter field key for compatibility.
-  static const String keyCompatibility = 'compatibility';
-
-  /// Frontmatter field key for metadata.
-  static const String keyMetadata = 'metadata';
-
-  /// Metadata subfield key for internal flag.
-  static const String keyInternal = 'internal';
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      ValidYamlMetadataRule(severity: severity);
 
   @override
   String get name => ruleName;
@@ -40,7 +38,10 @@ class ValidYamlMetadataRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
-  static const Set<String> _requiredFields = {keyName, keyDescription};
+  static const Set<String> _requiredFields = {
+    SkillFrontmatter.keyName,
+    SkillFrontmatter.keyDescription,
+  };
   static const int maxCompatibilityLength = 500;
   static const String _compatibilityFieldUrl =
       'https://agentskills.io/specification#compatibility-field';
@@ -63,10 +64,10 @@ class ValidYamlMetadataRule extends SkillRule {
       }
     }
 
-    if (yaml.containsKey(keyCompatibility)) {
-      final String compatibility = yaml[keyCompatibility]?.toString() ?? '';
+    if (yaml.containsKey(SkillFrontmatter.keyCompatibility)) {
+      final String compatibility = yaml[SkillFrontmatter.keyCompatibility]?.toString() ?? '';
       if (compatibility.length > maxCompatibilityLength) {
-        final YamlNode? node = yaml.nodes[keyCompatibility];
+        final YamlNode? node = yaml.nodes[SkillFrontmatter.keyCompatibility];
         final SourceRegion? region = context.yamlNodeToRegion(node);
         errors.add(_buildCompatibilityLengthError(compatibility: compatibility, region: region));
       }
@@ -128,7 +129,7 @@ class ValidYamlMetadataRule extends SkillRule {
         docUrl: _compatibilityFieldUrl,
       ),
       markdownMessage: buildLengthMarkdownDiagnostic(
-        fieldName: keyCompatibility,
+        fieldName: SkillFrontmatter.keyCompatibility,
         value: compatibility,
         limit: const LengthLimit(maxLength: maxCompatibilityLength),
         docUrl: _compatibilityFieldUrl,

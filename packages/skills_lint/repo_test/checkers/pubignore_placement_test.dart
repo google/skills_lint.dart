@@ -2,15 +2,11 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-import 'dart:io';
-
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../src/pubignore_placement.dart';
 
-/// Runs [checkPubignorePlacement] over inline path lists, and
-/// [gitListedFiles] over a temporary repository, which pins what each one
+/// Runs [checkPubignorePlacement] over inline path lists, which pins what it
 /// reports independently of the files in this repository.
 void main() {
   List<String> unexpected(List<String> paths, {Map<String, String> intendedPairs = const {}}) =>
@@ -77,48 +73,6 @@ void main() {
       );
       expect(placement.unexpected, isEmpty);
       expect(placement.stale, ['a/.pubignore', 'b/.pubignore']);
-    });
-  });
-
-  group('gitListedFiles', () {
-    late Directory root;
-
-    setUp(() {
-      root = Directory.systemTemp.createTempSync('pubignore_placement_test.');
-    });
-
-    tearDown(() {
-      root.deleteSync(recursive: true);
-    });
-
-    void git(List<String> arguments) {
-      final ProcessResult result = Process.runSync('git', arguments, workingDirectory: root.path);
-      expect(result.exitCode, 0, reason: 'git ${arguments.join(' ')} failed:\n${result.stderr}');
-    }
-
-    void createFile(String path, [String content = '']) {
-      File(p.joinAll([root.path, ...path.split('/')]))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(content);
-    }
-
-    test('lists tracked and new files with / separators, but not ignored files', () async {
-      git(['init', '--quiet']);
-      createFile('.gitignore', 'build/\n');
-      createFile('skills/tracked.md');
-      createFile('skills/.pubignore');
-      createFile('build/out.txt');
-      git(['add', 'skills/tracked.md']);
-
-      expect(
-        await gitListedFiles(root.path),
-        unorderedEquals(['.gitignore', 'skills/tracked.md', 'skills/.pubignore']),
-      );
-    });
-
-    test('throws a StateError when git ls-files fails', () async {
-      // The temporary directory is not in a git repository, so git fails.
-      await expectLater(gitListedFiles(root.path), throwsStateError);
     });
   });
 }

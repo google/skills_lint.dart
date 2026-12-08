@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import '../feature/markdown/markdown_links.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -22,6 +24,16 @@ class AbsolutePathsRule extends SkillRule implements FixableRule {
 
   static const String ruleName = 'check-absolute-paths';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.warning;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if absolute paths exist.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      AbsolutePathsRule(severity: severity);
 
   @override
   String get name => ruleName;

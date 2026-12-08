@@ -4,6 +4,9 @@
 
 import 'package:meta/meta.dart';
 
+/// Default configuration file name loaded when no explicit path is given.
+const String defaultConfigFileName = 'skills_lint.yaml';
+
 /// Identifies where configuration content came from for path resolution and diagnostics.
 @immutable
 class ConfigSource {

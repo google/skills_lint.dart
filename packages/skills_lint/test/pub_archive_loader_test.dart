@@ -206,4 +206,24 @@ void main() {
       expect((archive as PubArchiveUnavailable).reason, contains('Could not read the archive'));
     });
   });
+
+  group('isPublishedPackageSkill', () {
+    test('accepts only direct children of <packageRoot>/skills/', () {
+      final String packageRoot = p.normalize(tempDir.absolute.path);
+      final cases = <(String label, String skillPath, bool expected)>[
+        ('direct child of skills/', p.join(packageRoot, 'skills', 'a'), true),
+        ('nested inside skills/', p.join(packageRoot, 'skills', 'nested', 'a'), false),
+        ('under .agents/skills/', p.join(packageRoot, '.agents', 'skills', 'a'), false),
+        ('skills directory itself', p.join(packageRoot, 'skills'), false),
+      ];
+
+      for (final (String label, String skillPath, bool expected) in cases) {
+        expect(
+          isPublishedPackageSkill(skillPath, packageRoot: packageRoot),
+          equals(expected),
+          reason: '$label ($skillPath under $packageRoot)',
+        );
+      }
+    });
+  });
 }
