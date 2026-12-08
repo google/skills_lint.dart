@@ -14,7 +14,6 @@ import 'config_source.dart';
 import 'feature/yaml/yaml_limits.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
-import 'models/config_location.dart';
 import 'models/config_problem.dart';
 import 'models/custom_rule_parameters.dart';
 import 'models/rule_config.dart';
@@ -555,7 +554,7 @@ class ConfigParser {
 
     final ({String file, SourceRegion region})? source = sourceFile == null
         ? null
-        : (file: sourceFile, region: regionOf((dir.nodes[pathKey] ?? dir).span));
+        : (file: sourceFile, region: SourceRegion.fromSpan((dir.nodes[pathKey] ?? dir).span));
     return LintTargetConfig._parsed(
       path: canonicalizePath(path, baseDirectory: anchorDirectory),
       ruleConfigs: ruleConfigs,

@@ -5,7 +5,6 @@
 import 'package:source_span/source_span.dart';
 
 import 'cli_options.dart';
-import 'models/config_location.dart';
 import 'models/config_problem.dart';
 import 'models/source_region.dart';
 

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/config_problem_report.dart';
 import 'package:skills_lint/src/models/config_problem.dart';
+import 'package:skills_lint/src/models/source_region.dart';
 import 'package:source_span/source_span.dart';
 import 'package:test/test.dart';
 
@@ -174,6 +175,23 @@ void main() {
         '',
         'skills_lint did not run. Fix this error in skills_lint.yaml and run again.',
       ]);
+    });
+  });
+
+  group('formatConfigLocation', () {
+    test('shows a file inside the working directory relative to it', () {
+      final String file = p.join(cwd, 'nested', 'skills_lint.yaml');
+
+      expect(
+        formatConfigLocation(file, const SourceRegion(startLine: 3, startColumn: 5)),
+        '${p.join('nested', 'skills_lint.yaml')}:3',
+      );
+    });
+
+    test('shows a file outside the working directory as an absolute path', () {
+      final String file = p.join(p.dirname(cwd), 'elsewhere', 'skills_lint.yaml');
+
+      expect(formatConfigLocation(file, SourceRegion.wholeFile), '$file:1');
     });
   });
 }

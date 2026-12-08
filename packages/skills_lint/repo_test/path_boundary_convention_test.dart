@@ -61,7 +61,7 @@ const Map<String, ({int calls, String owns})> _ingestBoundaries = {
 /// API callers passing unanchored `Directory` or `SkillContext` values), with
 /// each file's reason and expected call count.
 const Map<String, ({int calls, String owns})> _documentedInternalAnchors = {
-  'lib/src/models/config_location.dart': (
+  'lib/src/models/config_problem.dart': (
     calls: 1,
     owns:
         'shows an absolute configuration file path relative to the working directory '

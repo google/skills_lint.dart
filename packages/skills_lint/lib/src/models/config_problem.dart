@@ -2,10 +2,12 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:io';
+
 import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
-import 'config_location.dart';
 import 'source_region.dart';
 
 /// A problem in a configuration, such as an unknown key.
@@ -16,7 +18,7 @@ class ConfigProblem {
 
   /// A problem at [span], a specific key or value in [file].
   ConfigProblem.at(this.message, {required String this.file, required SourceSpan this.span})
-    : region = regionOf(span);
+    : region = SourceRegion.fromSpan(span);
 
   /// A problem about the whole document in [file], reported on [line].
   ConfigProblem.inDocument(this.message, {required String this.file, int line = 1})
@@ -46,4 +48,17 @@ class ConfigProblem {
       '${formatConfigLocation(file, region)}: $message',
     _ => message,
   };
+}
+
+/// Formats [region] of [file] as `<file>:<line>` for diagnostics.
+///
+/// The file is shown as [displayConfigPath] shows it.
+String formatConfigLocation(String file, SourceRegion region) =>
+    '${displayConfigPath(file)}:${region.startLine}';
+
+/// [file] relative to the working directory when it is inside that
+/// directory, and [file] itself otherwise.
+String displayConfigPath(String file) {
+  final String workingDirectory = p.normalize(p.absolute(Directory.current.path));
+  return p.isWithin(workingDirectory, file) ? p.relative(file, from: workingDirectory) : file;
 }
