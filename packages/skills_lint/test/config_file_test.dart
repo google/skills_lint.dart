@@ -8,8 +8,11 @@ import 'dart:io';
 import 'package:io/io.dart' show ExitCode;
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
+import 'package:skills_lint/src/config_parser.dart' show configProblemsOf;
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/check_type.dart';
+import 'package:skills_lint/src/models/config_location.dart';
+import 'package:skills_lint/src/models/config_problem.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
 import 'package:skills_lint/src/rules/absolute_paths_rule.dart';
@@ -21,7 +24,6 @@ import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/skill_naming_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
-
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
 import 'package:yaml/yaml.dart';
@@ -550,7 +552,7 @@ skills_lint:
     });
 
     test(
-      '--format=json locates a scalar configuration at the start of the absolute config path',
+      '--format=json locates a scalar configuration on line 1 of the absolute config path',
       () async {
         await File('${tempDir.path}/c.yaml').writeAsString('hello\n');
 
@@ -570,7 +572,7 @@ skills_lint:
         expect(p.isAbsolute(error.file), isTrue, reason: error.file);
         expect(p.basename(error.file), 'c.yaml');
         expect(error.region?.startLine, 1);
-        expect(error.region?.startColumn, 1);
+        expect(error.region?.startColumn, isNull);
       },
     );
 
@@ -1726,26 +1728,21 @@ skills_lint:
       return ConfigParser.loadConfig(path: configFile.path);
     }
 
-    /// The `<file>:<line>:<column>` prefix of [error].
-    ({String file, int line, int column}) locationOf(String error) {
-      // A Windows drive letter is followed by `\`, not a space, so the first
-      // `: ` ends the location.
-      final int end = error.indexOf(': ');
-      expect(end, greaterThan(0), reason: 'No <file>:<line>:<column> prefix in: $error');
-      final ({String file, int line, int column})? parsed = parseConfigLocationText(
-        error.substring(0, end),
-      );
-      expect(parsed, isNotNull, reason: 'Invalid <file>:<line>:<column> prefix in: $error');
-      return parsed!;
+    /// The location of [problem], which must have one.
+    ConfigLocation locationOf(ConfigProblem problem) {
+      expect(problem.location, isNotNull, reason: 'No location for: ${problem.text}');
+      return problem.location!;
     }
 
-    /// Reads the location of [error] back from disk and returns the text from
-    /// that line and column to the end of the line, so a test can check that
-    /// the location points at the offending YAML.
-    String textAt(String error) {
-      final ({String file, int line, int column}) location = locationOf(error);
+    /// Reads the location of [problem] back from disk and returns the text
+    /// from that line and column to the end of the line, so a test can check
+    /// that the location points at the offending YAML.
+    String textAt(ConfigProblem problem) {
+      final ConfigLocation location = locationOf(problem);
+      final int? column = location.column;
+      expect(column, isNotNull, reason: 'No column for: ${problem.text}');
       final List<String> lines = File(location.file).readAsLinesSync();
-      return lines[location.line - 1].substring(location.column - 1);
+      return lines[location.line - 1].substring(column! - 1);
     }
 
     test('point each top-level error at its line in the file', () async {
@@ -1761,7 +1758,7 @@ skills_lint:
 ''', reason: 'Tests error locations for invalid keys, severities, rules, and parameters.'),
       );
 
-      expect(config.parsingErrors.map(textAt), [
+      expect(configProblemsOf(config).map(textAt), [
         startsWith('unknown_key'),
         startsWith('eror'),
         startsWith('nope-rule'),
@@ -1769,14 +1766,16 @@ skills_lint:
       ], reason: config.parsingErrors.join('\n'));
     });
 
-    test('point a scalar top level at the start of the file', () async {
+    test('report a scalar top level on line 1 without a column', () async {
       final Configuration config = await load(
         rawConfigYaml('just text\n', reason: 'Tests a configuration that is not a YAML map.'),
       );
 
-      expect(config.parsingErrors.map(textAt), [
-        startsWith('just text'),
-      ], reason: config.parsingErrors.join('\n'));
+      final ConfigLocation location = locationOf(configProblemsOf(config).single);
+      expect(p.basename(location.file), 'skills_lint.yaml');
+      expect(location.line, 1);
+      expect(location.column, isNull, reason: 'The problem is about the whole document.');
+      expect(location.span, isNull);
     });
 
     test('point each parameter error at its own key, not the rule', () async {
@@ -1791,7 +1790,7 @@ skills_lint:
 ''', reason: 'Tests error locations for multiple unknown rule parameters.'),
       );
 
-      expect(config.parsingErrors.map(textAt), [
+      expect(configProblemsOf(config).map(textAt), [
         startsWith('first_bad'),
         startsWith('second_bad'),
       ], reason: config.parsingErrors.join('\n'));
@@ -1813,7 +1812,7 @@ skills_lint:
 ''', reason: 'Tests error locations for invalid directory entry keys and types.'),
       );
 
-      expect(config.parsingErrors.map(textAt), [
+      expect(configProblemsOf(config).map(textAt), [
         startsWith('extra'),
         startsWith('7'),
         startsWith('valid-yaml-metadat'),
@@ -1834,7 +1833,7 @@ skills_lint:
 ''', reason: 'Tests error locations for invalid individual skill entries.'),
       );
 
-      expect(config.parsingErrors.map(textAt), [
+      expect(configProblemsOf(config).map(textAt), [
         startsWith('loud'),
         startsWith('oops'),
       ], reason: config.parsingErrors.join('\n'));
@@ -1856,14 +1855,14 @@ skills_lint:
 
       // ConfigParser validates top-level keys, rules, and directories in
       // separate passes, yet parsingErrors must come back in source line order.
-      expect(config.parsingErrors.map(textAt), [
+      expect(configProblemsOf(config).map(textAt), [
         startsWith('directorys'),
         startsWith('ignorefile'),
         startsWith('check-relative-path'),
         startsWith('loud'),
       ], reason: config.parsingErrors.join('\n'));
       final List<int> lines = [
-        for (final String error in config.parsingErrors) locationOf(error).line,
+        for (final ConfigProblem problem in configProblemsOf(config)) locationOf(problem).line,
       ];
       for (var i = 1; i < lines.length; i++) {
         expect(lines[i], greaterThan(lines[i - 1]), reason: config.parsingErrors.join('\n'));
@@ -1880,7 +1879,7 @@ skills_lint:
       );
 
       expect({
-        for (final String error in config.parsingErrors) locationOf(error).line,
+        for (final ConfigProblem problem in configProblemsOf(config)) locationOf(problem).line,
       }, hasLength(1));
       expect(config.parsingErrors, [contains('"zeta"'), contains('"alpha"')]);
     });
@@ -1893,7 +1892,7 @@ skills_lint:
         ),
       );
 
-      expect(textAt(config.parsingErrors.single), startsWith('[a]'));
+      expect(textAt(configProblemsOf(config).single), startsWith('[a]'));
     });
 
     test('point a YAML syntax error at its line and column', () async {
@@ -1905,7 +1904,7 @@ skills_lint:
       );
 
       expect(config.parsingErrors.single, contains('invalid YAML'));
-      expect(locationOf(config.parsingErrors.single).line, greaterThan(1));
+      expect(locationOf(configProblemsOf(config).single).line, greaterThan(1));
     });
 
     test('suggest the closest name for a mistyped key, parameter or severity', () async {
@@ -1953,7 +1952,7 @@ skills_lint:
         getCurrentDirectory: () => tempDir,
       );
 
-      expect(config.parsingErrors.single, startsWith('skills_lint.yaml:2:3: '));
+      expect(config.parsingErrors.single, startsWith('skills_lint.yaml:2: '));
     });
 
     test('leave errors from content without a file unprefixed', () {

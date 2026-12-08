@@ -112,7 +112,7 @@ class ConfigParser {
           ? ConfigProblem('Failed to parse ${sourceFile ?? 'content'}: $e')
           : ConfigProblem(
               'invalid YAML: ${e.message}',
-              location: configLocationOf(sourceFile, span),
+              location: ConfigLocation.ofSpan(sourceFile, span),
             );
       return Configuration._parsed(problems: [problem]);
     }
@@ -143,12 +143,14 @@ class ConfigParser {
     final String? sourceFile = _absoluteSourceFile(filePath);
     final parsingErrors = _ParsingErrors(sourceFile);
     if (yaml is! YamlMap) {
-      // A scalar document loads as a plain value without a span, so its
-      // problem points at the start of the file.
+      // The problem is about the whole document. A scalar document loads as
+      // a plain value without a span, so its problem is on line 1.
       final ConfigLocation? location = switch (sourceFile) {
         null => null,
-        final String file when yaml is YamlNode => configLocationOf(file, yaml.span),
-        final String file => (file: file, line: 1, column: 1),
+        final String file => ConfigLocation.ofDocument(
+          file,
+          line: yaml is YamlNode ? yaml.span.start.line + 1 : 1,
+        ),
       };
       return Configuration._parsed(
         problems: [
@@ -543,7 +545,7 @@ class ConfigParser {
 
     final ConfigLocation? source = sourceFile == null
         ? null
-        : configLocationOf(sourceFile, (dir.nodes[pathKey] ?? dir).span);
+        : ConfigLocation.ofSpan(sourceFile, (dir.nodes[pathKey] ?? dir).span);
     return LintTargetConfig._parsed(
       path: canonicalizePath(path, baseDirectory: anchorDirectory),
       ruleConfigs: ruleConfigs,
@@ -712,7 +714,7 @@ class _ParsingErrors {
       _recorded.add(ConfigProblem(context == null ? message : '$context: $message'));
       return;
     }
-    _recorded.add(ConfigProblem(message, location: configLocationOf(file, node.span)));
+    _recorded.add(ConfigProblem(message, location: ConfigLocation.ofSpan(file, node.span)));
   }
 }
 
@@ -861,9 +863,9 @@ class Configuration {
   /// Problems in the configuration file, such as invalid YAML, an unknown
   /// key, or a rule name that matches no built-in rule. Entries under an
   /// unknown key or rule name are left out of the configuration.
-  /// An error about a configuration file starts with the
-  /// `<file>:<line>:<column>` of the entry it is about. The file is relative
-  /// to the working directory when it is inside it.
+  /// An error about a configuration file starts with the `<file>:<line>` of
+  /// the entry it is about. The file is relative to the working directory
+  /// when it is inside it.
   /// Errors without a location come first, then the rest in line order.
   ///
   /// The `skills_lint` command fails on these; `validateSkills` only warns

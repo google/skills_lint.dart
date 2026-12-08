@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/models/config_location.dart';
+import 'package:source_span/source_span.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -16,15 +17,25 @@ void main() {
       final String file = p.join(cwd, 'nested', 'skills_lint.yaml');
 
       expect(
-        formatConfigLocation((file: file, line: 3, column: 5)),
-        '${p.join('nested', 'skills_lint.yaml')}:3:5',
+        formatConfigLocation(ConfigLocation.ofDocument(file, line: 3)),
+        '${p.join('nested', 'skills_lint.yaml')}:3',
       );
     });
 
     test('shows a file outside the working directory as an absolute path', () {
       final String file = p.join(p.dirname(cwd), 'elsewhere', 'skills_lint.yaml');
 
-      expect(formatConfigLocation((file: file, line: 1, column: 1)), '$file:1:1');
+      expect(formatConfigLocation(ConfigLocation.ofDocument(file)), '$file:1');
+    });
+  });
+
+  group('ConfigLocation.ofSpan', () {
+    test('reads the 1-based line and column of the start of the span', () {
+      final source = SourceFile.fromString('a: 1\nkey: value\n');
+
+      final location = ConfigLocation.ofSpan('skills_lint.yaml', source.span(10, 15));
+
+      expect((location.line, location.column), (2, 6));
     });
   });
 }

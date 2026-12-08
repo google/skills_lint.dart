@@ -8,6 +8,9 @@
 
 - `--fast-fail` with `--generate-baseline` exits with usage error `64`, and `validateSkills` and `ValidationSession` throw `ArgumentError`, instead of exiting `1` or writing a partial baseline. [#242](https://github.com/google/skills_lint.dart/issues/242)
 - Callers driving `ValidationSession` directly now call `reportStaleIgnores()` after processing targets to emit stale ignore entries; `processIndividualSkill` and `processSkillRoot` no longer emit them. After a `--fast-fail` stop, only unused entries of validated skills are reported.
+- Configuration errors show the `<file>:<line>` of each problem and suggest a close name, and the CLI lists them in one block with a count, marking the problem under a copy of its line.
+- `--format=sarif` (and `OutputFormat.sarif`) prints errors and warnings to standard error in addition to writing the SARIF document to standard output.
+- With `--format=json`, configuration errors go to standard output as `invalid-configuration` results with the file and line of each problem, standard error stays empty, and the exit code stays `78`. They used to go only to standard error.
 
 ### New features
 
@@ -35,9 +38,6 @@
 ### Behavior changes
 
 - `check-relative-paths` accepts links to directories that exist. It used to report them as missing files.
-- Configuration errors show the `<file>:<line>:<column>` of each problem and suggest a close name, and the CLI lists them in one block with a count.
-- `--format=sarif` (and `OutputFormat.sarif`) prints errors and warnings to standard error in addition to writing the SARIF document to standard output.
-- With `--format=json`, configuration errors are written to standard output as results with `ruleId` `invalid-configuration` and the file, line and column of each problem. Standard error stays empty and the exit code stays `78`. They used to go only to standard error, with nothing on standard output.
 - `--fix` rewrites `check-absolute-paths` links that have no ignore entry, even when an ignore entry for a different link exists in the ignore file.
 - `check-absolute-paths`, `check-relative-paths`, and `pub-archive-includes-skill` also validate reference-style links (`[text][ref]`, `[ref][]`, and `[ref]`), and `check-absolute-paths --fix` rewrites `[ref]:` definitions in place.
 - `valid-yaml-metadata` fails on YAML that previously would exhaust memory or overflow the stack and stop the run. See [valid-yaml-metadata](https://github.com/google/skills_lint.dart/blob/main/packages/skills_lint/RULES.md#valid-yaml-metadata) for the limits.

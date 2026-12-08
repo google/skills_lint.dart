@@ -16,40 +16,33 @@ enum ConfigProblemLevel { error, warning }
 /// A located configuration problem parsed from CLI stderr output.
 ///
 /// Subprocess CLI tests only observe rendered text, not in-process
-/// [Configuration] objects, so [configProblemsIn] parses each indented
-/// `<file>:<line>:<column>` line (separated from `<message>` by two or more
-/// spaces) into this record so matchers check structured fields instead of
-/// ad-hoc regular expressions.
-typedef ReportedConfigProblem = ({
-  ConfigProblemLevel level,
-  String file,
-  int line,
-  int column,
-  String message,
-});
+/// [Configuration] objects, so [configProblemsIn] parses each
+/// `<file>:<line>` line (separated from `<message>` by two or more spaces)
+/// into this record so matchers check structured fields instead of ad-hoc
+/// regular expressions.
+typedef ReportedConfigProblem = ({ConfigProblemLevel level, String file, int line, String message});
 
-/// Parses a `<file>:<line>:<column>` string, or returns `null` if [location]
-/// does not end with `:<line>:<column>`.
-({String file, int line, int column})? parseConfigLocationText(String location) {
-  final int columnStart = location.lastIndexOf(':');
-  final int lineStart = columnStart <= 0 ? -1 : location.lastIndexOf(':', columnStart - 1);
+/// Parses a `<file>:<line>` string, or returns `null` if [location] does not
+/// end with `:<line>`.
+({String file, int line})? parseConfigLocationText(String location) {
+  final int lineStart = location.lastIndexOf(':');
   if (lineStart <= 0) {
     return null;
   }
-  final int? lineNumber = int.tryParse(location.substring(lineStart + 1, columnStart));
-  final int? column = int.tryParse(location.substring(columnStart + 1));
-  if (lineNumber == null || column == null) {
+  final int? lineNumber = int.tryParse(location.substring(lineStart + 1));
+  if (lineNumber == null) {
     return null;
   }
-  return (file: location.substring(0, lineStart), line: lineNumber, column: column);
+  return (file: location.substring(0, lineStart), line: lineNumber);
 }
 
 /// The located configuration problems that [output] reports, in order.
 ///
 /// The CLI prints a header that counts the configuration errors or warnings,
-/// then one indented line per problem with `<file>:<line>:<column>`, two or
-/// more spaces for column alignment, and `<message>`. The header gives the
-/// level. Lines without a location are left out.
+/// then one line per problem, indented by two spaces, with `<file>:<line>`,
+/// two or more spaces for alignment, and `<message>`. The header gives the
+/// level. Lines without a location and the excerpt lines under a problem,
+/// which are indented further, are left out.
 List<ReportedConfigProblem> configProblemsIn(String output) {
   final problems = <ReportedConfigProblem>[];
   ConfigProblemLevel? level;
@@ -61,7 +54,7 @@ List<ReportedConfigProblem> configProblemsIn(String output) {
       level = _headerLevel(line);
       continue;
     }
-    if (level != null) {
+    if (level != null && !line.startsWith('   ')) {
       if (_parseConfigProblem(line.trim(), level) case final ReportedConfigProblem problem) {
         problems.add(problem);
       }
@@ -88,9 +81,7 @@ ReportedConfigProblem? _parseConfigProblem(String line, ConfigProblemLevel level
   if (locationEnd < 0) {
     return null;
   }
-  final ({String file, int line, int column})? parsed = parseConfigLocationText(
-    line.substring(0, locationEnd),
-  );
+  final ({String file, int line})? parsed = parseConfigLocationText(line.substring(0, locationEnd));
   if (parsed == null) {
     return null;
   }
@@ -98,13 +89,12 @@ ReportedConfigProblem? _parseConfigProblem(String line, ConfigProblemLevel level
     level: level,
     file: parsed.file,
     line: parsed.line,
-    column: parsed.column,
     message: line.substring(locationEnd).trim(),
   );
 }
 
 /// Matches CLI output that reports exactly [message] as a configuration
-/// problem of [level], located at a `<file>:<line>:<column>` in the
+/// problem of [level], located at a `<file>:<line>` in the
 /// configuration file.
 Matcher reportsConfigProblem(
   String message, {
