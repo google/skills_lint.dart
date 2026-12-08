@@ -43,9 +43,9 @@ const Map<String, ({int calls, String owns})> _ingestBoundaries = {
     calls: 2,
     owns: 'implements canonicalizePaths and canonicalizePathOrNull via canonicalizePath',
   ),
-  'lib/src/config_parser.dart': (calls: 6, owns: 'anchors paths read from a configuration file'),
+  'lib/src/config_parser.dart': (calls: 7, owns: 'anchors paths read from a configuration file'),
   'lib/src/entry_point.dart': (
-    calls: 4,
+    calls: 5,
     owns: 'anchors paths supplied by the CLI or an API caller',
   ),
   'lib/src/validation_session.dart': (

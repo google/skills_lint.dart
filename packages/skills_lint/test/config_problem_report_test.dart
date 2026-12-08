@@ -129,6 +129,14 @@ void main() {
       expect(report, isNot(contains('\r')));
     });
 
+    test('keeps tabs before a value in the marker so it lines up under the value', () {
+      final String report = configProblemReport([
+        atToken('rules:\n  a:\t\teror\n', 'eror', 'invalid severity.'),
+      ], ignored: false);
+
+      expect(report.split('\n'), containsAllInOrder(['      a:\t\teror', '        \t\t^^^^']));
+    });
+
     test('separates problems that have excerpts with a blank line', () {
       const content = 'a: 1\nb: 2\n';
       final String report = configProblemReport([

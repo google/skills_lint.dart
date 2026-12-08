@@ -229,6 +229,9 @@ jobs:
 
       - run: dart pub get
 
+      - name: Check the package for pub.dev
+        run: dart pub publish --dry-run
+
       - name: Install pana
         run: dart pub global activate pana
 

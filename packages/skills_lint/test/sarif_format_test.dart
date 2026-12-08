@@ -444,100 +444,109 @@ void main() {
       );
     });
 
-    test('SarifReporter writes clean SARIF to out and only failing/warned skills to err', () {
-      final cleanContext = SkillContext(
-        directory: Directory(p.join('tmp', 'clean-skill')),
-        rawContent: 'valid',
-      );
-      final brokenContext = SkillContext(
-        directory: Directory(p.join('tmp', 'broken-skill')),
-        rawContent: 'invalid',
-      );
-      final warnedContext = SkillContext(
-        directory: Directory(p.join('tmp', 'warned-skill')),
-        rawContent: 'warned',
-      );
+    group('SarifReporter stderr summary', () {
+      /// A clean, a broken, a warned, a missing-target and an unreadable skill.
+      List<ValidationResult> mixedResults() {
+        final cleanContext = SkillContext(
+          directory: Directory(p.join('tmp', 'clean-skill')),
+          rawContent: 'valid',
+        );
+        final brokenContext = SkillContext(
+          directory: Directory(p.join('tmp', 'broken-skill')),
+          rawContent: 'invalid',
+        );
+        final warnedContext = SkillContext(
+          directory: Directory(p.join('tmp', 'warned-skill')),
+          rawContent: 'warned',
+        );
 
-      final results = [
-        ValidationResult(context: cleanContext),
-        ValidationResult(
-          context: brokenContext,
-          validationErrors: [
-            ValidationError(
-              ruleId: 'valid-yaml-metadata',
-              file: 'SKILL.md',
-              message: 'Missing YAML frontmatter',
-              severity: AnalysisSeverity.error,
-            ),
-          ],
-        ),
-        ValidationResult(
-          context: warnedContext,
-          validationErrors: [
-            ValidationError(
-              ruleId: 'check-trailing-whitespace',
-              file: 'SKILL.md',
-              message: 'Line 2 has 1 trailing space(s).',
-              severity: AnalysisSeverity.warning,
-            ),
-          ],
-        ),
-        // Missing-target results (context == null, ruleId == path-does-not-exist)
-        // are reported when discovered, so onSessionComplete skips them on err.
-        ValidationResult(
-          validationErrors: [
-            ValidationError(
-              ruleId: Validator.pathDoesNotExist,
-              file: p.join('tmp', 'missing-dir'),
-              message: 'Specified root directory does not exist',
-              severity: AnalysisSeverity.error,
-            ),
-          ],
-        ),
-        // Unreadable SKILL.md results also have context == null, and must still
-        // appear in the stderr summary under their parent skill directory name.
-        ValidationResult(
-          validationErrors: [
-            ValidationError(
-              ruleId: Validator.skillFileInaccessible,
-              file: p.join('tmp', 'unreadable-skill', 'SKILL.md'),
-              message: 'Failed to read SKILL.md: Permission denied',
-              severity: AnalysisSeverity.error,
-            ),
-          ],
-        ),
-      ];
+        return [
+          ValidationResult(context: cleanContext),
+          ValidationResult(
+            context: brokenContext,
+            validationErrors: [
+              ValidationError(
+                ruleId: 'valid-yaml-metadata',
+                file: 'SKILL.md',
+                message: 'Missing YAML frontmatter',
+                severity: AnalysisSeverity.error,
+              ),
+            ],
+          ),
+          ValidationResult(
+            context: warnedContext,
+            validationErrors: [
+              ValidationError(
+                ruleId: 'check-trailing-whitespace',
+                file: 'SKILL.md',
+                message: 'Line 2 has 1 trailing space(s).',
+                severity: AnalysisSeverity.warning,
+              ),
+            ],
+          ),
+          // Missing-target results (context == null, ruleId == path-does-not-exist)
+          // are reported when discovered, so onSessionComplete skips them on err.
+          ValidationResult(
+            validationErrors: [
+              ValidationError(
+                ruleId: Validator.pathDoesNotExist,
+                file: p.join('tmp', 'missing-dir'),
+                message: 'Specified root directory does not exist',
+                severity: AnalysisSeverity.error,
+              ),
+            ],
+          ),
+          // Unreadable SKILL.md results also have context == null, and must still
+          // appear in the stderr summary under their parent skill directory name.
+          ValidationResult(
+            validationErrors: [
+              ValidationError(
+                ruleId: Validator.skillFileInaccessible,
+                file: p.join('tmp', 'unreadable-skill', 'SKILL.md'),
+                message: 'Failed to read SKILL.md: Permission denied',
+                severity: AnalysisSeverity.error,
+              ),
+            ],
+          ),
+        ];
+      }
 
-      final out = StringBuffer();
-      final err = StringBuffer();
-      SarifReporter(out: out, err: err).onSessionComplete(results);
+      test('writes clean SARIF to out and only failing or warned skills to err', () {
+        final List<ValidationResult> results = mixedResults();
+        final out = StringBuffer();
+        final err = StringBuffer();
+        SarifReporter(out: out, err: err).onSessionComplete(results);
 
-      expect(_sarifResults(out.toString()), hasLength(4));
-      final errText = err.toString();
-      expect(errText, isNot(contains('clean-skill')));
-      expect(errText, isNot(contains('missing-dir')));
-      expect(errText, contains('--- Validating skill: broken-skill ---'));
-      expect(errText, contains('Missing YAML frontmatter'));
-      expect(errText, contains('--- Validating skill: warned-skill ---'));
-      expect(errText, contains('Line 2 has 1 trailing space(s).'));
-      expect(errText, contains('--- Validating skill: unreadable-skill ---'));
-      expect(errText, contains('Failed to read SKILL.md: Permission denied'));
+        expect(_sarifResults(out.toString()), hasLength(4));
+        final errText = err.toString();
+        expect(errText, isNot(contains('clean-skill')));
+        expect(errText, isNot(contains('missing-dir')));
+        expect(errText, contains('--- Validating skill: broken-skill ---'));
+        expect(errText, contains('Missing YAML frontmatter'));
+        expect(errText, contains('--- Validating skill: warned-skill ---'));
+        expect(errText, contains('Line 2 has 1 trailing space(s).'));
+        expect(errText, contains('--- Validating skill: unreadable-skill ---'));
+        expect(errText, contains('Failed to read SKILL.md: Permission denied'));
+      });
 
-      final quietOut = StringBuffer();
-      final quietErr = StringBuffer();
-      SarifReporter(
-        out: quietOut,
-        err: quietErr,
-        quiet: true,
-        printWarnings: false,
-      ).onSessionComplete(results);
+      test('leaves out skill headers and warnings with quiet and printWarnings false', () {
+        final List<ValidationResult> results = mixedResults();
+        final quietOut = StringBuffer();
+        final quietErr = StringBuffer();
+        SarifReporter(
+          out: quietOut,
+          err: quietErr,
+          quiet: true,
+          printWarnings: false,
+        ).onSessionComplete(results);
 
-      expect(_sarifResults(quietOut.toString()), hasLength(4));
-      final quietErrText = quietErr.toString();
-      expect(quietErrText, isNot(contains('--- Validating skill:')));
-      expect(quietErrText, isNot(contains('warned-skill')));
-      expect(quietErrText, contains('Missing YAML frontmatter'));
-      expect(quietErrText, contains('Failed to read SKILL.md: Permission denied'));
+        expect(_sarifResults(quietOut.toString()), hasLength(4));
+        final quietErrText = quietErr.toString();
+        expect(quietErrText, isNot(contains('--- Validating skill:')));
+        expect(quietErrText, isNot(contains('warned-skill')));
+        expect(quietErrText, contains('Missing YAML frontmatter'));
+        expect(quietErrText, contains('Failed to read SKILL.md: Permission denied'));
+      });
     });
 
     test('SarifReporter routes directory and discovery errors to err without touching out', () {
