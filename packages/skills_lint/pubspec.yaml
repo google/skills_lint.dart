@@ -37,7 +37,6 @@ dev_dependencies:
   test_process: ^2.1.1
   cognitive_complexity: ^2.0.1
   coverage: ^1.15.0
-  dedupe: ^0.1.1
   undead: ^0.1.2
   # Exact, because test/feature/markdown/commonmark_spec_test.dart reads the
   # CommonMark examples from this package's tool/common_mark_tests.json, which
