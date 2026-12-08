@@ -579,9 +579,7 @@ skills_lint:
       () async {
         // YamlLimits rejects a file over its size limit without a span, so
         // the problem has no location.
-        await File(
-          '${tempDir.path}/c.yaml',
-        ).writeAsString('skills_lint:\n# ${'x' * YamlLimits.maxBytes}\n');
+        await File('${tempDir.path}/c.yaml').writeAsString('# ${'x' * YamlLimits.maxBytes}\n');
 
         final TestProcess process = await startCli([
           '--format=json',
