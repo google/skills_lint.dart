@@ -16,6 +16,10 @@ class SourceRegion {
     : assert(startLine >= 1, 'SARIF 2.1.0 requires startLine >= 1');
 
   /// The region where [span] starts.
+  ///
+  /// Internal to skills_lint, so the public API does not depend on
+  /// `package:source_span`.
+  @internal
   factory SourceRegion.fromSpan(SourceSpan span) =>
       SourceRegion(startLine: span.start.line + 1, startColumn: span.start.column + 1);
 
