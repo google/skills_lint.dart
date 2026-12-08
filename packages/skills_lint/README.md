@@ -41,7 +41,7 @@ still work and are unchanged.
 Add to your `pubspec.yaml`:
 ```yaml
 dev_dependencies:
-  skills_lint: ^0.5.3+1
+  skills_lint: ^0.5.4
 ```
 
 Then:
@@ -97,7 +97,7 @@ and verify its SHA256 against the release's `SHA256SUMS` asset.
 
 ```bash
 TARGET="linux-x64"     # the <platform> of a skills_lint-<platform>.tar.gz asset
-VERSION="0.5.3+1"
+VERSION="0.5.4"
 BASE="https://github.com/google/skills_lint.dart/releases/download/skills_lint-v${VERSION}"
 curl -fsSLO "${BASE}/skills_lint-${TARGET}.tar.gz"
 curl -fsSLO "${BASE}/SHA256SUMS"
@@ -154,6 +154,7 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `--ignore-file`: Path to a JSON file listing lints to ignore for the run. Each entry names a `rule_id` and a `file_name`. An optional `subject` limits the entry to the findings about one thing in that file; [`RULES.md`](RULES.md) says which rules set one, and in what format.
 - `--generate-baseline`: Write every current error into `skills_lint_ignore.json` so existing violations are ignored on future runs. Entries it can't read are not carried over, and it prints a message naming the skills they belonged to.
 - `--[no-]check-trailing-whitespace`: Enable/disable checking for trailing whitespace. (Disabled by default).
+- `--[no-]frontmatter-inline-comment`: Enable/disable checking for inline YAML comments on unquoted frontmatter values. (Disabled by default).
 - `--[no-]pub-archive-includes-skill`: Check that `dart pub publish` includes each skill in `skills/` and the files it links to. (Disabled by default).
 - `--[no-]published-skill-name`: Enable/disable checking that published package skills follow the package naming convention. (Disabled by default).
 - `--[no-]skill-naming`: Enable/disable checking skill names against the conventions set by `--skill-naming-prefix` and `--skill-naming-max-length`. (Disabled by default).

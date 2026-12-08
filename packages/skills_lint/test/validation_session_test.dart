@@ -304,6 +304,41 @@ void main() {
       expect(output, contains('"skillName": "good-skill"'));
     });
 
+    test(
+      'reports a YAML loader error for one skill, checks later skills, and emits SARIF',
+      () async {
+        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        await createDummySkill(
+          rootDir,
+          name: 'a-bad-skill',
+          skillContent:
+              '---\nname: a-bad-skill\ndescription: Use when testing.\nk: !!float 1\n---\n# A\n',
+        );
+        await createDummySkill(
+          rootDir,
+          name: 'b-good-skill',
+          skillContent: '${buildFrontmatter(name: 'b-good-skill')}\n# B\n',
+        );
+
+        final ValidationSession session = createTestSession(format: OutputFormat.sarif);
+        await session.processSkillRoot(rootDir.path);
+
+        expect(session.anyFailed, isTrue);
+        expect(
+          session.results.map((r) => p.basename(r.context!.directory.path)),
+          containsAll(['a-bad-skill', 'b-good-skill']),
+        );
+        final sarif = jsonDecode(session.formatOutput()) as Map<String, Object?>;
+        final runs = sarif['runs']! as List<Object?>;
+        final run = runs.single! as Map<String, Object?>;
+        final results = run['results']! as List<Object?>;
+        expect(
+          results.cast<Map<String, Object?>>().map((r) => r['ruleId']),
+          contains('valid-yaml-metadata'),
+        );
+      },
+    );
+
     test('records a failure and continues when the skills root cannot be listed', () async {
       final rootDir = Directory(p.join(tempDir.path, 'unlistable'))..createSync();
       await createDummySkill(
