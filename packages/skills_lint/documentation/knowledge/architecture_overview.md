@@ -105,7 +105,7 @@ sequenceDiagram
 
 ## 🧠 Durable Design Patterns
 
-The codebase applies the [SOLID principles](https://en.wikipedia.org/wiki/SOLID). The patterns below are specific to this tool. Where a convention test under [`packages/skills_lint/repo_test/`](../../repo_test/) enforces a pattern below, that test is the single source of truth for its allowlist, exemptions, and the reason for each entry, and fails when an entry goes stale.
+The codebase applies the [SOLID principles](https://en.wikipedia.org/wiki/SOLID). The patterns below are specific to this tool. Where a convention test under [`packages/skills_lint/repo_test/`](../../repo_test/) enforces a pattern below, that test is the single source of truth for its allowlist, exemptions, and the reason for each entry.
 
 1. **Separation of Validation from Orchestration**  
    The validation engine and individual rules are pure, deterministic functions of a skill's filesystem state. They never interact with terminal streams, environment variables, or process lifecycles. All output formatting, fix persistence, diff rendering, and exit code determination belong exclusively to the orchestrator and reporter subsystems.

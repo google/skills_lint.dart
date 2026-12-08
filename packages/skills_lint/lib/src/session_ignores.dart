@@ -27,14 +27,15 @@ class SessionIgnores {
   /// * [reporter] receives ignore-file error, dropped-entry, baseline-failure,
   ///   and stale-ignore events.
   /// * [generateBaseline] controls whether finishing a skill or root always
-  ///   persists the loaded [SkillsIgnores] instead of reporting stale entries.
+  ///   persists the loaded [SkillsIgnores] and makes [reportStaleIgnores] a
+  ///   no-op.
   SessionIgnores({required this.reporter, required this.generateBaseline});
 
   /// Reporter receiving ignore-file diagnostics and stale-entry notifications.
   final Reporter reporter;
 
-  /// Whether finishing a skill or root saves baselines instead of reporting
-  /// stale entries.
+  /// Whether finishing a skill or root always saves baselines and makes
+  /// [reportStaleIgnores] a no-op.
   final bool generateBaseline;
 
   /// Problems found the first time each ignore file was loaded.
