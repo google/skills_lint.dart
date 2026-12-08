@@ -4,7 +4,9 @@
 #
 # - A pull request that changes the release files, or a manual run without a
 #   version, is a dry run. It uploads the assets as the release-assets
-#   artifact and creates nothing.
+#   artifact and creates nothing. On pull requests, the plan job skips the
+#   executable build or Homebrew audit when the diff cannot affect them; see
+#   release/lib/src/pr_scope.dart.
 # - A manual run on main with the pubspec.yaml version releases it.
 #
 # The plan job works out which of these a run does; see
@@ -24,6 +26,7 @@ on:
       - 'packages/skills_lint/pubspec.yaml'
       - 'packages/skills_lint/scripts/install.sh'
       - 'release/**'
+      - '!release/test/**'
   workflow_dispatch:
     inputs:
       version:
@@ -56,13 +59,18 @@ jobs:
       mode: ${{ steps.prepare.outputs.mode }}
       formula-version: ${{ steps.prepare.outputs.formula-version }}
       matrix: ${{ steps.prepare.outputs.matrix }}
+      run-build: ${{ steps.scope.outputs.run-build }}
+      run-homebrew: ${{ steps.scope.outputs.run-homebrew }}
       # The IDs of this job's artifacts. An artifact uploaded again under the
       # same name gets a new ID, so a download by ID can't get it.
       release-notes: ${{ steps.notes.outputs.artifact-id }}
       pubspec-lock: ${{ steps.lock.outputs.artifact-id }}
     steps:
+      # Depth 2 holds the pull request's merge commit and its first parent, the
+      # base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
@@ -71,6 +79,11 @@ jobs:
       # which the release ships.
       - name: Resolve the dependencies
         run: dart pub get
+      - name: Work out which dry-run checks the diff needs
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: dart run bin/release.dart pr-scope --event "$EVENT" >> "$GITHUB_OUTPUT"
       - name: Work out the release
         id: prepare
         env:
@@ -82,6 +95,10 @@ jobs:
           dart run bin/release.dart prepare --event "$EVENT" --ref-type "$REF_TYPE"
           --ref-name "$REF_NAME" --release-version "$RELEASE_VERSION"
           --notes-output "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      - name: Check the package for pub.dev
+        if: steps.scope.outputs.run-pub-dry-run == 'true'
+        working-directory: packages/skills_lint
+        run: dart pub publish --dry-run
       # The token stays in this step, away from the Dart code of the next.
       - name: Read the protection of the pub.dev environment
         if: steps.prepare.outputs.mode == 'stage'
@@ -96,6 +113,7 @@ jobs:
           dart run bin/release.dart check-pub-dev-environment
           --environment "$RUNNER_TEMP/environment.json" --branch-policies "$RUNNER_TEMP/branch-policies.json"
       - id: notes
+        if: steps.scope.outputs.run-build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
@@ -103,6 +121,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30 # As long as GitHub lets a job be re-run.
       - id: lock
+        if: steps.scope.outputs.run-build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pubspec-lock
@@ -123,6 +142,7 @@ jobs:
   build-executable:
     name: 'Build: skills_lint executable for ${{ matrix.target }}'
     needs: plan
+    if: needs.plan.outputs.run-build == 'true'
     permissions:
       contents: read
     strategy:
@@ -158,6 +178,7 @@ jobs:
   build-assets:
     name: 'Build: release assets and pub.dev dry run'
     needs: [plan, build-executable]
+    if: needs.plan.outputs.run-build == 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -214,7 +235,7 @@ jobs:
   check-homebrew-formula:
     name: 'Check: Homebrew formula with brew style and audit'
     needs: [plan, build-assets]
-    if: needs.plan.outputs.formula-version != ''
+    if: needs.plan.outputs.run-homebrew == 'true' && needs.plan.outputs.formula-version != ''
     runs-on: macos-latest
     permissions:
       contents: read

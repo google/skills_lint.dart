@@ -21,6 +21,7 @@ import 'install_script.dart';
 import 'licenses.dart';
 import 'line_endings.dart';
 import 'paths.dart';
+import 'pr_scope.dart';
 import 'pub_dev_environment.dart';
 import 'release_exception.dart';
 import 'release_info.dart';
@@ -40,6 +41,7 @@ Future<int> runRelease(List<String> arguments) async {
     ..addCommand(_ChecksumsCommand())
     ..addCommand(_InstallScriptCommand())
     ..addCommand(_PrepareCommand())
+    ..addCommand(_PrScopeCommand())
     ..addCommand(_CheckPubDevEnvironmentCommand())
     ..addCommand(_VerifyDraftCommand())
     ..addCommand(_HomebrewMatrixCommand())
@@ -216,6 +218,37 @@ class _PrepareCommand extends _ReleaseCommand {
     stdout
       ..write(outputLines(info))
       ..writeln('matrix=${buildMatrix()}');
+  }
+}
+
+class _PrScopeCommand extends _ReleaseCommand {
+  _PrScopeCommand() {
+    argParser
+      ..addOption('event', mandatory: true, help: 'The event that started the workflow run.')
+      ..addOption('repo-root', help: 'Repository root to diff. Defaults to this checkout.')
+      ..addOption('base-ref', defaultsTo: 'HEAD^1', help: 'Base git ref to diff against.')
+      ..addOption('head-ref', defaultsTo: 'HEAD', help: 'Head git ref to diff.');
+  }
+
+  @override
+  String get name => 'pr-scope';
+
+  @override
+  String get description =>
+      r'Prints run-build, run-homebrew, and run-pub-dry-run lines for $GITHUB_OUTPUT based on '
+      'which release inputs changed in a pull request.';
+
+  @override
+  void run() {
+    noRest();
+    final ArgResults argResults = this.argResults!;
+    final DryRunScope scope = resolveGitDryRunScope(
+      event: option('event'),
+      repoRoot: _nonEmpty(argResults.option('repo-root')) ?? repoRoot,
+      baseRef: argResults.option('base-ref')!,
+      headRef: argResults.option('head-ref')!,
+    );
+    stdout.write(scope.toOutputLines());
   }
 }
 

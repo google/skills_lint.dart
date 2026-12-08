@@ -237,4 +237,15 @@ void main() {
     expect(result.exitCode, 1, reason: 'stdout: ${result.stdout}\nstderr: ${result.stderr}');
     expect(result.stderr, contains('not $other'));
   });
+
+  test('pr-scope prints full dry-run outputs for workflow_dispatch', () async {
+    final ProcessResult result = await _release(['pr-scope', '--event', 'workflow_dispatch']);
+    expect(result.exitCode, 0, reason: 'stdout: ${result.stdout}\nstderr: ${result.stderr}');
+    expect(
+      result.stdout,
+      'run-build=true\n'
+      'run-homebrew=true\n'
+      'run-pub-dry-run=false\n',
+    );
+  });
 }
