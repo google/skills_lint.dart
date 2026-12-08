@@ -10,6 +10,7 @@
 
 ### Bug fixes
 
+- An invalid rule parameter value from a CLI flag or `--allow-misconfigured-keys` no longer crashes the CLI. [#252](https://github.com/google/skills_lint.dart/issues/252)
 - Wrap non-`YamlException` errors thrown by `package:yaml` (such as `RangeError` on `!!float 1`) as `YamlException` so a malformed tagged scalar reports a YAML parse error instead of crashing the run. [#253](https://github.com/google/skills_lint.dart/issues/253)
 
 ## 0.5.4
