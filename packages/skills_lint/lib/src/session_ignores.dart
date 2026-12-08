@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'loaded_ignore_files.dart';
 import 'logger.dart';
 import 'models/ignore_entry.dart';
 import 'models/skills_ignores.dart';
@@ -15,9 +16,11 @@ import 'skills_ignores_storage.dart';
 
 /// Owns the ignore files loaded, modified, saved, and audited during a run.
 ///
-/// Tracks per-file load problems so each problem is reported once, reports
-/// dropped malformed entries once when a file is rewritten, records ignore
-/// files modified by skill renames, and emits stale-entry diagnostics.
+/// Shares loaded ignore files across targets via [LoadedIgnoreFiles], tracks
+/// per-file load problems so each problem is reported once, reports dropped
+/// malformed entries once when a file is rewritten, records ignore files
+/// modified by skill renames, and emits stale-entry diagnostics once at the
+/// end of the session.
 class SessionIgnores {
   /// Creates an ignore-file store for one validation run.
   ///
@@ -45,16 +48,18 @@ class SessionIgnores {
   /// reported.
   final Set<String> _reportedDroppedEntries = {};
 
-  /// Ignore file paths whose keys were updated by a skill directory rename and
-  /// need to be written back to disk.
-  final Set<String> _renamedIgnorePaths = {};
+  final LoadedIgnoreFiles _ignoreFiles = LoadedIgnoreFiles();
+  bool _staleIgnoresReported = false;
 
   /// Resolves the ignore-file path for a target under [defaultDir].
   ///
   /// Uses [localIgnoreFile] when non-null, or [defaultIgnoreFileName] inside
-  /// [defaultDir] otherwise.
-  String resolvePath(String? localIgnoreFile, Directory defaultDir) =>
-      localIgnoreFile ?? p.join(defaultDir.path, defaultIgnoreFileName);
+  /// [defaultDir] otherwise, collapsing symlink aliases to any already-loaded
+  /// path via [LoadedIgnoreFiles.keyFor].
+  String resolvePath(String? localIgnoreFile, Directory defaultDir) {
+    final String path = localIgnoreFile ?? p.join(defaultDir.path, defaultIgnoreFileName);
+    return _ignoreFiles.keyFor(path);
+  }
 
   /// Loads the ignore file for a target whose configured ignore file is
   /// [localIgnoreFile] and whose default directory is [defaultDir].
@@ -70,40 +75,54 @@ class SessionIgnores {
   Future<SkillsIgnores> _loadResolved(String ignorePath, String? localIgnoreFile) =>
       localIgnoreFile != null ? loadCustom(ignorePath) : load(ignorePath);
 
-  /// Loads the ignore JSON at [ignorePath], returning empty ignores when the
-  /// file does not exist.
+  /// Loads or returns the cached ignore JSON at [ignorePath], returning empty
+  /// ignores when the file does not exist.
   ///
   /// Reports each unreadable entry the first time [ignorePath] is loaded.
   Future<SkillsIgnores> load(String ignorePath) async {
-    final file = File(ignorePath);
-    if (!file.existsSync()) {
-      return SkillsIgnores(skills: {});
+    final LoadedIgnoreFile? cached = _ignoreFiles[ignorePath];
+    if (cached != null) {
+      return cached.ignores;
     }
-    return _loadExisting(ignorePath);
+
+    final file = File(ignorePath);
+    final SkillsIgnores ignores = file.existsSync()
+        ? await _loadExisting(ignorePath)
+        : SkillsIgnores(skills: {});
+    _ignoreFiles.add(ignorePath, LoadedIgnoreFile(ignores));
+    return ignores;
   }
 
-  /// Loads a user-specified ignore file at [ignorePath], creating an empty
-  /// ignore file on disk when [ignorePath] does not exist.
+  /// Loads or returns a cached user-specified ignore file at [ignorePath],
+  /// creating an empty ignore file on disk when [ignorePath] does not exist.
   ///
   /// Reports each unreadable entry the first time [ignorePath] is loaded.
   /// Swallows file-system write errors when creating a missing file and
   /// returns empty ignores.
   Future<SkillsIgnores> loadCustom(String ignorePath) async {
+    final LoadedIgnoreFile? cached = _ignoreFiles[ignorePath];
+    if (cached != null) {
+      return cached.ignores;
+    }
+
     final file = File(ignorePath);
+    final SkillsIgnores ignores;
     if (file.existsSync()) {
-      return _loadExisting(ignorePath);
+      ignores = await _loadExisting(ignorePath);
+    } else {
+      // If a custom ignore file was specified but not found, create an empty one
+      // so the user can start adding ignores to it.
+      skillsLintLogger.warning('File not found generating-baseline');
+      try {
+        await file.writeAsString(jsonEncode({SkillsIgnores.skillsKey: <String, dynamic>{}}));
+      } on FileSystemException {
+        // Ignore write errors, we will just return empty ignores.
+      }
+      ignores = SkillsIgnores(skills: {});
     }
 
-    // If a custom ignore file was specified but not found, create an empty one
-    // so the user can start adding ignores to it.
-    skillsLintLogger.warning('File not found generating-baseline');
-    try {
-      await file.writeAsString(jsonEncode({SkillsIgnores.skillsKey: <String, dynamic>{}}));
-    } on FileSystemException {
-      // Ignore write errors, we will just return empty ignores.
-    }
-
-    return SkillsIgnores(skills: {});
+    _ignoreFiles.add(ignorePath, LoadedIgnoreFile(ignores));
+    return ignores;
   }
 
   Future<SkillsIgnores> _loadExisting(String ignorePath) async {
@@ -119,17 +138,17 @@ class SessionIgnores {
     return loaded.ignores;
   }
 
-  /// Creates a root-scoped cache for ignore files loaded while validating
+  /// Creates a root-scoped tracker for ignore files touched while validating
   /// skills under [rootDir].
   RootIgnores forRoot(Directory rootDir) => RootIgnores._(this, rootDir);
 
-  /// Moves ignore entries and load-problem bookkeeping after a skill directory
-  /// rename from [oldName] to [newName].
+  /// Moves ignore entries, loaded-file bookkeeping, and load problems after a
+  /// skill directory rename from [oldName] to [newName].
   ///
   /// When the ignore file moved from [oldIgnorePath] to [ignorePath], any
-  /// recorded load problems move to [ignorePath]. Marks [ignorePath] to be
-  /// saved when [ignores] had entries under [oldName] and [ignorePath] exists
-  /// on disk.
+  /// recorded load problems and cached state move to [ignorePath]. Marks
+  /// [ignorePath] to be saved when [ignores] had entries under [oldName] and
+  /// [ignorePath] exists on disk.
   void recordRename({
     required String oldName,
     required String newName,
@@ -141,8 +160,9 @@ class SessionIgnores {
     if (problems != null) {
       _ignoreFilesWithErrors[ignorePath] = problems;
     }
+    _ignoreFiles.move(from: oldIgnorePath, to: ignorePath);
     if (ignores.renameSkill(oldName, newName) && File(ignorePath).existsSync()) {
-      _renamedIgnorePaths.add(ignorePath);
+      _ignoreFiles[ignorePath]?.needsSave = true;
     }
   }
 
@@ -153,6 +173,9 @@ class SessionIgnores {
   /// baseline always works. Reports write failures via
   /// [Reporter.onBaselineFailed] without rethrowing.
   Future<void> save(String ignorePath, SkillsIgnores ignores) async {
+    // Clear before writing, so a failed write is reported once rather than
+    // retried for every later skill.
+    _ignoreFiles[ignorePath]?.needsSave = false;
     final List<IgnoreProblem>? problems = _ignoreFilesWithErrors[ignorePath];
     if (problems != null && _reportedDroppedEntries.add(ignorePath)) {
       reporter.onIgnoreEntriesDropped(
@@ -163,49 +186,71 @@ class SessionIgnores {
     }
     try {
       await SkillsIgnoresStorage().save(ignorePath, ignores);
+      _ignoreFiles.recordOnDisk(ignorePath);
     } on FileSystemException catch (e) {
       reporter.onBaselineFailed(ignorePath, e);
     }
   }
 
-  /// Persists [ignores] to [ignorePath] when required and reports unused ignore
-  /// entries for the skill at [skillDir].
-  Future<void> finishSkill({
-    required Directory skillDir,
-    required String ignorePath,
-    required SkillsIgnores ignores,
-  }) async {
+  /// Persists [ignores] to [ignorePath] when baseline generation or a skill
+  /// rename requires saving it.
+  Future<void> finishSkill({required String ignorePath, required SkillsIgnores ignores}) =>
+      _saveIfNeeded(ignorePath, ignores);
+
+  Future<void> _saveIfNeeded(String ignorePath, SkillsIgnores ignores) async {
     if (generateBaseline) {
       await save(ignorePath, ignores);
-      return;
-    }
-    if (_renamedIgnorePaths.remove(ignorePath)) {
+    } else if (_ignoreFiles[ignorePath]?.needsSave ?? false) {
       await save(ignorePath, ignores);
-    }
-    final String skillName = p.basename(skillDir.path);
-    final String fullPath = p.absolute(skillDir.path);
-    for (final IgnoreEntry ignore in ignores.skills[skillName] ?? const []) {
-      if (!ignore.used) {
-        reporter.onStaleIgnoreFound(
-          ruleId: ignore.ruleId,
-          skillName: skillName,
-          fullPath: fullPath,
-          subject: ignore.subject,
-        );
-      }
     }
   }
 
-  void _reportStaleIgnoresForRoot(SkillsIgnores ignores, Directory rootDir) {
+  /// Reports unused ignore entries across all ignore files loaded during the
+  /// session.
+  ///
+  /// Does nothing when [generateBaseline] is `true` or when stale entries have
+  /// already been reported for the session. After an early stop
+  /// ([stoppedEarly] is `true`), only unused entries of skills in
+  /// [validatedSkillsByIgnore] for each ignore file are reported; otherwise,
+  /// unused entries for skills not validated with an ignore file are also
+  /// reported when a skills root used that ignore file.
+  void reportStaleIgnores({
+    required Map<String, Set<String>> validatedSkillsByIgnore,
+    required bool stoppedEarly,
+  }) {
+    if (generateBaseline || _staleIgnoresReported) {
+      return;
+    }
+    _staleIgnoresReported = true;
+
+    for (final MapEntry<String, LoadedIgnoreFile> loaded in _ignoreFiles.entries) {
+      final String ignorePath = loaded.key;
+      _reportStaleIgnoresForFile(
+        loaded.value.ignores,
+        ignorePath: ignorePath,
+        validatedSkills: validatedSkillsByIgnore[ignorePath] ?? const {},
+        reportUnvalidatedSkills: !stoppedEarly && loaded.value.usedBySkillsRoot,
+      );
+    }
+  }
+
+  void _reportStaleIgnoresForFile(
+    SkillsIgnores ignores, {
+    required String ignorePath,
+    required Set<String> validatedSkills,
+    required bool reportUnvalidatedSkills,
+  }) {
     for (final MapEntry<String, List<IgnoreEntry>> skillEntry in ignores.skills.entries) {
       final String skillName = skillEntry.key;
+      if (!validatedSkills.contains(skillName) && !reportUnvalidatedSkills) {
+        continue;
+      }
       for (final IgnoreEntry ignore in skillEntry.value) {
         if (!ignore.used) {
-          final String fullPath = p.normalize(p.join(rootDir.path, skillName));
           reporter.onStaleIgnoreFound(
             ruleId: ignore.ruleId,
             skillName: skillName,
-            fullPath: fullPath,
+            ignorePath: ignorePath,
             subject: ignore.subject,
           );
         }
@@ -214,64 +259,40 @@ class SessionIgnores {
   }
 }
 
-/// Caches ignore files loaded during one skills-root pass and finalizes them
-/// when the root completes.
+/// Tracks ignore files touched during one skills-root pass and saves them when
+/// the root completes.
 ///
-/// Reusing one [SkillsIgnores] instance per path avoids loading and saving the
-/// same file multiple times and accumulates ignore usages across all skills in
-/// the root so stale-entry reporting is accurate.
+/// Ignore files themselves are cached on [SessionIgnores] so targets sharing
+/// an ignore file share one [SkillsIgnores] instance and accumulate usage
+/// across the whole session.
 class RootIgnores {
   RootIgnores._(this._owner, this._rootDir);
 
   final SessionIgnores _owner;
   final Directory _rootDir;
-  final Map<String, SkillsIgnores> _loadedCache = {};
+  final Set<String> _touchedPaths = {};
 
-  /// Loads or returns the cached ignore file for a skill under this root whose
-  /// resolved override is [localIgnoreFile].
+  /// Loads or returns the session-cached ignore file for a skill under this
+  /// root whose resolved override is [localIgnoreFile].
   Future<({String ignorePath, SkillsIgnores ignores})> loadForSkill(String? localIgnoreFile) async {
-    final String ignorePath = _owner.resolvePath(localIgnoreFile, _rootDir);
-    final SkillsIgnores? cached = _loadedCache[ignorePath];
-    if (cached != null) {
-      return (ignorePath: ignorePath, ignores: cached);
-    }
-
-    final SkillsIgnores ignores = await _owner._loadResolved(ignorePath, localIgnoreFile);
-    _loadedCache[ignorePath] = ignores;
+    final (:String ignorePath, :SkillsIgnores ignores) = await _owner.loadForTarget(
+      localIgnoreFile: localIgnoreFile,
+      defaultDir: _rootDir,
+    );
+    _owner._ignoreFiles[ignorePath]!.usedBySkillsRoot = true;
+    _touchedPaths.add(ignorePath);
     return (ignorePath: ignorePath, ignores: ignores);
   }
 
-  /// Saves baselines or rename-updated ignore files and reports stale entries
-  /// for every ignore file loaded under this root.
+  /// Saves baselines or rename-updated ignore files for every ignore file
+  /// touched under this root.
   Future<void> finish() async {
-    for (final MapEntry<String, SkillsIgnores> entry in _loadedCache.entries) {
-      final String ignorePath = entry.key;
-      final SkillsIgnores ignores = entry.value;
-      final bool savedBaseline = await _saveIfNeeded(ignorePath, ignores);
-      if (!savedBaseline) {
-        _owner._reportStaleIgnoresForRoot(ignores, _rootDir);
+    for (final String ignorePath in _touchedPaths) {
+      final LoadedIgnoreFile? file = _owner._ignoreFiles[ignorePath];
+      if (file == null) {
+        continue;
       }
+      await _owner._saveIfNeeded(ignorePath, file.ignores);
     }
-  }
-
-  /// Saves baselines or rename-updated ignore files after a fast-fail stop
-  /// without reporting stale entries.
-  Future<void> finishAfterFastFail() async {
-    for (final MapEntry<String, SkillsIgnores> entry in _loadedCache.entries) {
-      await _saveIfNeeded(entry.key, entry.value);
-    }
-  }
-
-  Future<bool> _saveIfNeeded(String ignorePath, SkillsIgnores ignores) async {
-    if (_owner.generateBaseline) {
-      await _owner.save(ignorePath, ignores);
-      return true;
-    }
-    // A rename moved this file's keys, so it is saved even after a
-    // fast-fail stop; unused entries may belong to skills that did not run.
-    if (_owner._renamedIgnorePaths.remove(ignorePath)) {
-      await _owner.save(ignorePath, ignores);
-    }
-    return false;
   }
 }

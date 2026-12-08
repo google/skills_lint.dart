@@ -61,10 +61,6 @@ const Map<String, ({int calls, String owns})> _ingestBoundaries = {
 /// API callers passing unanchored `Directory` or `SkillContext` values), with
 /// each file's reason and expected call count.
 const Map<String, ({int calls, String owns})> _documentedInternalAnchors = {
-  'lib/src/session_ignores.dart': (
-    calls: 1,
-    owns: 'formats the skill directory as an absolute path when reporting stale ignores',
-  ),
   'lib/src/models/sarif/sarif_serializer.dart': (
     calls: 2,
     owns: 'normalizes error and root paths to compute relative SARIF %SRCROOT% URIs',

@@ -47,7 +47,8 @@ typedef IgnorePathFor = String Function(Directory skillDir);
 /// result never depends on the directory the process started in.
 ///
 /// Callers invoke [processIndividualSkill] for each `--skill` path and
-/// [processSkillRoot] for each `--skills-directory` path, then optionally
+/// [processSkillRoot] for each `--skills-directory` path, then
+/// [revalidateAfterRenames], [reportStaleIgnores], and optionally
 /// [reportNoSkillsValidated] to emit the "no skills found" diagnostics.
 /// The failure state of the session is exposed via [anyFailed] and [anySkillsValidated].
 class ValidationSession {
@@ -178,6 +179,7 @@ class ValidationSession {
   final List<ValidationResult> _results = [];
   final List<_ValidatedSkill> _validatedSkills = [];
   bool _anySkillRenamed = false;
+  bool _stoppedEarly = false;
 
   /// All validation results collected during this session.
   List<ValidationResult> get results => List.unmodifiable(_results);
@@ -301,12 +303,11 @@ class ValidationSession {
     );
 
     final Directory effectiveSkillDir = result.context?.directory ?? skillDir;
-    await _ignores.finishSkill(
-      skillDir: effectiveSkillDir,
-      ignorePath: ignorePathFor(effectiveSkillDir),
-      ignores: ignores,
-    );
+    await _ignores.finishSkill(ignorePath: ignorePathFor(effectiveSkillDir), ignores: ignores);
 
+    if (!shouldContinue) {
+      _stoppedEarly = true;
+    }
     return shouldContinue;
   }
 
@@ -352,7 +353,6 @@ class ValidationSession {
     entities.sort((a, b) => a.path.compareTo(b.path));
 
     final RootIgnores rootIgnores = _ignores.forRoot(rootDir);
-    var stoppedEarly = false;
 
     for (final entity in entities) {
       if (entity is! Directory || p.basename(entity.path).startsWith('.')) {
@@ -361,21 +361,21 @@ class ValidationSession {
 
       final bool shouldContinue = await _processRootSkillEntity(entity, rootIgnores);
       if (!shouldContinue) {
-        stoppedEarly = true;
+        _stoppedEarly = true;
         break;
       }
     }
 
-    if (stoppedEarly) {
-      await rootIgnores.finishAfterFastFail();
-    } else {
-      await rootIgnores.finish();
-    }
+    await rootIgnores.finish();
     await revalidateAfterRenames();
 
     // A `--fix` write failure fails the session via [anyFailed] without
     // stopping a root under [fastFail] when every result is valid.
-    return !(_hasInvalidResult && fastFail);
+    if (_hasInvalidResult && fastFail) {
+      _stoppedEarly = true;
+      return false;
+    }
+    return true;
   }
 
   /// Processes and validates a single skill directory ([entity]) located
@@ -404,6 +404,27 @@ class ValidationSession {
     ruleConfigs: _configResolver.resolveRuleConfigs(normalizedSkillPath),
     customRules: customRules,
   );
+
+  /// Reports unused ignore entries across all ignore files loaded during the
+  /// session.
+  ///
+  /// Does nothing when [generateBaseline] is `true` or when stale entries have
+  /// already been reported for the session. After a [fastFail] stop, only
+  /// unused entries of skills validated with each ignore file are reported;
+  /// otherwise, unused entries for skills not validated with an ignore file are
+  /// also reported when [processSkillRoot] used that ignore file.
+  void reportStaleIgnores() {
+    final Map<String, Set<String>> validatedSkillsByIgnore = {};
+    for (final _ValidatedSkill skill in _validatedSkills) {
+      validatedSkillsByIgnore
+          .putIfAbsent(skill.ignorePath, () => {})
+          .add(p.basename(skill.skillDir.path));
+    }
+    _ignores.reportStaleIgnores(
+      validatedSkillsByIgnore: validatedSkillsByIgnore,
+      stoppedEarly: _stoppedEarly,
+    );
+  }
 
   /// Reports each entry in [Configuration.parsingErrors] of [config], and
   /// each rule name supplied in code that names no configurable rule, as a

@@ -20,7 +20,7 @@ class _RecordingReporter extends Reporter {
   final List<String> ignoreFileErrors = [];
   final List<({String path, int entryCount, List<String> skills})> droppedEntries = [];
   final List<({String path, Object error})> baselineFailures = [];
-  final List<({String ruleId, String skillName, String fullPath, String? subject})> staleIgnores =
+  final List<({String ruleId, String skillName, String ignorePath, String? subject})> staleIgnores =
       [];
 
   @override
@@ -46,10 +46,15 @@ class _RecordingReporter extends Reporter {
   void onStaleIgnoreFound({
     required String ruleId,
     required String skillName,
-    required String fullPath,
+    required String ignorePath,
     String? subject,
   }) {
-    staleIgnores.add((ruleId: ruleId, skillName: skillName, fullPath: fullPath, subject: subject));
+    staleIgnores.add((
+      ruleId: ruleId,
+      skillName: skillName,
+      ignorePath: ignorePath,
+      subject: subject,
+    ));
   }
 
   @override
@@ -162,7 +167,7 @@ void main() {
   });
 
   group('root cache lifetime and finalization', () {
-    test('reuses cached ignores within one root pass and reloads in a second pass', () async {
+    test('shares cached ignores across root passes and reports stale entries once', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
       final String ignorePath = p.join(rootDir.path, defaultIgnoreFileName);
       File(ignorePath).writeAsStringSync(
@@ -191,25 +196,36 @@ void main() {
 
       first.ignores.skills['skill-a']!.single.used = true;
       await firstPass.finish();
-
-      expect(reporter.staleIgnores, hasLength(1));
-      expect(reporter.staleIgnores.single.skillName, equals('skill-b'));
-      expect(reporter.staleIgnores.single.ruleId, equals('rule-b'));
-      expect(
-        reporter.staleIgnores.single.fullPath,
-        equals(p.normalize(p.join(rootDir.path, 'skill-b'))),
-      );
+      expect(reporter.staleIgnores, isEmpty);
 
       final RootIgnores secondPass = store.forRoot(rootDir);
       final ({String ignorePath, SkillsIgnores ignores}) third = await secondPass.loadForSkill(
         null,
       );
       expect(third.ignorePath, equals(ignorePath));
-      expect(identical(third.ignores, first.ignores), isFalse);
-      expect(third.ignores.skills['skill-a']!.single.used, isFalse);
+      expect(identical(third.ignores, first.ignores), isTrue);
+      expect(third.ignores.skills['skill-a']!.single.used, isTrue);
+
+      store.reportStaleIgnores(
+        validatedSkillsByIgnore: {
+          ignorePath: {'skill-a'},
+        },
+        stoppedEarly: false,
+      );
+      store.reportStaleIgnores(
+        validatedSkillsByIgnore: {
+          ignorePath: {'skill-a'},
+        },
+        stoppedEarly: false,
+      );
+
+      expect(reporter.staleIgnores, hasLength(1));
+      expect(reporter.staleIgnores.single.skillName, equals('skill-b'));
+      expect(reporter.staleIgnores.single.ruleId, equals('rule-b'));
+      expect(reporter.staleIgnores.single.ignorePath, equals(ignorePath));
     });
 
-    test('skips stale reporting after fast-fail while still saving renamed ignore files', () async {
+    test('omits unvalidated skills after an early stop while still saving renamed files', () async {
       final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
       final String ignorePath = p.join(rootDir.path, defaultIgnoreFileName);
       File(ignorePath).writeAsStringSync(
@@ -238,9 +254,17 @@ void main() {
         oldIgnorePath: loaded.ignorePath,
         ignorePath: loaded.ignorePath,
       );
-      await rootIgnores.finishAfterFastFail();
+      await rootIgnores.finish();
+      store.reportStaleIgnores(
+        validatedSkillsByIgnore: {
+          ignorePath: {'new-skill'},
+        },
+        stoppedEarly: true,
+      );
 
-      expect(reporter.staleIgnores, isEmpty);
+      expect(reporter.staleIgnores, hasLength(1));
+      expect(reporter.staleIgnores.single.skillName, equals('new-skill'));
+      expect(reporter.staleIgnores.single.ignorePath, equals(ignorePath));
       final IgnoresLoad saved = await SkillsIgnoresStorage().load(ignorePath);
       expect(saved.problems, isEmpty);
       expect(saved.ignores.skills.keys, containsAll(['new-skill', 'unvisited-skill']));
@@ -264,6 +288,12 @@ void main() {
       loaded.ignores.skills['skill-a'] = [IgnoreEntry(fileName: 'SKILL.md', ruleId: 'rule-a')];
 
       await rootIgnores.finish();
+      store.reportStaleIgnores(
+        validatedSkillsByIgnore: {
+          ignorePath: {'skill-a'},
+        },
+        stoppedEarly: false,
+      );
 
       expect(loaded.ignorePath, equals(ignorePath));
       expect(reporter.staleIgnores, isEmpty);
@@ -310,13 +340,19 @@ void main() {
         ignorePath: newIgnorePath,
       );
 
-      await store.finishSkill(skillDir: newDir, ignorePath: newIgnorePath, ignores: ignores);
+      await store.finishSkill(ignorePath: newIgnorePath, ignores: ignores);
+      store.reportStaleIgnores(
+        validatedSkillsByIgnore: {
+          newIgnorePath: {'new-skill'},
+        },
+        stoppedEarly: false,
+      );
 
       expect(reporter.droppedEntries, hasLength(1));
       expect(reporter.droppedEntries.single.path, equals(newIgnorePath));
       expect(reporter.staleIgnores, hasLength(1));
       expect(reporter.staleIgnores.single.skillName, equals('new-skill'));
-      expect(reporter.staleIgnores.single.fullPath, equals(p.absolute(newDir.path)));
+      expect(reporter.staleIgnores.single.ignorePath, equals(newIgnorePath));
 
       final IgnoresLoad saved = await SkillsIgnoresStorage().load(newIgnorePath);
       expect(saved.problems, isEmpty);
