@@ -57,13 +57,16 @@ void defineCliTests() {
     return stderr;
   }
 
-  /// Writes `skills_lint.yaml` into [repo] with one `directories` entry.
+  /// Writes `skills_lint.yaml` into [repo] with one `directories` entry and
+  /// the global [rules].
   void writeConfig({
     required String path,
     String? ignoreFile,
     List<String> writeAllow = const [],
+    Map<String, RuleConfigPatch> rules = const {},
   }) => File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync(
     Configuration(
+      ruleConfigs: rules,
       directoryConfigs: [
         LintTargetConfig(path: path, ignoreFile: ignoreFile, writeAllow: writeAllow),
       ],
@@ -111,13 +114,12 @@ void defineCliTests() {
       );
       final skills = Directory(p.join(repo.path, 'skills'))..createSync();
       Link(p.join(skills.path, 'evil')).createSync(real.path);
-      File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync('''
-skills_lint:
-  rules:
-    check-trailing-whitespace: warning
-  directories:
-    - path: skills
-''');
+      writeConfig(
+        path: 'skills',
+        rules: const {
+          'check-trailing-whitespace': RuleConfigPatch(severity: AnalysisSeverity.warning),
+        },
+      );
 
       // Without --fix, the warning alone passes the run.
       await run([], exitCode: 0);
@@ -429,13 +431,10 @@ skills_lint:
       // repository.
       final String escaped = p.join(outside.path, 'test-pkg-setup');
       Link(p.join(skills.path, 'test-pkg-setup')).createSync(escaped);
-      File(p.join(repo.path, 'skills_lint.yaml')).writeAsStringSync('''
-skills_lint:
-  rules:
-    published-skill-name: warning
-  directories:
-    - path: skills
-''');
+      writeConfig(
+        path: 'skills',
+        rules: const {'published-skill-name': RuleConfigPatch(severity: AnalysisSeverity.warning)},
+      );
 
       // Without --fix, the warning alone passes the run.
       await run([], exitCode: 0);
