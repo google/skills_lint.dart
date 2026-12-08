@@ -50,11 +50,13 @@ class SessionIgnores {
 
   final LoadedIgnoreFiles _ignoreFiles = LoadedIgnoreFiles();
   bool _staleIgnoresReported = false;
-  bool _writeRefused = false;
+
+  /// Ignore files that [save] refused to write.
+  final Set<String> _refusedPaths = {};
 
   /// Whether [save] refused to write an ignore file because the file is
   /// outside a [WriteBoundary] recorded for it.
-  bool get writeRefused => _writeRefused;
+  bool get writeRefused => _refusedPaths.isNotEmpty;
 
   /// Resolves the ignore-file path for a target under [defaultDir].
   ///
@@ -178,11 +180,15 @@ class SessionIgnores {
   /// Reports and returns `true` when [ignorePath] is outside one of
   /// [boundaries].
   bool _refuseWrite(String ignorePath, List<WriteBoundary> boundaries) {
+    // Targets that share a file each try to save it; report the refusal once.
+    if (_refusedPaths.contains(ignorePath)) {
+      return true;
+    }
     for (final boundary in boundaries) {
       final String? reason = boundary.refusal(ignorePath);
       if (reason != null) {
         reporter.onWriteRefused(action: "write ignore file '$ignorePath'", reason: reason);
-        _writeRefused = true;
+        _refusedPaths.add(ignorePath);
         return true;
       }
     }

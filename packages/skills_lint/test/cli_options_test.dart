@@ -65,6 +65,10 @@ void main() {
         '--allow-misconfigured-keys',
         '--ignore-file',
         ignorePath,
+        '--allow-write',
+        dirA,
+        '--allow-write',
+        dirB,
         '--${RelativePathsRule.ruleName}',
       ]);
 
@@ -79,6 +83,7 @@ void main() {
       expect(options.ignoreConfig, isTrue);
       expect(options.allowMisconfiguredKeys, isTrue);
       expect(options.ignoreFileOverride, ignorePath);
+      expect(options.allowWrite, [dirA, dirB]);
       expect(
         options.resolvedRuleConfigs[RelativePathsRule.ruleName]?.severity,
         AnalysisSeverity.error,

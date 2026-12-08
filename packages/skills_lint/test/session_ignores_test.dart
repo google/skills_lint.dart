@@ -371,33 +371,38 @@ void main() {
   });
 
   group('write boundaries', () {
-    test('save refuses a shared file outside any boundary recorded for it', () async {
-      final repo = Directory(p.join(tempDir.path, 'repo'))..createSync();
-      final sub = Directory(p.join(repo.path, 'sub'))..createSync();
-      final String sharedPath = p.join(repo.path, 'shared_ignore.json');
-      File(sharedPath).writeAsStringSync('{"skills": {}}');
-      final SessionIgnores store = createStore(generateBaseline: true);
+    test(
+      'save refuses a shared file outside any boundary recorded for it, and reports it once',
+      () async {
+        final repo = Directory(p.join(tempDir.path, 'repo'))..createSync();
+        final sub = Directory(p.join(repo.path, 'sub'))..createSync();
+        final String sharedPath = p.join(repo.path, 'shared_ignore.json');
+        File(sharedPath).writeAsStringSync('{"skills": {}}');
+        final SessionIgnores store = createStore(generateBaseline: true);
 
-      // The first target allows `repo/`, the second only `repo/sub/`.
-      final (:String ignorePath, :SkillsIgnores ignores) = await store.loadForTarget(
-        localIgnoreFile: sharedPath,
-        defaultDir: repo,
-        boundary: WriteBoundary(repo.path),
-      );
-      await store.loadForTarget(
-        localIgnoreFile: sharedPath,
-        defaultDir: sub,
-        boundary: WriteBoundary(sub.path),
-      );
-      ignores.skills['foo'] = [IgnoreEntry(ruleId: 'invalid-skill-name', fileName: 'SKILL.md')];
-      await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
+        // The first target allows `repo/`, the second only `repo/sub/`.
+        final (:String ignorePath, :SkillsIgnores ignores) = await store.loadForTarget(
+          localIgnoreFile: sharedPath,
+          defaultDir: repo,
+          boundary: WriteBoundary(repo.path),
+        );
+        await store.loadForTarget(
+          localIgnoreFile: sharedPath,
+          defaultDir: sub,
+          boundary: WriteBoundary(sub.path),
+        );
+        ignores.skills['foo'] = [IgnoreEntry(ruleId: 'invalid-skill-name', fileName: 'SKILL.md')];
+        // Each target that shares the file tries to save it.
+        await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
+        await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
 
-      expect(store.writeRefused, isTrue);
-      expect(reporter.writeRefusals, hasLength(1));
-      expect(reporter.writeRefusals.single.action, "write ignore file '$sharedPath'");
-      expect(reporter.writeRefusals.single.reason, contains('outside'));
-      expect(jsonDecode(File(sharedPath).readAsStringSync()), {'skills': <String, Object?>{}});
-    });
+        expect(store.writeRefused, isTrue);
+        expect(reporter.writeRefusals, hasLength(1));
+        expect(reporter.writeRefusals.single.action, "write ignore file '$sharedPath'");
+        expect(reporter.writeRefusals.single.reason, contains('outside'));
+        expect(jsonDecode(File(sharedPath).readAsStringSync()), {'skills': <String, Object?>{}});
+      },
+    );
 
     test('save writes a file inside every boundary recorded for it', () async {
       final SessionIgnores store = createStore(generateBaseline: true);

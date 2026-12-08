@@ -892,9 +892,7 @@ class ValidationSession {
 
 /// Whether [session] refused a write or rename because it fell outside a
 /// [WriteBoundary].
-///
-/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` does not
-/// export this function.
+@internal
 bool writeRefusedInSession(ValidationSession session) => session._writeRefused;
 
 class _ValidatedSkill {

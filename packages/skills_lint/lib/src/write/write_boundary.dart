@@ -149,6 +149,9 @@ final class WriteBoundary {
     if (p.isWithin(realRoot, realPath) || _isWithinAllowed(realPath)) {
       return null;
     }
+    if (p.equals(realRoot, realPath)) {
+      return "it is '$realRoot' itself, not a path inside it";
+    }
     if (p.equals(realPath, p.normalize(path))) {
       return "it is outside '$realRoot'";
     }

@@ -411,6 +411,19 @@ skills_lint:
       expect(target.writeAllow, [p.join(anchor, 'vendor'), p.join(anchor, 'vendor', 'more')]);
     });
 
+    test('parses write_allow on an individual_skills entry', () {
+      final String individualYaml = const Configuration(
+        individualSkillConfigs: [
+          LintTargetConfig(path: 'skill', writeAllow: ['vendor']),
+        ],
+      ).toYamlString();
+
+      final Configuration config = parse(individualYaml);
+
+      expect(config.parsingErrors, isEmpty);
+      expect(config.individualSkillConfigs.single.writeAllow, [p.join(anchor, 'vendor')]);
+    });
+
     test('round-trips through toYamlString', () {
       final Configuration config = parse(yaml);
       final Configuration reparsed = parse(config.toYamlString());

@@ -42,7 +42,7 @@ void main() {
       final boundary = WriteBoundary(inside.path);
 
       expect(boundary.refusal(p.join(outside.path, 'a.json')), "it is outside '${inside.path}'");
-      expect(boundary.refusal(inside.path), isNotNull);
+      expect(boundary.refusal(inside.path), "it is '${inside.path}' itself, not a path inside it");
     });
 
     test('refuses a path through a symlink that leads outside', () {
