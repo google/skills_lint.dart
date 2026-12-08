@@ -31,13 +31,21 @@ import 'src/repo_paths.dart';
 
 /// Repository-relative paths or directory prefixes (ending in `/`) permitted
 /// to hold script files, mapped to the reason each exception exists.
+///
+/// Vendored files under `third_party/` are excluded in
+/// `src/dart_only_tooling.dart` because they are third-party content rather
+/// than repository tooling.
 const Map<String, String> _exceptions = {
   'Formula/skills_lint.rb':
-      'Homebrew formulae are written in Ruby; Dart in release/ generates the formula from the '
-      'template.',
+      'Homebrew formulae are written in Ruby (https://docs.brew.sh/Formula-Cookbook), '
+      'so this file and its template release/templates/skills_lint.rb.tmpl cannot be Dart. '
+      'The formula installs the released executables and is not repository tooling; Dart in '
+      'release/ generates it from the template (see RELEASING.md#homebrew-formula). '
+      'The exception covers no other Ruby file.',
   'packages/skills_lint/scripts/install.sh':
-      'Shipped GitHub Release asset that installs the prebuilt binary on Linux and macOS without '
-      'requiring the Dart SDK on PATH (see README.md and RELEASING.md).',
+      'Shipped GitHub Release asset that lets Linux and macOS users and CI runners without '
+      'the Dart SDK on PATH download, verify, and install the prebuilt binary '
+      '(see README.md and RELEASING.md#expectations). The exception covers no other shell script.',
   'packages/skills_lint/benchmark/sample_skills/':
       'Benchmark sample skill fixtures that are skill content, not repository tooling.',
 };
