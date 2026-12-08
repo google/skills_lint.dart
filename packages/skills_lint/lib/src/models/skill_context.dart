@@ -6,6 +6,7 @@
 library;
 
 import 'dart:io';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
@@ -76,6 +77,18 @@ class SkillContext {
     return _sourceFile.getLine(clampedOffset) + 1;
   }
 
+  /// The raw YAML frontmatter text and its 0-based start offset in
+  /// [rawContent], or `null` if [rawContent] has no frontmatter block.
+  @internal
+  ({String content, int offset})? get frontmatterSlice {
+    final RegExpMatch? match = skillStartRegex.firstMatch(rawContent);
+    if (match == null) {
+      return null;
+    }
+    final String yamlStr = match.group(1)!;
+    return (content: yamlStr, offset: rawContent.indexOf(yamlStr, match.start));
+  }
+
   /// Resolves the 1-based [SourceRegion] in [rawContent] for a given [YamlNode].
   ///
   /// Calculates the absolute character offsets of [node] by combining the frontmatter
@@ -86,12 +99,11 @@ class SkillContext {
     if (node == null) {
       return null;
     }
-    final RegExpMatch? match = skillStartRegex.firstMatch(rawContent);
-    if (match == null) {
+    final ({String content, int offset})? frontmatter = frontmatterSlice;
+    if (frontmatter == null) {
       return null;
     }
-    final String yamlStr = match.group(1)!;
-    final int yamlOffset = rawContent.indexOf(yamlStr, match.start);
+    final int yamlOffset = frontmatter.offset;
     final int startLine = offsetToLine(yamlOffset + node.span.start.offset);
     final int startColumn = node.span.start.column + 1;
     final int endLine = offsetToLine(yamlOffset + node.span.end.offset);
