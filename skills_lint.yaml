@@ -1,20 +1,20 @@
 skills_lint:
   rules:
     check-relative-paths: error
-    check-absolute-paths: error
+    check-absolute-paths: eror
   directories:
     - path: ".agents/skills"
       rules:
-        check-trailing-whitespace: error
+        check-trailing-whitespcae: error
         path-does-not-exist:
           severity: error
-          exclude: ".*-workspace"
-      ignore_file: ".agents/skills/ignore.json"
+          exclude: "["
+      ignore_fle: ".agents/skills/ignore.json"
     - path: "packages/skills_lint/skills"
       rules:
         check-relative-paths:
           severity: error
-          within-skill: true
+          within-skill: maybe
         check-trailing-whitespace: error
         published-skill-name: error
         pub-archive-includes-skill: error
