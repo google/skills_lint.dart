@@ -28,7 +28,9 @@
 
 To try the build without releasing, run it on any branch without a version:
 `gh workflow run release_build_and_tag.yaml -R google/skills_lint.dart --ref <branch>`.
-Pull requests that change the release run this dry run too.
+Pull requests that change the release run this dry run too. On pull requests,
+it skips the jobs that the diff can't affect; see
+`release/lib/src/pr_scope.dart`.
 
 ## After the release
 

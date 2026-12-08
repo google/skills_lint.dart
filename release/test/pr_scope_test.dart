@@ -252,6 +252,16 @@ void _defineGitResolutionTests() {
       expect(scope.runHomebrew, isTrue);
       expect(scope.runPubDryRun, isFalse);
     });
+
+    test('fails open when repoRoot does not exist', () {
+      final DryRunScope scope = resolveGitDryRunScope(
+        event: 'pull_request',
+        repoRoot: p.join(Directory.systemTemp.path, 'missing_pr_scope_repo_does_not_exist'),
+      );
+      expect(scope.runBuild, isTrue);
+      expect(scope.runHomebrew, isTrue);
+      expect(scope.runPubDryRun, isFalse);
+    });
   });
 }
 

@@ -47,8 +47,9 @@ final class DryRunScope {
   /// Whether `check-homebrew-formula` should run.
   final bool runHomebrew;
 
-  /// Whether `plan` should run `dart pub publish --dry-run` on its own because
-  /// `build-assets` is skipped on a `dev_dependencies`-only pubspec change.
+  /// Whether `plan` should run lightweight pubspec checks (`licenses` and
+  /// `dart pub publish --dry-run`) on its own because `build-executable` and
+  /// `build-assets` are skipped on a `dev_dependencies`-only pubspec change.
   final bool runPubDryRun;
 
   /// Lines in `$GITHUB_OUTPUT` format (`name=value`).
@@ -113,17 +114,22 @@ DryRunScope resolveGitDryRunScope({
     return DryRunScope.full;
   }
 
-  final ProcessResult diff = Process.runSync(
-    'git',
-    ['-c', 'core.quotePath=false', 'diff', '--name-only', '-z', '--no-renames', baseRef, headRef],
-    workingDirectory: repoRoot,
-    stdoutEncoding: utf8,
-  );
-  if (diff.exitCode != 0) {
+  final String? diffOutput = _runGit(repoRoot, [
+    '-c',
+    'core.quotePath=false',
+    'diff',
+    '--name-only',
+    '-z',
+    '--no-renames',
+    baseRef,
+    headRef,
+    '--',
+  ]);
+  if (diffOutput == null) {
     return DryRunScope.full;
   }
 
-  final List<String> changedPaths = (diff.stdout as String)
+  final List<String> changedPaths = diffOutput
       .split('\x00')
       .where((String path) => path.isNotEmpty)
       .toList();
@@ -131,8 +137,8 @@ DryRunScope resolveGitDryRunScope({
   String? basePubspec;
   String? headPubspec;
   if (changedPaths.contains(skillsLintPubspecRepoPath)) {
-    basePubspec = _gitShowFile(repoRoot, '$baseRef:$skillsLintPubspecRepoPath');
-    headPubspec = _gitShowFile(repoRoot, '$headRef:$skillsLintPubspecRepoPath');
+    basePubspec = _runGit(repoRoot, ['show', '$baseRef:$skillsLintPubspecRepoPath']);
+    headPubspec = _runGit(repoRoot, ['show', '$headRef:$skillsLintPubspecRepoPath']);
   }
 
   return classifyDryRunScope(
@@ -231,12 +237,18 @@ bool _listsEqual(List<Object?> a, List<Object?> b) {
   return true;
 }
 
-String? _gitShowFile(String repoRoot, String spec) {
-  final ProcessResult result = Process.runSync(
-    'git',
-    ['show', spec],
-    workingDirectory: repoRoot,
-    stdoutEncoding: utf8,
-  );
-  return result.exitCode == 0 ? result.stdout as String : null;
+String? _runGit(String repoRoot, List<String> args) {
+  try {
+    final ProcessResult result = Process.runSync(
+      'git',
+      args,
+      workingDirectory: repoRoot,
+      stdoutEncoding: utf8,
+    );
+    return result.exitCode == 0 ? result.stdout as String : null;
+  } on ProcessException {
+    return null;
+  } on FormatException {
+    return null;
+  }
 }

@@ -95,6 +95,9 @@ jobs:
           dart run bin/release.dart prepare --event "$EVENT" --ref-type "$REF_TYPE"
           --ref-name "$REF_NAME" --release-version "$RELEASE_VERSION"
           --notes-output "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      - name: Check runtime dependency licenses
+        if: steps.scope.outputs.run-pub-dry-run == 'true'
+        run: dart run bin/release.dart licenses --output "$RUNNER_TEMP/LICENSE"
       - name: Check the package for pub.dev
         if: steps.scope.outputs.run-pub-dry-run == 'true'
         working-directory: packages/skills_lint

@@ -223,11 +223,7 @@ class _PrepareCommand extends _ReleaseCommand {
 
 class _PrScopeCommand extends _ReleaseCommand {
   _PrScopeCommand() {
-    argParser
-      ..addOption('event', mandatory: true, help: 'The event that started the workflow run.')
-      ..addOption('repo-root', help: 'Repository root to diff. Defaults to this checkout.')
-      ..addOption('base-ref', defaultsTo: 'HEAD^1', help: 'Base git ref to diff against.')
-      ..addOption('head-ref', defaultsTo: 'HEAD', help: 'Head git ref to diff.');
+    argParser.addOption('event', mandatory: true, help: 'The event that started the workflow run.');
   }
 
   @override
@@ -241,13 +237,7 @@ class _PrScopeCommand extends _ReleaseCommand {
   @override
   void run() {
     noRest();
-    final ArgResults argResults = this.argResults!;
-    final DryRunScope scope = resolveGitDryRunScope(
-      event: option('event'),
-      repoRoot: _nonEmpty(argResults.option('repo-root')) ?? repoRoot,
-      baseRef: argResults.option('base-ref')!,
-      headRef: argResults.option('head-ref')!,
-    );
+    final DryRunScope scope = resolveGitDryRunScope(event: option('event'), repoRoot: repoRoot);
     stdout.write(scope.toOutputLines());
   }
 }
