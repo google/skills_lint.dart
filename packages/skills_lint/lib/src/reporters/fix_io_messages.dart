@@ -32,8 +32,8 @@ abstract final class FixIoMessages {
   /// says why, readable as the end of a sentence.
   static String writeRefused({required String action, required String reason}) =>
       '${ErrorPrefixes.user} did not $action: $reason.\n'
-      '  To allow writes there, list the directory under write_allow in '
-      'skills_lint.yaml, or pass --allow-write <dir>.';
+      '  To allow writes there, pass --allow-write <dir>, or list the directory '
+      'under write_allow in skills_lint.yaml if it is inside the repository.';
 
   /// Message for a skill directory that `--fix` renamed, then couldn't write
   /// or rename back.
