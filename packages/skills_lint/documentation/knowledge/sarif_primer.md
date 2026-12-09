@@ -43,7 +43,7 @@ Each run has one entry in `runs[].invocations[]`. Problems with `skills_lint.yam
 
 `executionSuccessful` is `false` when any notification has level `error`, since §3.20.22 says such a notification means the run failed. Findings in `results` don't change `executionSuccessful`.
 
-When a configuration error stops `skills_lint`, standard output still holds a SARIF log, with the notifications and no results. The errors also go to standard error.
+When a configuration error stops `skills_lint`, standard output holds a SARIF log, with the notifications and no results. The errors also go to standard error.
 
 GitHub Code Scanning accepts any valid SARIF 2.1.0 file, but its [list of supported properties](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning#supported-properties) leaves out `toolConfigurationNotifications` and `executionSuccessful`, so Code Scanning does not show these notifications. Read them from the uploaded file or from the job log.
 

@@ -1929,6 +1929,32 @@ Body with trailing space
         expect(result.stderr, contains('Configuration file not found'));
       });
 
+      test('writes a spanless YAML error with the config file location in SARIF', () async {
+        // `!!float 1` triggers a wrapped RangeError with no SourceSpan in package:yaml.
+        await File(configPath).writeAsString('!!float 1\n');
+        final ({String stdout, String stderr}) result = await run([
+          '--format=sarif',
+          '-d',
+          tempDir.path,
+        ], ExitCode.config.code);
+
+        final Map<String, dynamic> invocation = sarifInvocation(result.stdout);
+        expect(invocation['executionSuccessful'], isFalse, reason: result.stdout);
+        expect(invocation['toolConfigurationNotifications'], [
+          {
+            'level': 'error',
+            'message': {'text': contains('Invalid YAML')},
+            'locations': [
+              {
+                'physicalLocation': {
+                  'artifactLocation': {'uri': 'skills_lint.yaml', 'uriBaseId': '%SRCROOT%'},
+                },
+              },
+            ],
+          },
+        ]);
+      });
+
       test('fails on an unknown rule in the file given to --config', () async {
         final String custom = p.join(tempDir.path, 'lint.yaml');
         File(configPath).renameSync(custom);

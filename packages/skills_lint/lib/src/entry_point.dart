@@ -216,15 +216,20 @@ void _reportFatalConfigProblems(
   required OutputFormat format,
   required String? configPath,
 }) {
+  final String fallbackFile = resolveConfigPath(path: configPath);
   if (format == OutputFormat.json) {
-    _writeConfigErrorsJson(problems, fallbackFile: resolveConfigPath(path: configPath));
+    _writeConfigErrorsJson(problems, fallbackFile: fallbackFile);
     return;
   }
   skillsLintLogger.severe(configProblemReport(problems, ignored: false));
   if (format == OutputFormat.sarif) {
     _writeConfigErrorSarif([
       for (final ConfigProblem problem in problems)
-        ConfigNotification.fromProblem(problem, severity: AnalysisSeverity.error),
+        ConfigNotification.fromProblem(
+          problem,
+          severity: AnalysisSeverity.error,
+          fallbackFile: fallbackFile,
+        ),
     ]);
   }
 }
