@@ -455,7 +455,7 @@ void main() {
           rootDirectory: rootDir,
           configNotifications: notifications,
         );
-        return _sarifInvocation(jsonEncode(sarif.toJson()));
+        return sarifInvocation(jsonEncode(sarif.toJson()));
       }
 
       test('a run without notifications succeeded and lists none', () {
@@ -778,17 +778,31 @@ Body content
 
     test('ValidationSession lists configuration problems as SARIF warnings', () {
       final ValidationSession session = createTestSession(
-        config: const Configuration(parsingErrors: ['unknown key "rulez".']),
+        config: const Configuration(
+          parsingErrors: ['unknown key "rulez".'],
+          ruleConfigs: {'not-a-rule': RuleConfigPatch(severity: AnalysisSeverity.error)},
+        ),
+        resolvedRuleConfigs: const {
+          'also-not-a-rule': RuleConfigPatch(severity: AnalysisSeverity.warning),
+        },
         format: OutputFormat.sarif,
       );
 
-      final Map<String, Object?> invocation = _sarifInvocation(session.toSarifJson());
+      final Map<String, Object?> invocation = sarifInvocation(session.toSarifJson());
 
       expect(invocation[SarifInvocation.keyExecutionSuccessful], isTrue);
       expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
         {
           SarifNotification.keyLevel: 'warning',
           SarifNotification.keyMessage: {SarifMessage.keyText: 'unknown key "rulez".'},
+        },
+        {
+          SarifNotification.keyLevel: 'warning',
+          SarifNotification.keyMessage: {SarifMessage.keyText: contains('not-a-rule')},
+        },
+        {
+          SarifNotification.keyLevel: 'warning',
+          SarifNotification.keyMessage: {SarifMessage.keyText: contains('also-not-a-rule')},
         },
       ]);
     });
@@ -1011,11 +1025,4 @@ List<Object?> _sarifResults(String sarifJson) {
   final jsonMap = jsonDecode(sarifJson) as Map<String, Object?>;
   final run = (jsonMap[SarifLog.keyRuns]! as List<Object?>).single! as Map<String, Object?>;
   return run[SarifRun.keyResults]! as List<Object?>;
-}
-
-/// The single invocation in the single run of the SARIF document [sarifJson].
-Map<String, Object?> _sarifInvocation(String sarifJson) {
-  final jsonMap = jsonDecode(sarifJson) as Map<String, Object?>;
-  final run = (jsonMap[SarifLog.keyRuns]! as List<Object?>).single! as Map<String, Object?>;
-  return (run[SarifRun.keyInvocations]! as List<Object?>).single! as Map<String, Object?>;
 }

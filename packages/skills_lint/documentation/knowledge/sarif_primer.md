@@ -39,7 +39,7 @@ Each run has one entry in `runs[].invocations[]`. Problems with `skills_lint.yam
 
 - `level`: `error` when the problem stopped skills_lint from running, and `warning` when skills_lint ran without the problem entry, as with a malformed ignore entry or `--allow-misconfigured-keys`.
 - `message.text`: the problem. A configuration file message leaves out the location; an ignore file message starts with the file's path, as on standard error.
-- `locations[].physicalLocation`: the configuration or ignore file, resolved against `%SRCROOT%` like the result locations. `region.startLine` gives the line in `skills_lint.yaml`, and `region.startColumn` appears when the problem is at a specific key or value. Ignore file notifications point to the file only. A notification about a configuration built in code, rather than read from a file, has no location.
+- `locations[].physicalLocation`: the configuration or ignore file, resolved against `%SRCROOT%` like the result locations. `region.startLine` gives the line in `skills_lint.yaml`, and `region.startColumn` appears when the problem is at a specific key or value. `region` is omitted for unreadable or spanless `skills_lint.yaml` errors and for ignore file notifications. A notification about a configuration built in code, rather than read from a file, has no location.
 
 `executionSuccessful` is `false` when any notification has level `error`, since §3.20.22 says such a notification means the run failed. Findings in `results` don't change `executionSuccessful`.
 

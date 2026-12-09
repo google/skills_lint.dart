@@ -26,6 +26,9 @@
 ///           ]
 ///         }
 ///       },
+///       "invocations": [
+///         { "executionSuccessful": true }
+///       ],
 ///       "results": [
 ///         {
 ///           "ruleId": "description-too-long",

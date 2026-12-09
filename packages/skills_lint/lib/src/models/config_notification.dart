@@ -16,15 +16,11 @@ import 'source_region.dart';
 class ConfigNotification {
   const ConfigNotification({required this.severity, required this.message, this.file, this.region});
 
-  /// A notification for [problem], taking [file] (falling back to
-  /// [fallbackFile]) and [region] from [problem].
-  ConfigNotification.fromProblem(
-    ConfigProblem problem, {
-    required this.severity,
-    String? fallbackFile,
-  }) : message = problem.message,
-       file = problem.file ?? fallbackFile,
-       region = problem.region;
+  /// A notification for [problem], taking [file] and [region] from [problem].
+  ConfigNotification.fromProblem(ConfigProblem problem, {required this.severity})
+    : message = problem.message,
+      file = problem.file,
+      region = problem.region;
 
   /// [AnalysisSeverity.error] when the problem stopped `skills_lint` from
   /// running, and [AnalysisSeverity.warning] when `skills_lint` ran without the

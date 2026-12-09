@@ -521,6 +521,12 @@ class ValidationSession {
   /// [config] came from a [Configuration] built in code.
   void reportConfigurationWarnings() => [
     ...config.parsingErrors,
+    ..._programmaticUnknownRuleWarnings,
+  ].forEach(_reporter.onConfigurationWarning);
+
+  /// Unknown rule messages for rule names supplied in code via [config] or
+  /// [resolvedRuleConfigs].
+  List<String> get _programmaticUnknownRuleWarnings => [
     ...unknownRuleMessages(config.ruleConfigs, context: 'Global rules', customRules: customRules),
     for (final LintTargetConfig target in config.directoryConfigs)
       ...unknownRuleMessages(
@@ -539,7 +545,7 @@ class ValidationSession {
       context: 'resolvedRuleConfigs',
       customRules: customRules,
     ),
-  ].forEach(_reporter.onConfigurationWarning);
+  ];
 
   /// If no skills were validated across the whole run, emit appropriate
   /// diagnostics and mark the session as failed.
@@ -800,11 +806,14 @@ class ValidationSession {
     }
   }
 
-  /// The problems in [config] and in the ignore files read so far, as
-  /// warnings, since the session runs without the entries they name.
+  /// The problems in [config], programmatic unknown rule names, and the ignore
+  /// files read so far, as warnings, since the session runs without the entries
+  /// they name.
   List<ConfigNotification> get _configNotifications => [
     for (final ConfigProblem problem in configProblemsOf(config))
       ConfigNotification.fromProblem(problem, severity: AnalysisSeverity.warning),
+    for (final String message in _programmaticUnknownRuleWarnings)
+      ConfigNotification(severity: AnalysisSeverity.warning, message: message),
     for (final MapEntry(key: String ignorePath, value: List<IgnoreProblem> problems)
         in _ignores.loadProblems.entries)
       for (final IgnoreProblem problem in problems)

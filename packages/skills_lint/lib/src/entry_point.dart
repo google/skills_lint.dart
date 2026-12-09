@@ -199,15 +199,16 @@ void _reportFatalConfigReadError(
   required String? configPath,
 }) {
   final String file = error.path ?? resolveConfigPath(path: configPath);
-  if (format == OutputFormat.json) {
-    _writeConfigErrorsJson([ConfigProblem(error.message)], fallbackFile: file);
-    return;
-  }
-  skillsLintLogger.severe('${ErrorPrefixes.user} ${error.message} (${error.path})');
-  if (format == OutputFormat.sarif) {
-    _writeConfigErrorSarif([
-      ConfigNotification(severity: AnalysisSeverity.error, message: error.message, file: file),
-    ]);
+  switch (format) {
+    case OutputFormat.json:
+      _writeConfigErrorsJson([ConfigProblem(error.message)], fallbackFile: file);
+    case OutputFormat.text:
+      skillsLintLogger.severe('${ErrorPrefixes.user} ${error.message} (${error.path})');
+    case OutputFormat.sarif:
+      skillsLintLogger.severe('${ErrorPrefixes.user} ${error.message} (${error.path})');
+      _writeConfigErrorSarif([
+        ConfigNotification(severity: AnalysisSeverity.error, message: error.message, file: file),
+      ]);
   }
 }
 
@@ -216,21 +217,17 @@ void _reportFatalConfigProblems(
   required OutputFormat format,
   required String? configPath,
 }) {
-  final String fallbackFile = resolveConfigPath(path: configPath);
-  if (format == OutputFormat.json) {
-    _writeConfigErrorsJson(problems, fallbackFile: fallbackFile);
-    return;
-  }
-  skillsLintLogger.severe(configProblemReport(problems, ignored: false));
-  if (format == OutputFormat.sarif) {
-    _writeConfigErrorSarif([
-      for (final ConfigProblem problem in problems)
-        ConfigNotification.fromProblem(
-          problem,
-          severity: AnalysisSeverity.error,
-          fallbackFile: fallbackFile,
-        ),
-    ]);
+  switch (format) {
+    case OutputFormat.json:
+      _writeConfigErrorsJson(problems, fallbackFile: resolveConfigPath(path: configPath));
+    case OutputFormat.text:
+      skillsLintLogger.severe(configProblemReport(problems, ignored: false));
+    case OutputFormat.sarif:
+      skillsLintLogger.severe(configProblemReport(problems, ignored: false));
+      _writeConfigErrorSarif([
+        for (final ConfigProblem problem in problems)
+          ConfigNotification.fromProblem(problem, severity: AnalysisSeverity.error),
+      ]);
   }
 }
 

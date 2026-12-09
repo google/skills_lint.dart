@@ -20,6 +20,7 @@ import 'package:skills_lint/src/models/parameter_constraint.dart';
 import 'package:skills_lint/src/models/pub_archive.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
+import 'package:skills_lint/src/models/sarif/sarif.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
@@ -375,3 +376,16 @@ ValidationSession createTestSession({
   pubArchiveLoader: pubArchiveLoader,
   skillWriter: skillWriter,
 );
+
+/// The single invocation in the single run of the SARIF document [sarifJson].
+///
+/// Fails the test with [sarifJson] when the document has a different shape.
+Map<String, Object?> sarifInvocation(String sarifJson) {
+  final Object? document = jsonDecode(sarifJson);
+  if (document case {
+    SarifLog.keyRuns: [{SarifRun.keyInvocations: [final Map<String, Object?> invocation]}],
+  }) {
+    return invocation;
+  }
+  fail('Expected one SARIF run with one invocation, got: $sarifJson');
+}
