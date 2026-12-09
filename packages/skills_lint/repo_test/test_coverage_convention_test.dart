@@ -53,8 +53,6 @@ const Map<String, String> coveredByIntegrationTests = {
   'models/sarif/models/sarif_tool.dart': 'test/sarif_format_test.dart',
   'models/sarif/sarif_serializer.dart': 'test/sarif_format_test.dart',
   'models/validation_target.dart': 'test/api_defaults_test.dart',
-  'reporters/json_reporter.dart': 'test/sarif_format_test.dart',
-  'reporters/sarif_reporter.dart': 'test/sarif_format_test.dart',
 };
 
 /// Files that need a direct test and do not have one yet.

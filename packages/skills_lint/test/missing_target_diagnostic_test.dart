@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/missing_target_diagnostic.dart';
+import 'package:skills_lint/src/models/source_region.dart';
 import 'package:skills_lint/src/models/target_declaration.dart';
 import 'package:test/test.dart';
 
@@ -42,7 +43,7 @@ void main() {
           declaration: TargetDeclaration(
             declaredPath: '.agents/skills',
             anchorDirectory: tool,
-            source: (file: configFile, line: 3),
+            source: (file: configFile, region: const SourceRegion(startLine: 3, startColumn: 5)),
           ),
         );
       });
@@ -69,6 +70,7 @@ void main() {
       test('points the location at the declaring line of the configuration file', () {
         expect(diagnostic.file, configFile);
         expect(diagnostic.region?.startLine, 3);
+        expect(diagnostic.region?.startColumn, 5);
       });
 
       test('explains in markdown that the path is not relative to the working directory', () {
@@ -103,7 +105,10 @@ void main() {
         declaration: TargetDeclaration(
           declaredPath: 'no-such-dir-for-skills-lint',
           anchorDirectory: root,
-          source: (file: p.join(root, 'skills_lint.yaml'), line: 3),
+          source: (
+            file: p.join(root, 'skills_lint.yaml'),
+            region: const SourceRegion(startLine: 3, startColumn: 5),
+          ),
         ),
       );
 

@@ -342,7 +342,7 @@ void defineCliTests() {
 
       final String stderr = await run(['--fix'], exitCode: ExitCode.config.code);
 
-      expect(stderr, contains('Configuration error'));
+      expect(stderr, contains('skills_lint.yaml has 1 configuration error:'));
       expect(stderr, contains('"write_allow" for "skills" has "${outside.path}"'));
     });
 
@@ -361,7 +361,7 @@ void defineCliTests() {
       final String stderr = await run(['--fix'], exitCode: ExitCode.config.code);
 
       expect(File(p.join(skill.path, 'SKILL.md')).readAsStringSync(), _skillNamed('bar'));
-      expect(stderr, contains('Configuration error'));
+      expect(stderr, contains('skills_lint.yaml has 1 configuration error:'));
       expect(
         stderr,
         contains('"write_allow" for "skills" has "escape", which a symlink leads outside'),

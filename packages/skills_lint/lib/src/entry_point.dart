@@ -13,16 +13,21 @@ import 'package:meta/meta.dart';
 
 import 'cli_options.dart';
 import 'config_parser.dart';
+import 'config_problem_report.dart';
 import 'config_source.dart';
 import 'logger.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
+import 'models/config_problem.dart';
 import 'models/output_format.dart';
 import 'models/rule_config.dart';
 import 'models/skill_rule.dart';
+import 'models/validation_error.dart';
+import 'models/validation_result.dart';
 import 'models/validation_target.dart';
 import 'path_utils.dart';
 import 'reporters/error_prefixes.dart';
+import 'reporters/json_reporter.dart';
 import 'validation_session.dart';
 import 'version.dart';
 
@@ -164,7 +169,13 @@ Future<Configuration?> _loadConfig({
     try {
       config = await ConfigParser.loadConfig(path: configPath);
     } on FileSystemException catch (e) {
-      skillsLintLogger.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
+      if (format == OutputFormat.json) {
+        _writeConfigErrorsJson([
+          ConfigProblem(e.message),
+        ], fallbackFile: e.path ?? resolveConfigPath(path: configPath));
+      } else {
+        skillsLintLogger.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
+      }
       return null;
     }
   }
@@ -177,19 +188,46 @@ Future<Configuration?> _loadConfig({
       skillsLintLogger.warning(
         'DEPRECATION WARNING: --${CliOptions.allowMisconfiguredKeysFlag} is deprecated and will be removed in a future release. Fix misconfigured configuration keys rather than bypassing validation.',
       );
-      for (final String error in config.parsingErrors) {
-        skillsLintLogger.warning('Configuration warning: $error');
-      }
+      skillsLintLogger.warning(configProblemReport(configProblemsOf(config), ignored: true));
+    } else if (format == OutputFormat.json) {
+      _writeConfigErrorsJson(
+        configProblemsOf(config),
+        fallbackFile: resolveConfigPath(path: configPath),
+      );
+      return null;
     } else {
-      for (final String error in config.parsingErrors) {
-        skillsLintLogger.severe('Configuration error: $error');
-      }
-      skillsLintLogger.severe('Fix or remove these entries in the configuration file.');
+      skillsLintLogger.severe(configProblemReport(configProblemsOf(config), ignored: false));
       return null;
     }
   }
   return config;
 }
+
+/// Writes one [_invalidConfigurationRuleId] error per problem in [problems] to
+/// standard output as `--format=json` results, so JSON consumers see why
+/// `skills_lint` exited 78 without reading standard error.
+///
+/// A problem without a location is reported against [fallbackFile].
+void _writeConfigErrorsJson(List<ConfigProblem> problems, {required String fallbackFile}) {
+  final result = ValidationResult(
+    validationErrors: [
+      for (final problem in problems)
+        ValidationError(
+          ruleId: _invalidConfigurationRuleId,
+          file: problem.file ?? fallbackFile,
+          message: problem.message,
+          severity: AnalysisSeverity.error,
+          region: problem.region,
+        ),
+    ],
+  );
+  JsonReporter(out: stdout, err: stderr).onSessionComplete([result]);
+}
+
+/// The `ruleId` of each `--format=json` result for a configuration error.
+///
+/// It names no rule, so it can't be disabled or ignored.
+const String _invalidConfigurationRuleId = 'invalid-configuration';
 
 /// Validates skills based on the provided configuration.
 ///

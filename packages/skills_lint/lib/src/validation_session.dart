@@ -771,9 +771,19 @@ class ValidationSession {
   }
 
   /// Emits the formatted validation output (SARIF or JSON) to [sink] (defaults to [stdout]).
+  ///
+  /// With [OutputFormat.sarif], also prints the skills with errors or
+  /// reported warnings to [stderr], except with [generateBaseline], which
+  /// records findings in the ignore file instead of reporting them.
   void emitFormattedOutput([StringSink? sink]) {
-    if (sink != null) {
-      createReporter(format, out: sink).onSessionComplete(_results, customRules: customRules);
+    if (sink != null || generateBaseline) {
+      createReporter(
+        format,
+        out: sink,
+        err: generateBaseline ? StringBuffer() : null,
+        quiet: quiet,
+        printWarnings: printWarnings,
+      ).onSessionComplete(_results, customRules: customRules);
     } else {
       _reporter.onSessionComplete(_results, customRules: customRules);
     }

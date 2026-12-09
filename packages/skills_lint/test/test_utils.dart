@@ -2,6 +2,9 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+/// @docImport 'package:skills_lint/skills_lint.dart';
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -288,7 +291,7 @@ CheckType mockCheckType({
 /// punctuation does not break it.
 Matcher reportsUnknownRule(String name, {String? section, List<String> suggestions = const []}) =>
     allOf([
-      contains('Unknown rule "$name"'),
+      contains('unknown rule "$name"'),
       if (section != null) contains(section),
       if (suggestions.isNotEmpty) contains(didYouMean(suggestions)),
       if (suggestions.isEmpty) contains('newer skills_lint'),

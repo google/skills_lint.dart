@@ -52,7 +52,8 @@ void main() {
         ': invalid: [',
         configSource: ConfigSource.file(file),
       );
-      expect(invalid.parsingErrors.single, contains(file));
+      // The file is inside the working directory, so diagnostics show it relative.
+      expect(invalid.parsingErrors.single, startsWith('${p.relative(file, from: cwd)}:'));
     });
 
     test('accepts a directory source for in-memory content', () {
@@ -180,7 +181,8 @@ void main() {
         sourcePath: file,
         baseDirectory: projectRoot,
       );
-      expect(invalid.parsingErrors.single, contains(file));
+      // The file is inside the working directory, so diagnostics show it relative.
+      expect(invalid.parsingErrors.single, startsWith('${p.relative(file, from: cwd)}:'));
     });
 
     test('accepts both deprecated arguments for decoded YAML', () {
@@ -247,7 +249,7 @@ skills_lint:
 
       expect(
         config.parsingErrors.single,
-        'Unrecognized key "unknown_key" in directory entry for "relative/dir".',
+        'Directory entry "relative/dir": unknown key "unknown_key" in a directory entry.',
       );
     });
 
@@ -373,7 +375,7 @@ skills_lint:
 
       final Configuration config = await ConfigParser.loadConfig(path: configFile.path);
 
-      expect(config.parsingErrors.single, contains('Failed to parse'));
+      expect(config.parsingErrors.single, contains('invalid YAML'));
     });
 
     test('captures YAML loader errors on tagged scalars as parsing errors', () {
@@ -621,13 +623,15 @@ skills_lint:
       expect(directory?.declaredPath, '.agents/skills');
       expect(directory?.source?.file, expectedFile);
       // Line 6: `directories:` on line 5 is followed by its entry.
-      expect(directory?.source?.line, 6);
+      expect(directory?.source?.region.startLine, 6);
+      // Column 13: the quoted path value after `    - path: `.
+      expect(directory?.source?.region.startColumn, 13);
       expect(directory?.anchorDirectory, expectedAnchor);
 
       final TargetDeclaration? skill = declarationOf(config.individualSkillConfigs.single);
       expect(skill?.declaredPath, 'one/skill');
       // Line 8: `individual_skills:` on line 7 is followed by its entry.
-      expect(skill?.source?.line, 8);
+      expect(skill?.source?.region.startLine, 8);
     });
 
     test('records the line of an entry in a flow-style list', () {
@@ -640,7 +644,15 @@ skills_lint:
         sourcePath: p.join(tempDir.path, 'skills_lint.yaml'),
       );
 
-      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.line), [2, 2]);
+      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.region.startLine), [
+        2,
+        2,
+      ]);
+      // Columns of `a` and `b`, the two path values on that line.
+      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.region.startColumn), [
+        24,
+        35,
+      ]);
     });
 
     test('names no file for content parsed without a source path', () {

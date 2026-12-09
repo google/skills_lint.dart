@@ -170,13 +170,16 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 
   Diagnostics go to standard output in every format, so redirect them to a
   file to capture a report: `skills_lint --format=sarif > skills-lint.sarif`.
-  A rule that crashes on one skill adds an `unexpected-error` finding to
-  that skill's results in the report. `--generate-baseline` leaves
-  `unexpected-error` out of the ignore file, so the crash fails every run
-  until it is fixed. Failures of
-  the whole run, such as a configuration file that can't be loaded or an
-  unknown command-line option, go to standard error and never corrupt the
-  report.
+  With `--format=sarif`, any errors and reported warnings also print to standard
+  error so terminal and CI logs show what failed while standard output stays a
+  clean SARIF document. A rule that crashes on one skill adds an
+  `unexpected-error` finding to that skill's results in the report.
+  `--generate-baseline` leaves `unexpected-error` out of the ignore file, so the
+  crash fails every run until it is fixed. With `--format=json`, configuration
+  errors are written to standard output as `invalid-configuration` results;
+  other failures of the whole run, such as a configuration error in another
+  format or an unknown command-line option, go to standard error and never
+  corrupt the report.
   Bugs in skills_lint start with `skills_lint internal error:`. Problems in
   your files, such as a `--fix` rename that can't happen, start with `Error:`.
 
@@ -324,35 +327,33 @@ jobs:
       - run: dart install skills_lint
 
       # The linter exits non-zero (1 for findings, 78 for configuration
-      # errors). continue-on-error lets the upload step run first, so findings
-      # reach Code Scanning instead of disappearing with the failed job.
+      # errors). Standard output writes the SARIF report when validation
+      # runs, while standard error prints findings, warnings, and errors
+      # to this step's log.
       - name: Generate SARIF report
         id: lint
-        continue-on-error: true
         run: skills_lint --skills-directory ./.claude/skills --format=sarif > skills-lint.sarif
 
-      # Pull requests from forks cannot write security events, so skip
-      # the upload there rather than failing the job on a permission
-      # error.
+      # !cancelled() uploads the report on both success and failure while
+      # respecting workflow cancellation. Pull requests from forks cannot
+      # write security events, so skip the upload there rather than
+      # failing the job on a permission error.
       - name: Upload SARIF report
         if: ${{ !cancelled() && steps.lint.conclusion != 'skipped' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
-        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
           sarif_file: skills-lint.sarif
           category: skills_lint
-
-      - name: Fail on lint violations
-        if: steps.lint.outcome != 'success'
-        run: exit 1
 ```
 
 Notes:
 
-- The report goes to standard output, so redirect it to a file.
-  A rule that crashes on one skill is reported as an `unexpected-error`
-  finding for that skill. Failures of the whole run, such as a
-  configuration file that can't be loaded or an unknown command-line option,
-  go to standard error and never mix into the report.
+- The report goes to standard output, so redirect it to a file. Any errors
+  and reported warnings also print to standard error for the job log. A rule
+  that crashes on one skill is reported as an `unexpected-error` finding for
+  that skill. Failures of the whole run, such as a configuration file that
+  can't be loaded or an unknown command-line option, go to standard error and
+  never mix into the report.
   Bugs in skills_lint start with `skills_lint internal error:`, and
   problems in your files start with `Error:`.
 - Result paths are recorded relative to the repository root using the
@@ -363,7 +364,9 @@ Notes:
   step fails; drop it and keep `--format=sarif` output as a build
   artifact instead.
 - Use `--format=json` for a plain array of results when feeding a
-  consumer other than Code Scanning.
+  consumer other than Code Scanning. When the configuration has errors,
+  the array has one result whose errors have `ruleId`
+  `invalid-configuration`, and the exit code is `78`.
 
 
 ### Recipe: Dart-native pre-commit hook

@@ -16,7 +16,8 @@ export 'text_reporter.dart';
 
 /// Creates the reporter for [format].
 ///
-/// Only [TextReporter] uses [quiet] and [printWarnings].
+/// [JsonReporter] ignores [quiet] and [printWarnings]. [SarifReporter]
+/// applies them to the summary it prints to [err], as [TextReporter] does.
 Reporter createReporter(
   OutputFormat format, {
   StringSink? out,
@@ -30,6 +31,6 @@ Reporter createReporter(
     case OutputFormat.json:
       return JsonReporter(out: out, err: err);
     case OutputFormat.sarif:
-      return SarifReporter(out: out, err: err);
+      return SarifReporter(out: out, err: err, quiet: quiet, printWarnings: printWarnings);
   }
 }
