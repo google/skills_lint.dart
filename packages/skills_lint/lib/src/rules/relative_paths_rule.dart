@@ -8,6 +8,9 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart';
 
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -34,6 +37,17 @@ class RelativePathsRule extends SkillRule {
   /// The rule parameter that turns on [withinSkill].
   static const String withinSkillParameter = 'within-skill';
 
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if relative paths exist.',
+    parameterSchema: {withinSkillParameter: RuleParameterType.boolean},
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      RelativePathsRule(severity: severity, withinSkill: parameters.getBool(withinSkillParameter));
+
   /// Whether to report relative links that resolve outside the skill
   /// directory, including links into sibling skills.
   @visibleForTesting
@@ -45,44 +59,20 @@ class RelativePathsRule extends SkillRule {
   @override
   final AnalysisSeverity severity;
 
-  static const _skillFileName = 'SKILL.md';
-
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
 
-    // Extract content after YAML frontmatter
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(context.rawContent);
-    final int frontmatterEnd = match != null ? match.end : 0;
-    final String markdownContent = match != null
-        ? context.rawContent.substring(frontmatterEnd)
-        : context.rawContent;
-
-    for (final RegExpMatch linkMatch in SkillContext.markdownLinkRegex.allMatches(
-      markdownContent,
-    )) {
-      final String fullPath = linkMatch.group(1)!;
-      // Markdown links can have a title after the URL, separated by spaces.
-      final String path = linkTargetOf(fullPath);
-
-      // Skip absolute paths (handled by AbsolutePathsRule)
-      if (isAbsoluteLink(path)) {
-        continue;
-      }
-
-      if (isUrlOrAnchor(path)) {
-        continue; // Ignore web URLs, email links, anchors, etc.
-      }
-
-      final String effectivePath = linkFilePath(path);
+    for (final RelativeSkillLink link in bodyLinksOf(context).whereType<RelativeSkillLink>()) {
+      final String path = link.written;
+      final String effectivePath = link.filePath;
 
       final String skillPath = absolute(normalize(context.directory.path));
       final String resolvedPath = absolute(normalize(join(skillPath, effectivePath)));
-      final int line = context.offsetToLine(frontmatterEnd + linkMatch.start);
       if (withinSkill && !isAtOrWithin(skillPath, resolvedPath)) {
         // The link is wrong wherever it points, so skip the existence check
         // and the sibling suggestion below.
-        errors.add(_outsideSkillError(path: path, resolvedPath: resolvedPath, line: line));
+        errors.add(_outsideSkillError(path: path, resolvedPath: resolvedPath, region: link.region));
         continue;
       }
       if (FileSystemEntity.typeSync(resolvedPath) == FileSystemEntityType.notFound) {
@@ -99,7 +89,7 @@ class RelativePathsRule extends SkillRule {
           ValidationError(
             ruleId: name,
             severity: severity,
-            file: _skillFileName,
+            file: SkillContext.skillFileName,
             // RULES.md documents this subject format. Changing it is a breaking change.
             subject: path,
             message:
@@ -111,7 +101,7 @@ class RelativePathsRule extends SkillRule {
                 '- Check for typos in `$path`.\n'
                 '- Ensure the target file exists relative to this skill directory (`$skillDirName/`).'
                 '$suggestionMarkdown',
-            region: SourceRegion(startLine: line),
+            region: link.region,
           ),
         );
       }
@@ -120,17 +110,17 @@ class RelativePathsRule extends SkillRule {
     return errors;
   }
 
-  /// Reports that the link target [path], found on [line], resolves to
+  /// Reports that the link target [path], at [region], resolves to
   /// [resolvedPath], outside the skill directory.
   ValidationError _outsideSkillError({
     required String path,
     required String resolvedPath,
-    required int line,
+    required SourceRegion region,
   }) {
     return ValidationError(
       ruleId: name,
       severity: severity,
-      file: _skillFileName,
+      file: SkillContext.skillFileName,
       // RULES.md documents this subject format. Changing it is a breaking change.
       subject: path,
       message:
@@ -143,7 +133,7 @@ class RelativePathsRule extends SkillRule {
           '**How to fix:**\n'
           '- Link to an absolute URL, such as the file on GitHub or pub.dev.\n'
           '- Or copy the content into the skill directory and link to the copy.',
-      region: SourceRegion(startLine: line),
+      region: region,
     );
   }
 }

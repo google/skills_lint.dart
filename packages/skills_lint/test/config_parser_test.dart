@@ -11,6 +11,8 @@ import 'package:skills_lint/src/models/target_declaration.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import 'src/raw_config_yaml.dart';
+
 /// Builds a configuration document declaring [directories] and
 /// [individualSkills] as authored by a user.
 ///
@@ -222,12 +224,12 @@ void main() {
     });
 
     test('reports a non-string path and keeps anchoring the remaining entries', () {
-      const yaml = '''
+      final String yaml = rawConfigYaml('''
 skills_lint:
   directories:
     - path: 123
     - path: "valid/dir"
-''';
+''', reason: 'Tests non-string path type error in directory entry.');
 
       final Configuration config = ConfigParser.parse(yaml, baseDirectory: projectRoot);
 
@@ -236,12 +238,12 @@ skills_lint:
     });
 
     test('quotes the authored path in diagnostics rather than the anchored path', () {
-      const yaml = '''
+      final String yaml = rawConfigYaml('''
 skills_lint:
   directories:
     - path: "relative/dir"
       unknown_key: true
-''';
+''', reason: 'Tests unrecognized key in directory entry.');
 
       final Configuration config = ConfigParser.parse(yaml, baseDirectory: projectRoot);
 
@@ -307,16 +309,280 @@ skills_lint:
       expect(config.parsingErrors, isEmpty);
     });
 
+    test('reports alias expansion over the limit as a parsing error', () {
+      final buffer = StringBuffer('a: &a [x, x, x, x, x, x, x, x, x, x]\n');
+      for (final (String level, String previous) in [
+        ('b', 'a'),
+        ('c', 'b'),
+        ('d', 'c'),
+        ('e', 'd'),
+      ]) {
+        buffer.writeln('$level: &$level [${List.filled(10, '*$previous').join(', ')}]');
+      }
+      buffer.writeln(
+        rawConfigYaml(
+          'skills_lint:\n  directories: *e',
+          reason: 'Tests YAML alias expansion limit.',
+        ),
+      );
+
+      final Configuration config = ConfigParser.parse(buffer.toString());
+
+      expect(config.parsingErrors.single, contains('once aliases are expanded'));
+    });
+
+    for (final (String description, String yaml) in [
+      (
+        'an alias',
+        rawConfigYaml(
+          'a: &a [x]\nskills_lint:\n  *a : value\n',
+          reason: 'Tests non-scalar alias mapping key error.',
+        ),
+      ),
+      (
+        'an explicit',
+        rawConfigYaml(
+          'a: &a [x]\nskills_lint:\n  ? *a\n  : value\n',
+          reason: 'Tests explicit alias mapping key error.',
+        ),
+      ),
+      (
+        'a collection',
+        rawConfigYaml(
+          'skills_lint:\n  [a, b]: value\n',
+          reason: 'Tests collection mapping key error.',
+        ),
+      ),
+    ]) {
+      test('reports $description mapping key as a parsing error', () {
+        final Configuration config = ConfigParser.parse(yaml);
+
+        expect(
+          config.parsingErrors.single,
+          contains('Mapping keys must be plain or quoted scalars'),
+        );
+      });
+    }
+
     test('captures YAML syntax errors as parsing errors', () async {
       final configFile = File(p.join(tempDir.path, 'invalid_syntax.yaml'));
-      await configFile.writeAsString('''
+      await configFile.writeAsString(
+        rawConfigYaml('''
 skills_lint:
   directories: [unclosed list
-''');
+''', reason: 'Tests YAML syntax error for an unclosed list.'),
+      );
 
       final Configuration config = await ConfigParser.loadConfig(path: configFile.path);
 
       expect(config.parsingErrors.single, contains('invalid YAML'));
+    });
+
+    test('captures YAML loader errors on tagged scalars as parsing errors', () {
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml('''
+skills_lint:
+  k: !!float 1
+''', reason: 'Tests YAML loader error on a tagged scalar.'),
+      );
+
+      expect(config.parsingErrors.single, contains('Failed to parse'));
+    });
+  });
+
+  group('write_allow', () {
+    final String anchor = p.join(p.current, 'project');
+    Configuration parse(String yaml) => ConfigParser.parse(
+      yaml,
+      configSource: ConfigSource.file(p.join(anchor, 'skills_lint.yaml')),
+    );
+
+    final String yaml = rawConfigYaml(
+      'skills_lint:\n'
+      '  directories:\n'
+      '    - path: skills\n'
+      '      write_allow: [vendor, vendor/more]\n',
+      reason: 'Tests parsing flow-style write_allow syntax.',
+    );
+
+    test('parses write_allow as anchored directories', () {
+      final Configuration config = parse(yaml);
+
+      expect(config.parsingErrors, isEmpty);
+      final LintTargetConfig target = config.directoryConfigs.single;
+      expect(target.writeAllow, [p.join(anchor, 'vendor'), p.join(anchor, 'vendor', 'more')]);
+    });
+
+    test('parses write_allow on an individual_skills entry', () {
+      final String individualYaml = const Configuration(
+        individualSkillConfigs: [
+          LintTargetConfig(path: 'skill', writeAllow: ['vendor']),
+        ],
+      ).toYamlString();
+
+      final Configuration config = parse(individualYaml);
+
+      expect(config.parsingErrors, isEmpty);
+      expect(config.individualSkillConfigs.single.writeAllow, [p.join(anchor, 'vendor')]);
+    });
+
+    test('round-trips through toYamlString', () {
+      final Configuration config = parse(yaml);
+      final Configuration reparsed = parse(config.toYamlString());
+
+      expect(reparsed.parsingErrors, isEmpty);
+      expect(
+        reparsed.directoryConfigs.single.writeAllow,
+        config.directoryConfigs.single.writeAllow,
+      );
+    });
+
+    test('rejects a non-list write_allow value', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: vendor\n',
+          reason: 'Tests non-list write_allow value error.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" must be a list of paths'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('rejects a non-string write_allow entry', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [1]\n',
+          reason: 'Tests non-string write_allow entry error.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" has 1, which must be a string'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('rejects a write_allow entry outside the configuration directory', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [../elsewhere]\n',
+          reason: 'Tests write_allow entry escaping config directory.',
+        ),
+      );
+      expect(config.parsingErrors, [contains('"write_allow" for "skills" has "../elsewhere"')]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('rejects a write_allow symlink pointing outside the configuration directory', () {
+      final Directory tempDir = Directory.systemTemp.createTempSync('config_write_allow_symlink.');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final repoDir = Directory(p.join(tempDir.path, 'repo'))..createSync();
+      final outsideDir = Directory(p.join(tempDir.path, 'outside'))..createSync();
+      Link(p.join(repoDir.path, 'escape')).createSync(outsideDir.path);
+
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [escape]\n',
+          reason: 'Tests write_allow symlink escaping config directory.',
+        ),
+        configSource: ConfigSource.file(p.join(repoDir.path, 'skills_lint.yaml')),
+      );
+
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" has "escape", which a symlink leads outside'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+
+    test('reports a write_allow symlink loop as a parsing error without throwing', () {
+      final Directory tempDir = Directory.systemTemp.createTempSync('config_write_allow_loop.');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      Link(p.join(tempDir.path, 'loop')).createSync('loop');
+
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml(
+          'skills_lint:\n  directories:\n    - path: skills\n      write_allow: [loop]\n',
+          reason: 'Tests write_allow symlink loop parsing error.',
+        ),
+        configSource: ConfigSource.file(p.join(tempDir.path, 'skills_lint.yaml')),
+      );
+
+      expect(config.parsingErrors, [
+        contains('"write_allow" for "skills" has "loop", which could not resolve symlinks'),
+      ]);
+      expect(config.directoryConfigs.single.writeAllow, isEmpty);
+    });
+  });
+
+  group('fix', () {
+    Configuration parse(String yaml) => ConfigParser.parse(
+      yaml,
+      configSource: ConfigSource.file(p.join(p.current, 'project', 'skills_lint.yaml')),
+    );
+
+    final String yaml = rawConfigYaml(
+      'skills_lint:\n'
+      '  rules:\n'
+      '    check-absolute-paths: {severity: error, fix: false}\n'
+      '  directories:\n'
+      '    - path: skills\n'
+      '      rules:\n'
+      '        check-absolute-paths: {fix: true}\n',
+      reason: 'Tests parsing flow-style fix syntax.',
+    );
+
+    test('parses fix as a bool', () {
+      final Configuration config = parse(yaml);
+
+      expect(config.parsingErrors, isEmpty);
+      expect(config.ruleConfigs['check-absolute-paths']?.mayFix, isFalse);
+      expect(config.ruleConfigs['check-absolute-paths']?.parameters, isNull);
+      expect(config.directoryConfigs.single.ruleConfigs['check-absolute-paths']?.mayFix, isTrue);
+    });
+
+    test('round-trips through toYamlString', () {
+      final Configuration reparsed = parse(parse(yaml).toYamlString());
+
+      expect(reparsed.parsingErrors, isEmpty);
+      expect(reparsed.ruleConfigs['check-absolute-paths']?.mayFix, isFalse);
+      expect(reparsed.directoryConfigs.single.ruleConfigs['check-absolute-paths']?.mayFix, isTrue);
+    });
+
+    test('rejects an integer fix value', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  rules:\n    check-absolute-paths: {fix: 1}\n',
+          reason: 'Tests non-boolean integer fix value error.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('"fix" for rule "check-absolute-paths" must be true or false'),
+      ]);
+    });
+
+    test('rejects a string fix value', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  rules:\n    check-absolute-paths: {fix: "no"}\n',
+          reason: 'Tests non-boolean string fix value error.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('"fix" for rule "check-absolute-paths" must be true or false'),
+      ]);
+    });
+
+    test('rejects fix on a rule without a fix', () {
+      final Configuration config = parse(
+        rawConfigYaml(
+          'skills_lint:\n  rules:\n    description-too-long: {fix: false}\n',
+          reason: 'Tests fix option on a non-fixable rule.',
+        ),
+      );
+      expect(config.parsingErrors, [
+        contains('rule "description-too-long" has no fix, so "fix" does not apply'),
+      ]);
     });
   });
 
@@ -336,7 +602,8 @@ skills_lint:
     test('records the declared text, file, line and anchor of each target', () async {
       final configFile = File(p.join(tempDir.path, 'tool', 'skills_lint.yaml'))
         ..createSync(recursive: true)
-        ..writeAsStringSync('''
+        ..writeAsStringSync(
+          rawConfigYaml('''
 # A comment above everything.
 skills_lint:
 
@@ -345,7 +612,8 @@ skills_lint:
     - path: ".agents/skills"
   individual_skills:
     - path: "one/skill"
-''');
+''', reason: 'Pins comments and blank lines to verify target line numbers.'),
+        );
 
       final Configuration config = await ConfigParser.loadConfig(path: configFile.path);
       final String expectedFile = p.normalize(p.absolute(configFile.path));
@@ -355,27 +623,36 @@ skills_lint:
       expect(directory?.declaredPath, '.agents/skills');
       expect(directory?.source?.file, expectedFile);
       // Line 6: `directories:` on line 5 is followed by its entry.
-      expect(directory?.source?.line, 6);
+      expect(directory?.source?.region.startLine, 6);
       // Column 13: the quoted path value after `    - path: `.
-      expect(directory?.source?.column, 13);
+      expect(directory?.source?.region.startColumn, 13);
       expect(directory?.anchorDirectory, expectedAnchor);
 
       final TargetDeclaration? skill = declarationOf(config.individualSkillConfigs.single);
       expect(skill?.declaredPath, 'one/skill');
       // Line 8: `individual_skills:` on line 7 is followed by its entry.
-      expect(skill?.source?.line, 8);
+      expect(skill?.source?.region.startLine, 8);
     });
 
     test('records the line of an entry in a flow-style list', () {
       final Configuration config = ConfigParser.parse(
-        'skills_lint:\n'
-        '  directories: [{path: a}, {path: b}]\n',
+        rawConfigYaml(
+          'skills_lint:\n'
+          '  directories: [{path: a}, {path: b}]\n',
+          reason: 'Tests line-number recording for flow-style list entries.',
+        ),
         sourcePath: p.join(tempDir.path, 'skills_lint.yaml'),
       );
 
-      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.line), [2, 2]);
+      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.region.startLine), [
+        2,
+        2,
+      ]);
       // Columns of `a` and `b`, the two path values on that line.
-      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.column), [24, 35]);
+      expect(config.directoryConfigs.map((t) => declarationOf(t)?.source?.region.startColumn), [
+        24,
+        35,
+      ]);
     });
 
     test('names no file for content parsed without a source path', () {

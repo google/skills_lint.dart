@@ -188,7 +188,43 @@ void main() {
       final Object? yamlObj = patch.toYaml();
       expect(yamlObj, isA<Map<String, Object?>>());
       final Map<String, Object?> map = (yamlObj as Map<String, Object?>?)!;
-      expect(map[ConfigParser.severityKey], equals('error'));
+      expect(map[RuleConfig.keySeverity], equals('error'));
+    });
+
+    test('a false mayFix without parameters is written as a map, not a severity string', () {
+      const config = RuleConfig(severity: AnalysisSeverity.error, mayFix: false);
+      expect(config.toYaml(), equals({'severity': 'error', 'fix': false}));
+
+      const patch = RuleConfigPatch(mayFix: false);
+      expect(patch.toYaml(), equals({'fix': false}));
+    });
+
+    test('CustomRuleParameters key named fix does not overwrite rule fix', () {
+      final patch = RuleConfigPatch(
+        mayFix: false,
+        parameters: CustomRuleParameters(const {'fix': 'ignored_param'}),
+      );
+      final Object? patchYaml = patch.toYaml();
+      expect(patchYaml, isA<Map<String, Object?>>());
+      expect((patchYaml! as Map<String, Object?>)[RuleConfig.keyFix], isFalse);
+
+      final config = RuleConfig(
+        severity: AnalysisSeverity.error,
+        mayFix: false,
+        parameters: CustomRuleParameters(const {'fix': 'ignored_param'}),
+      );
+      final Object configYaml = config.toYaml();
+      expect(configYaml, isA<Map<String, Object?>>());
+      expect((configYaml as Map<String, Object?>)[RuleConfig.keyFix], isFalse);
+    });
+
+    test('deprecated ConfigParser key constants forward to RuleConfig keys', () {
+      expect(ConfigParser.severityKey, equals('severity'));
+      expect(ConfigParser.fixKey, equals('fix'));
+    });
+
+    test('deprecated Validator.skillFileInaccessible forwards to ValidationError', () {
+      expect(Validator.skillFileInaccessible, equals(ValidationError.skillFileInaccessible));
     });
   });
 }

@@ -176,7 +176,7 @@ void main() {
 
         expect(
           await rule.fix(
-            SkillContext(
+            createTestSkillContext(
               directory: Directory('dummy'),
               rawContent: 'Line with 1 space \r\nLine with 3 spaces   \r\n',
             ),
@@ -197,7 +197,7 @@ void main() {
       }
 
       Future<String> fix(String content) =>
-          rule.fix(SkillContext(directory: Directory('dummy'), rawContent: content));
+          rule.fix(createTestSkillContext(directory: Directory('dummy'), rawContent: content));
 
       final cases = <({String name, String content, List<String> errors, String fixed})>[
         (name: 'empty file', content: '', errors: [], fixed: ''),

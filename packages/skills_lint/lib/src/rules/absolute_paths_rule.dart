@@ -3,9 +3,15 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'dart:io';
-import 'package:path/path.dart';
+
+import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
+
+import '../feature/markdown/markdown_links.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
@@ -19,6 +25,16 @@ class AbsolutePathsRule extends SkillRule implements FixableRule {
   static const String ruleName = 'check-absolute-paths';
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.warning;
 
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if absolute paths exist.',
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters _) =>
+      AbsolutePathsRule(severity: severity);
+
   @override
   String get name => ruleName;
 
@@ -29,29 +45,8 @@ class AbsolutePathsRule extends SkillRule implements FixableRule {
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
 
-    // Extract content after YAML frontmatter
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(context.rawContent);
-    final int frontmatterEnd = match != null ? match.end : 0;
-    final String markdownContent = match != null
-        ? context.rawContent.substring(frontmatterEnd)
-        : context.rawContent;
-
-    for (final RegExpMatch linkMatch in SkillContext.markdownLinkRegex.allMatches(
-      markdownContent,
-    )) {
-      final String fullPath = linkMatch.group(1)!;
-      final String path = linkTargetOf(fullPath);
-
-      if (isAbsolute(path) || windows.isAbsolute(path)) {
-        final int linkOffsetInFile = frontmatterEnd + linkMatch.start;
-        final int line = context.offsetToLine(linkOffsetInFile);
-        errors.add(
-          _buildAbsolutePathError(
-            path: path,
-            region: SourceRegion(startLine: line),
-          ),
-        );
-      }
+    for (final AbsoluteSkillLink link in bodyLinksOf(context).whereType<AbsoluteSkillLink>()) {
+      errors.add(_buildAbsolutePathError(path: link.written, region: link.region));
     }
 
     return errors;
@@ -78,42 +73,73 @@ class AbsolutePathsRule extends SkillRule implements FixableRule {
 
   @override
   Future<String> fix(SkillContext context, {Set<String> ignoredSubjects = const {}}) async {
-    final String currentContent = context.rawContent;
-
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(currentContent);
-    final int frontmatterEnd = match != null ? match.end : 0;
-    final String frontmatter = currentContent.substring(0, frontmatterEnd);
-    final String markdownContent = currentContent.substring(frontmatterEnd);
-
-    final String fixedMarkdown = markdownContent.replaceAllMapped(SkillContext.markdownLinkRegex, (
-      match,
-    ) {
-      final String rawTarget = match[1]!;
-      final String trimmed = rawTarget.trim();
-      final List<String> parts = trimmed.split(RegExp(r'\s+'));
-      final String pathOnly = parts.first;
-      final String? titlePart = parts.length > 1 ? trimmed.substring(pathOnly.length) : null;
-      if (ignoredSubjects.contains(pathOnly)) {
-        return match[0]!;
+    final SkillPathPair skillLocation = (
+      logical: context.directory.path,
+      physical: _physicalPath(context.directory),
+    );
+    final replacements = <LinkDestination, String>{};
+    for (final AbsoluteSkillLink link in bodyLinksOf(context).whereType<AbsoluteSkillLink>()) {
+      if (ignoredSubjects.contains(link.written)) {
+        continue;
       }
-
-      if (isAbsolute(pathOnly) || windows.isAbsolute(pathOnly)) {
-        final file = File(pathOnly);
-        if (file.existsSync()) {
-          final String relativePath = relative(pathOnly, from: context.directory.path);
-          final String posixRelativePath = relativePath.replaceAll(r'\', '/');
-          final targetWithTitle = titlePart != null
-              ? '$posixRelativePath$titlePart'
-              : posixRelativePath;
-          final String fullMatch = match[0]!;
-          final int targetStart = fullMatch.length - rawTarget.length - 1;
-          return '${fullMatch.substring(0, targetStart)}$targetWithTitle)';
-        }
+      final String? relative = _relativeReplacement(link, skillLocation);
+      if (relative != null) {
+        replacements[link.link.destination] = relative;
       }
+    }
+    return replaceLinkDestinations(context.rawContent, replacements);
+  }
 
-      return match[0]!;
-    });
+  /// The relative link to write in place of [link], or `null` when none of
+  /// its candidate paths names a file.
+  String? _relativeReplacement(AbsoluteSkillLink link, SkillPathPair skillLocation) {
+    for (final String target in link.candidatePaths) {
+      final file = File(target);
+      if (file.existsSync()) {
+        return relativeSkillLink(
+          skillDirectory: skillLocation,
+          targetFile: (logical: target, physical: _physicalPath(file)),
+        );
+      }
+    }
+    return null;
+  }
 
-    return '$frontmatter$fixedMarkdown';
+  /// Forward-slash relative link text to write into `SKILL.md` for [targetFile].
+  ///
+  /// Computes the path from the `physical` (symlink-resolved) paths when
+  /// [targetFile] resolves inside [skillDirectory], so a link into the skill
+  /// stays inside the skill directory even when either path goes through a
+  /// symlink. Otherwise computes the path from the `logical` paths as written,
+  /// so `../` segments match the depth of [skillDirectory] as reached.
+  @visibleForTesting
+  static String relativeSkillLink({
+    required SkillPathPair skillDirectory,
+    required SkillPathPair targetFile,
+    p.Context? pathContext,
+  }) {
+    final p.Context context = pathContext ?? p.context;
+    final bool isInsideSkill =
+        context.equals(skillDirectory.physical, targetFile.physical) ||
+        context.isWithin(skillDirectory.physical, targetFile.physical);
+    final String relativePath = isInsideSkill
+        ? context.relative(targetFile.physical, from: skillDirectory.physical)
+        : context.relative(targetFile.logical, from: skillDirectory.logical);
+    return relativePath.replaceAll(r'\', '/');
+  }
+
+  /// Path of [entity] with symbolic links resolved, falling back to
+  /// [FileSystemEntity.path] on [FileSystemException].
+  static String _physicalPath(FileSystemEntity entity) {
+    try {
+      return entity.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return entity.path;
+    }
   }
 }
+
+/// An unresolved (`logical`) filesystem path paired with its symlink-resolved
+/// (`physical`) path.
+@visibleForTesting
+typedef SkillPathPair = ({String logical, String physical});

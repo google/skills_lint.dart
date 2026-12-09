@@ -41,7 +41,7 @@ still work and are unchanged.
 Add to your `pubspec.yaml`:
 ```yaml
 dev_dependencies:
-  skills_lint: ^0.5.3+1
+  skills_lint: ^0.5.4
 ```
 
 Then:
@@ -97,7 +97,7 @@ and verify its SHA256 against the release's `SHA256SUMS` asset.
 
 ```bash
 TARGET="linux-x64"     # the <platform> of a skills_lint-<platform>.tar.gz asset
-VERSION="0.5.3+1"
+VERSION="0.5.4"
 BASE="https://github.com/google/skills_lint.dart/releases/download/skills_lint-v${VERSION}"
 curl -fsSLO "${BASE}/skills_lint-${TARGET}.tar.gz"
 curl -fsSLO "${BASE}/SHA256SUMS"
@@ -147,36 +147,54 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `-s`, `--skill`: Specifies an individual skill directory to validate directly. Can be passed multiple times.
 - `-q`, `--quiet`: Hide non-error validation output.
 - `-w`, `--print-warnings`: Enable printing of warning messages.
-- `--fast-fail`: Halt execution immediately on the error.
+- `--fast-fail`: Stop after the first skill that fails validation. Cannot be combined with `--generate-baseline`.
 - `--version`: Print the skills_lint version and exit. All other flags are ignored. Arguments that fail to parse, such as an unknown flag or `--format xml`, exit with a usage error.
 - `-c`, `--config`: Path to a configuration file. Defaults to `skills_lint.yaml` in the current directory. Paths declared inside a configuration file resolve relative to that file's directory.
 - `--ignore-config`: Ignore the YAML configuration file entirely.
 - `--ignore-file`: Path to a JSON file listing lints to ignore for the run. Each entry names a `rule_id` and a `file_name`. An optional `subject` limits the entry to the findings about one thing in that file; [`RULES.md`](RULES.md) says which rules set one, and in what format.
+- `--allow-write`: A directory that `--fix` and `--generate-baseline` may write in, in addition to the directories being scanned. Takes a directory path, not a glob or regular expression, and can be passed multiple times. Writes still go through the check, but every path is under `/`, so `--allow-write /` allows writes anywhere.
 - `--generate-baseline`: Write every current error into `skills_lint_ignore.json` so existing violations are ignored on future runs. Entries it can't read are not carried over, and it prints a message naming the skills they belonged to.
 - `--[no-]check-trailing-whitespace`: Enable/disable checking for trailing whitespace. (Disabled by default).
+- `--[no-]frontmatter-inline-comment`: Enable/disable checking for inline YAML comments on unquoted frontmatter values. (Disabled by default).
 - `--[no-]pub-archive-includes-skill`: Check that `dart pub publish` includes each skill in `skills/` and the files it links to. (Disabled by default).
 - `--[no-]published-skill-name`: Enable/disable checking that published package skills follow the package naming convention. (Disabled by default).
-- `--fix`: Write fixes for failing lints to disk, then print the diagnostics that remain. The exit code reflects the diagnostics left after fixing. A fix is kept only if it lowers the skill's errors, then warnings. Fixes repeat until they stop helping, up to 10 passes, so one run is usually enough. When a fix renames a skill directory and the rename can't happen, for example because the target exists, the fixes that need the rename are skipped with the reason, and the other fixes still land.
+- `--[no-]skill-naming`: Enable/disable checking skill names against the conventions set by `--skill-naming-prefix` and `--skill-naming-max-length`. (Disabled by default).
+- `--fix`: Write fixes for failing lints to disk, then print the diagnostics that remain. The exit code reflects the diagnostics left after fixing, and is `1` when a write outside the scanned directories was refused. A fix is kept only if it lowers the skill's errors, then warnings. Fixes repeat until they stop helping, up to 10 passes, so one run is usually enough. When a fix renames a skill directory and the rename can't happen, for example because the target exists, the fixes that need the rename are skipped with the reason, and the other fixes still land.
 - `--dry-run`: When combined with `--fix`, prints the proposed diff and the resulting diagnostics without writing. It checks each skill on its own, so it doesn't show links in other skills that a rename would break. `--fix` checks every skill again after a rename and reports them. A failure that only writing reveals, such as a missing permission, can make `--fix` skip a fix that `--dry-run` showed, or leave the skill unfixed: when `SKILL.md` can't be written, `--fix` writes none of that skill's fixes, reports the error, and fails the run.
 - `--fix-apply`: *Deprecated* alias for `--fix`. Prints a deprecation notice on use.
 - `--format`: Output format for validation diagnostics. One of:
   - `text` (default): human-readable terminal output.
   - `json`: a machine-readable JSON array of validation results.
-    Configuration and ignore file errors go to standard error only, and
-    when a configuration error stops skills_lint, the array is empty.
-  - `sarif`: a SARIF 2.1.0 document for CI and GitHub Code Scanning. It
-    also lists configuration and ignore file errors under
+  - `sarif`: a SARIF 2.1.0 document for CI and GitHub Code Scanning. Lists
+    configuration and ignore file errors under
     `runs[].invocations[].toolConfigurationNotifications`; see the
     [SARIF primer](documentation/knowledge/sarif_primer.md#configuration-notifications).
     See [Recipe: GitHub Code Scanning](#recipe-github-code-scanning-sarif).
 
   Diagnostics go to standard output in every format, so redirect them to a
   file to capture a report: `skills_lint --format=sarif > skills-lint.sarif`.
-  Operational failures stay on standard error and never corrupt the report.
-  When a configuration error stops skills_lint, `sarif` writes a log with the
-  errors and no results.
+  With `--format=sarif`, any errors and reported warnings also print to standard
+  error so terminal and CI logs show what failed while standard output stays a
+  clean SARIF document. When a configuration error stops `skills_lint`,
+  `--format=sarif` writes a SARIF log with the errors and no results to
+  standard output while printing the errors to standard error. A rule that
+  crashes on one skill adds an `unexpected-error` finding to that skill's
+  results in the report. `--generate-baseline` leaves `unexpected-error` out of
+  the ignore file, so the crash fails every run until it is fixed. With
+  `--format=json`, configuration errors are written to standard output as
+  `invalid-configuration` results; other failures of the whole run, such as a
+  configuration error in `--format=text` or an unknown command-line option, go
+  to standard error and never corrupt the report.
   Bugs in skills_lint start with `skills_lint internal error:`. Problems in
   your files, such as a `--fix` rename that can't happen, start with `Error:`.
+
+### Exit codes
+
+- `0`: every skill passed.
+- `1`: `skills_lint` ran and found at least one error.
+- `64`: the command line is invalid, such as an unknown flag.
+- `78`: the configuration has errors, or the file passed to `--config` does
+  not exist, so `skills_lint` did not check any skill.
 
 ### 2. As a Command Line Tool with a YAML Configuration File
 You can configure the linter using a configuration file (defaulting to `skills_lint.yaml` in the current directory).
@@ -209,6 +227,8 @@ Then you can simply run:
 dart run skills_lint
 ```
 
+`--fix` and `--generate-baseline` write only inside scanned directories that sit in the directory holding `skills_lint.yaml`. They check `~/.agents/skills` above, and read its ignore file, but write there only with `--allow-write ~/.agents/skills`. To let them write elsewhere in the repository, such as the real directory behind a symlinked skill, list it under the target's `write_allow:`.
+
 A rule name that matches no built-in rule is a configuration error. Custom
 rules can't be configured in `skills_lint.yaml`.
 
@@ -220,7 +240,7 @@ When resolving which severity and parameters to apply for a rule, `skills_lint` 
    - Rule severity overrides: Explicit flags passed to the CLI (e.g., `--check-trailing-whitespace` or `--no-check-trailing-whitespace`).
    - Rule parameter overrides: Namespaced command-line parameter flags (e.g., `--path-does-not-exist-exclude=".*-workspace"`). Passing an empty string (e.g. `--path-does-not-exist-exclude=""`) explicitly clears the custom parameter.
 2. **Path-Specific Config**: Rules defined under `directories:` or `individual_skills:` in `skills_lint.yaml` for a matching path.
-   - If a target config specifies a **map** (e.g. `path-does-not-exist: { severity: error, exclude: "..." }`), the parameters map completely overrides any global parameters for that rule.
+   - If a target config specifies a **map** (e.g. `path-does-not-exist: { severity: error, exclude: "..." }`), its parameters merge key by key over the global parameters for that rule (set a parameter to `null` to clear an inherited value).
    - If a target config specifies a **simple string** severity (e.g. `path-does-not-exist: error`), the severity is overridden, but the global parameters map is inherited/preserved.
 3. **Global Config**: Rules and parameters defined under the top-level `rules:` in `skills_lint.yaml`.
 4. **Defaults**: The hardcoded defaults for each rule.
@@ -311,33 +331,34 @@ jobs:
       - uses: dart-lang/setup-dart@v1
       - run: dart install skills_lint
 
-      # The linter exits 1 when it finds violations. continue-on-error
-      # lets the upload step run first, so findings reach Code Scanning
-      # instead of disappearing with the failed job.
+      # The linter exits non-zero (1 for findings, 78 for configuration
+      # errors). Standard output writes the SARIF report when validation
+      # runs, while standard error prints findings, warnings, and errors
+      # to this step's log.
       - name: Generate SARIF report
         id: lint
-        continue-on-error: true
         run: skills_lint --skills-directory ./.claude/skills --format=sarif > skills-lint.sarif
 
-      # Pull requests from forks cannot write security events, so skip
-      # the upload there rather than failing the job on a permission
-      # error.
+      # !cancelled() uploads the report on both success and failure while
+      # respecting workflow cancellation. Pull requests from forks cannot
+      # write security events, so skip the upload there rather than
+      # failing the job on a permission error.
       - name: Upload SARIF report
         if: ${{ !cancelled() && steps.lint.conclusion != 'skipped' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
-        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
           sarif_file: skills-lint.sarif
           category: skills_lint
-
-      - name: Fail on lint violations
-        if: steps.lint.outcome != 'success'
-        run: exit 1
 ```
 
 Notes:
 
-- The report goes to standard output, so redirect it to a file.
-  Operational failures go to standard error and never mix into the report.
+- The report goes to standard output, so redirect it to a file. Any errors
+  and reported warnings also print to standard error for the job log. A rule
+  that crashes on one skill is reported as an `unexpected-error` finding for
+  that skill. Failures of the whole run, such as a configuration file that
+  can't be loaded or an unknown command-line option, go to standard error and
+  never mix into the report.
   Bugs in skills_lint start with `skills_lint internal error:`, and
   problems in your files start with `Error:`.
 - Result paths are recorded relative to the repository root using the
@@ -348,7 +369,9 @@ Notes:
   step fails; drop it and keep `--format=sarif` output as a build
   artifact instead.
 - Use `--format=json` for a plain array of results when feeding a
-  consumer other than Code Scanning.
+  consumer other than Code Scanning. When the configuration has errors,
+  the array has one result whose errors have `ruleId`
+  `invalid-configuration`, and the exit code is `78`.
 
 
 ### Recipe: Dart-native pre-commit hook

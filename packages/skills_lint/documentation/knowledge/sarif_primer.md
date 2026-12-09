@@ -12,6 +12,7 @@ Static Analysis Results Interchange Format (SARIF) is an OASIS standard JSON for
   - `name`: `skills_lint`
   - `informationUri`: `https://github.com/google/skills_lint.dart`
   - `rules`: Full catalog of registered diagnostic rules with stable identifiers, descriptions, help URIs, and default configuration levels.
+- **Rule failures**: A rule that throws while it checks a skill adds a result with `ruleId` `unexpected-error` and level `error` to the same run, so the SARIF document stays complete. `unexpected-error` isn't a registered rule, so `rules` doesn't list it.
 
 ## Diagnostic Severity Mapping
 
@@ -38,38 +39,14 @@ Each run has one entry in `runs[].invocations[]`. Problems with `skills_lint.yam
 
 - `level`: `error` when the problem stopped skills_lint from running, and `warning` when skills_lint ran without the problem entry, as with a malformed ignore entry or `--allow-misconfigured-keys`.
 - `message.text`: the problem. A configuration file message leaves out the location; an ignore file message starts with the file's path, as on standard error.
-- `locations[].physicalLocation`: the configuration or ignore file, resolved against `%SRCROOT%` like the result locations. `region.startLine` and `region.startColumn` give the entry in `skills_lint.yaml`. Ignore file notifications point to the file only. A notification about a configuration built in code, rather than read from a file, has no location.
+- `locations[].physicalLocation`: the configuration or ignore file, resolved against `%SRCROOT%` like the result locations. `region.startLine` gives the line in `skills_lint.yaml`, and `region.startColumn` appears when the problem is at a specific key or value. Ignore file notifications point to the file only. A notification about a configuration built in code, rather than read from a file, has no location.
 
-`executionSuccessful` is `false` when any notification has level `error`, since §3.20.22 says such a notification means the run failed. Findings in `results` don't change it.
+`executionSuccessful` is `false` when any notification has level `error`, since §3.20.22 says such a notification means the run failed. Findings in `results` don't change `executionSuccessful`.
 
-When a configuration error stops skills_lint, standard output still holds a SARIF log, with the notifications and no results. The errors also go to standard error.
+When a configuration error stops `skills_lint`, standard output still holds a SARIF log, with the notifications and no results. The errors also go to standard error.
 
-GitHub Code Scanning accepts any valid SARIF 2.1.0 file, but its [list of supported properties](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning#supported-properties) leaves out `invocations`, so Code Scanning does not show these notifications. Read them from the uploaded file or from the job log.
+GitHub Code Scanning accepts any valid SARIF 2.1.0 file, but its [list of supported properties](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning#supported-properties) leaves out `toolConfigurationNotifications` and `executionSuccessful`, so Code Scanning does not show these notifications. Read them from the uploaded file or from the job log.
 
 ## GitHub Code Scanning Integration
 
-To ingest SARIF findings into GitHub Code Scanning, give the job `security-events: write` permission and add these steps:
-
-```yaml
-# skills_lint exits with code 1 when it finds violations. continue-on-error lets
-# the upload step run before the final step fails the job.
-- name: Run linter and generate SARIF
-  id: lint
-  continue-on-error: true
-  run: dart run skills_lint --format=sarif > results.sarif
-
-# Skip the upload if the lint step never ran, and on fork pull requests, which
-# cannot be granted security-events: write.
-- name: Upload SARIF to GitHub Code Scanning
-  if: ${{ !cancelled() && steps.lint.conclusion != 'skipped' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
-  uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
-  with:
-    sarif_file: results.sarif
-    category: skills_lint
-
-- name: Fail the job when the linter found violations
-  if: steps.lint.outcome != 'success'
-  run: exit 1
-```
-
-> Note: Without the last step, `continue-on-error` makes the job pass even when the linter finds violations. This repository's [.github/workflows/code_scanning.yaml](../../../../.github/workflows/code_scanning.yaml) instead lets the lint step fail, uploads with `always()`, and reruns the linter in text format so the failing job's log shows the findings.
+To upload SARIF findings to GitHub Code Scanning, follow the [GitHub Code Scanning recipe](../../README.md#recipe-github-code-scanning-sarif) in the README. This repository runs the same steps in [.github/workflows/code_scanning.yaml](../../../../.github/workflows/code_scanning.yaml).

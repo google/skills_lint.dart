@@ -109,7 +109,8 @@ class TextReporter extends Reporter {
       SkippedFix(reason: final String reason) => reason,
       SkippedFix(needsRename: true) => 'it needs a directory rename that cannot happen',
       SkippedFix(grownRuleNames: []) => 'it would not lower the number of errors or warnings',
-      SkippedFix(:final grownRuleNames) => 'it would add ${grownRuleNames.join(', ')} diagnostics',
+      SkippedFix(:final List<String> grownRuleNames) =>
+        'it would add ${grownRuleNames.join(', ')} diagnostics',
     };
     out.writeln('  Skipped the ${skipped.ruleName} fix: $reason.');
   }
@@ -164,13 +165,13 @@ class TextReporter extends Reporter {
   void onStaleIgnoreFound({
     required String ruleId,
     required String skillName,
-    required String fullPath,
+    required String ignorePath,
     String? subject,
   }) {
     final subjectClause = subject != null ? " (subject: '$subject')" : '';
     out.writeln(
-      "Stale ignore entry found for rule '$ruleId'$subjectClause in skill "
-      "'$skillName' at '$fullPath'. Consider removing it.",
+      "Stale ignore entry found for rule '$ruleId'$subjectClause for skill "
+      "'$skillName' in '$ignorePath'. Consider removing it.",
     );
   }
 

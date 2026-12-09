@@ -18,24 +18,6 @@ class SarifRun {
     this.originalUriBaseIds,
   });
 
-  /// Constructs a [SarifRun] from a JSON map.
-  factory SarifRun.fromJson(Map<String, Object?> json) {
-    return SarifRun(
-      tool: SarifTool.fromJson(json[keyTool]! as Map<String, Object?>),
-      invocations:
-          (json[keyInvocations] as List<Object?>?)
-              ?.map((i) => SarifInvocation.fromJson(i! as Map<String, Object?>))
-              .toList() ??
-          [],
-      results:
-          (json[keyResults] as List<Object?>?)
-              ?.map((r) => SarifResult.fromJson(r! as Map<String, Object?>))
-              .toList() ??
-          [],
-      originalUriBaseIds: json[keyOriginalUriBaseIds] as Map<String, Object?>?,
-    );
-  }
-
   /// JSON key for [tool].
   static const String keyTool = 'tool';
 

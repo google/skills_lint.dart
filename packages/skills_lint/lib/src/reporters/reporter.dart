@@ -5,14 +5,10 @@
 import 'dart:io';
 
 import '../models/config_notification.dart';
-import '../models/output_format.dart';
 import '../models/skill_rule.dart';
 import '../models/skipped_fix.dart';
 import '../models/validation_result.dart';
 import 'fix_io_messages.dart';
-import 'json_reporter.dart';
-import 'sarif_reporter.dart';
-import 'text_reporter.dart';
 import 'tool_error_messages.dart';
 
 /// Contract for reporting validation events and results across formats.
@@ -21,34 +17,6 @@ abstract class Reporter {
   /// [stdout]) and operational failure messages to [err] (defaulting to
   /// [stderr]).
   Reporter({StringSink? out, StringSink? err}) : out = out ?? stdout, err = err ?? stderr;
-
-  /// Creates a reporter instance corresponding to [format].
-  factory Reporter.fromFormat(
-    OutputFormat format, {
-    StringSink? out,
-    StringSink? err,
-    bool quiet = false,
-    bool printWarnings = true,
-    bool pretty = true,
-    String? toolVersion,
-  }) {
-    switch (format) {
-      case OutputFormat.text:
-        return TextReporter(out: out, err: err, quiet: quiet, printWarnings: printWarnings);
-      case OutputFormat.json:
-        return JsonReporter(out: out, err: err, pretty: pretty);
-      case OutputFormat.sarif:
-        return SarifReporter(out: out, err: err, pretty: pretty, toolVersion: toolVersion);
-    }
-  }
-
-  /// Prefix used for internal tool failure messages routed to stderr.
-  static const String toolErrorPrefix = 'skills_lint internal error:';
-
-  /// Prefix for user errors routed to stderr: failures that the user's files
-  /// or environment cause, such as a `--fix` rename onto an existing
-  /// directory.
-  static const String userErrorPrefix = 'Error:';
 
   /// Destination for normal report output.
   final StringSink out;
@@ -136,6 +104,12 @@ abstract class Reporter {
     err.writeln(FixIoMessages.writeFailed(skillMdPath: skillMdPath, error: error));
   }
 
+  /// Called when skills_lint did not [action] because the write would land
+  /// outside the directories it scans, for the [reason] given.
+  void onWriteRefused({required String action, required String reason}) {
+    err.writeln(FixIoMessages.writeRefused(action: action, reason: reason));
+  }
+
   /// Called when `--fix` renamed the skill directory [fromPath] to [toPath],
   /// then couldn't write `SKILL.md`, and couldn't rename the directory back.
   void onRenamedButNotWritten({
@@ -154,11 +128,14 @@ abstract class Reporter {
     );
   }
 
-  /// Called when an ignore entry was not matched by any finding.
+  /// Called when an ignore entry for [ruleId] and [skillName] in [ignorePath]
+  /// was not matched by any finding.
+  ///
+  /// [subject] is the entry's subject, or `null` for a whole-file entry.
   void onStaleIgnoreFound({
     required String ruleId,
     required String skillName,
-    required String fullPath,
+    required String ignorePath,
     String? subject,
   }) {}
 

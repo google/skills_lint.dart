@@ -16,6 +16,12 @@ import 'package:meta/meta.dart';
 class ParameterConstraint {
   const ParameterConstraint({required this.description, required this._accepts});
 
+  /// Restricts an integer parameter to values of at least 1.
+  static const positiveInteger = ParameterConstraint(
+    description: 'a positive integer',
+    accepts: _isPositiveInteger,
+  );
+
   /// Describes the accepted values, such as `a positive integer`.
   final String description;
 
@@ -27,3 +33,5 @@ class ParameterConstraint {
   /// `RuleParameterType`.
   bool accepts(Object value) => _accepts(value);
 }
+
+bool _isPositiveInteger(Object value) => value is int && value >= 1;

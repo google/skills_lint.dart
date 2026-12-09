@@ -9,9 +9,9 @@ import 'package:skills_lint/src/models/validation_error.dart';
 import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
+import 'package:skills_lint/src/skill_name/skill_name.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -44,7 +44,7 @@ void main() {
       });
 
       test('fails if too long, error reports both lengths and names the field', () async {
-        final String longName = 'a' * (NameFormatRule.maxNameLength + 1);
+        final String longName = 'a' * (maxSkillNameLength + 1);
         final Directory skillDir = await Directory('${tempDir.path}/$longName').create();
         await File(
           '${skillDir.path}/SKILL.md',
@@ -56,7 +56,7 @@ void main() {
           result.errors,
           contains(contains('Frontmatter `name` is ${longName.length} characters')),
         );
-        expect(result.errors, contains(contains('maximum is ${NameFormatRule.maxNameLength}')));
+        expect(result.errors, contains(contains('maximum is $maxSkillNameLength')));
       });
 
       test('fails if contains invalid characters; suggests hyphen-normalized form', () async {
@@ -134,21 +134,12 @@ void main() {
         );
       });
 
-      test('suggestNormalizedName normalizes case, separators, edges, length', () {
-        expect(NameFormatRule.suggestNormalizedName('My_Cool Skill!'), 'my-cool-skill');
-        expect(NameFormatRule.suggestNormalizedName('--leading--double--'), 'leading-double');
-        expect(
-          NameFormatRule.suggestNormalizedName('a' * (NameFormatRule.maxNameLength + 10)),
-          'a' * NameFormatRule.maxNameLength,
-        );
-      });
-
       test('does not fix name to a directory name that is not a valid skill name', () async {
         final Directory skillDir = await Directory('${tempDir.path}/my_skill').create();
         final content = '${buildFrontmatter(name: 'wrong-name')}Body';
 
         final String fixedContent = await NameFormatRule().fix(
-          SkillContext(directory: skillDir, rawContent: content),
+          createTestSkillContext(directory: skillDir, rawContent: content),
         );
 
         expect(fixedContent, content);
@@ -162,7 +153,7 @@ void main() {
               '---\r\nname: wrong-name\r\ndescription: A test skill\r\n---\r\nBody\r\n';
           final rule = NameFormatRule();
           final String fixedContent = await rule.fix(
-            SkillContext(directory: skillDir, rawContent: crlfContent),
+            createTestSkillContext(directory: skillDir, rawContent: crlfContent),
           );
           expect(
             fixedContent,
@@ -176,13 +167,13 @@ void main() {
         const emptyNameContent = '---\nname:\ndescription: A test skill\n---\nBody\n';
         final rule = NameFormatRule();
         final String fixedEmpty = await rule.fix(
-          SkillContext(directory: skillDir, rawContent: emptyNameContent),
+          createTestSkillContext(directory: skillDir, rawContent: emptyNameContent),
         );
         expect(fixedEmpty, equals(emptyNameContent));
 
         const mapNameContent = '---\nname:\n  sub: value\ndescription: A test skill\n---\nBody\n';
         final String fixedMap = await rule.fix(
-          SkillContext(directory: skillDir, rawContent: mapNameContent),
+          createTestSkillContext(directory: skillDir, rawContent: mapNameContent),
         );
         expect(fixedMap, equals(mapNameContent));
       });
@@ -193,13 +184,13 @@ void main() {
 
         const malformedContent = '---\nname: [unclosed\ndescription: A test skill\n---\nBody\n';
         expect(
-          await rule.fix(SkillContext(directory: skillDir, rawContent: malformedContent)),
+          await rule.fix(createTestSkillContext(directory: skillDir, rawContent: malformedContent)),
           equals(malformedContent),
         );
 
         const scalarContent = '---\njust a string\n---\nBody\n';
         expect(
-          await rule.fix(SkillContext(directory: skillDir, rawContent: scalarContent)),
+          await rule.fix(createTestSkillContext(directory: skillDir, rawContent: scalarContent)),
           equals(scalarContent),
         );
       });
@@ -208,12 +199,9 @@ void main() {
         final Directory skillDir = await Directory('${tempDir.path}/empty-name').create();
         const content = '---\nname:\ndescription: A test skill\n---\nBody\n';
         final rule = NameFormatRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -230,12 +218,9 @@ void main() {
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = NameFormatRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -297,12 +282,9 @@ void main() {
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = DescriptionLengthRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);
@@ -356,12 +338,9 @@ Body''');
             'Body\n';
         await File('${skillDir.path}/SKILL.md').writeAsString(content);
         final rule = ValidYamlMetadataRule();
-        final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-        final parsedYaml = loadYaml(match!.group(1)!) as YamlMap?;
-        final context = SkillContext(
+        final SkillContext context = createTestSkillContext(
           directory: skillDir,
           rawContent: content,
-          parsedYaml: parsedYaml,
         );
 
         final List<ValidationError> errors = await rule.validate(context);

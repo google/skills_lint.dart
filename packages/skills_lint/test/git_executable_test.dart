@@ -2,6 +2,9 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/git_executable.dart';
 import 'package:test/test.dart';
 
@@ -86,4 +89,88 @@ void main() {
       });
     });
   });
+
+  group('resolveDefaultRootDirectory', () {
+    test('returns the git repository root when inside one, otherwise cwd', () {
+      final String root = Directory(resolveDefaultRootDirectory()).resolveSymbolicLinksSync();
+      final String cwd = Directory.current.resolveSymbolicLinksSync();
+      final String? expectedGitRoot = _nearestGitAncestor(cwd);
+      final String expected = expectedGitRoot ?? cwd;
+      expect(
+        p.equals(root, expected),
+        isTrue,
+        reason: 'expected default root $expected (cwd=$cwd), got $root',
+      );
+    });
+
+    test('returns trimmed git root when git succeeds', () {
+      String? seenExecutable;
+      List<String>? seenArguments;
+      final String root = resolveDefaultRootDirectory(
+        gitExecutable: () => '/usr/bin/git',
+        runProcess: (String executable, List<String> arguments) {
+          seenExecutable = executable;
+          seenArguments = arguments;
+          return ProcessResult(0, 0, '/repo/root\n', '');
+        },
+        fallbackDirectory: '/fallback/cwd',
+      );
+
+      expect(root, '/repo/root');
+      expect(seenExecutable, '/usr/bin/git');
+      expect(seenArguments, ['rev-parse', '--show-toplevel']);
+    });
+
+    test('falls back to fallbackDirectory when no git executable is resolved', () {
+      var ranProcess = false;
+      final String root = resolveDefaultRootDirectory(
+        gitExecutable: () => null,
+        runProcess: (_, _) {
+          ranProcess = true;
+          return ProcessResult(0, 0, '/repo/root\n', '');
+        },
+        fallbackDirectory: '/fallback/cwd',
+      );
+
+      expect(root, '/fallback/cwd');
+      expect(ranProcess, isFalse);
+    });
+
+    test('falls back to fallbackDirectory when git is missing on PATH', () {
+      final String root = resolveDefaultRootDirectory(
+        gitExecutable: () => 'git',
+        runProcess: (String executable, List<String> arguments) =>
+            throw ProcessException(executable, arguments, 'No such file or directory', 2),
+        fallbackDirectory: '/fallback/cwd',
+      );
+
+      expect(root, '/fallback/cwd');
+    });
+
+    test('falls back to fallbackDirectory when git exits non-zero', () {
+      final String root = resolveDefaultRootDirectory(
+        gitExecutable: () => 'git',
+        runProcess: (_, _) => ProcessResult(0, 128, '', 'fatal: not a git repository'),
+        fallbackDirectory: '/fallback/cwd',
+      );
+
+      expect(root, '/fallback/cwd');
+    });
+  });
+}
+
+/// The nearest ancestor of [directory] (including [directory]) that holds a
+/// `.git` entry, or `null` if none does.
+String? _nearestGitAncestor(String directory) {
+  String current = p.normalize(directory);
+  while (true) {
+    if (FileSystemEntity.typeSync(p.join(current, '.git')) != FileSystemEntityType.notFound) {
+      return current;
+    }
+    final String parent = p.dirname(current);
+    if (parent == current) {
+      return null;
+    }
+    current = parent;
+  }
 }

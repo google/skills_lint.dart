@@ -2,20 +2,36 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+/// @docImport 'package:skills_lint/skills_lint.dart';
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/config_parser.dart';
+import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
+import 'package:skills_lint/src/models/check_type.dart';
+import 'package:skills_lint/src/models/custom_rule_parameters.dart';
+import 'package:skills_lint/src/models/output_format.dart';
+import 'package:skills_lint/src/models/parameter_constraint.dart';
+import 'package:skills_lint/src/models/pub_archive.dart';
+import 'package:skills_lint/src/models/rule_config.dart';
+import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/models/skill_context.dart';
 import 'package:skills_lint/src/models/skill_rule.dart';
 import 'package:skills_lint/src/models/validation_error.dart';
+import 'package:skills_lint/src/pub_archive_loader.dart';
+import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/suggestions/did_you_mean.dart';
-import 'package:tar/tar.dart';
+import 'package:skills_lint/src/validation_session.dart';
+import 'package:skills_lint/src/validator.dart';
+import 'package:skills_lint/src/write/skill_writer.dart';
+import 'package:tar/tar.dart' show TarEntry, TarHeader, tarWriter;
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 /// Asserts that [instance] serializes via [toJson] to [expectedJson] (or matching map),
 /// and that deserializing via [fromJson] yields an object whose [toJson] output matches [expectedJson]
@@ -130,37 +146,70 @@ Future<Directory> createDummySkill(
   return skillDir;
 }
 
-/// Constructs an in-memory [SkillContext] data object for unit testing [SkillRule]s.
+/// Writes `<parentDir>/<directoryName ?? name>/SKILL.md` with YAML frontmatter
+/// and [body], then validates that skill directory.
+///
+/// Frontmatter fields come from [name], [description], and optional
+/// [compatibility]; [ruleConfigs] and [customRules] configure [Validator].
+Future<ValidationResult> writeAndValidateSkill(
+  Directory parentDir, {
+  String name = 'test-skill',
+  String? directoryName,
+  String description = 'A test skill',
+  String? compatibility,
+  String body = '',
+  Map<String, RuleConfig>? ruleConfigs,
+  List<SkillRule>? customRules,
+}) async {
+  final String frontmatter = buildFrontmatter(
+    name: name,
+    description: description,
+    compatibility: compatibility,
+  );
+  final Directory skillDir = await createDummySkill(
+    parentDir,
+    name: directoryName ?? name,
+    skillContent: '$frontmatter$body',
+  );
+  return Validator(ruleConfigs: ruleConfigs, customRules: customRules).validate(skillDir);
+}
+
+/// Writes `SKILL.md` in [skillDir] with [frontmatter] between `---` lines and
+/// a short body, then validates [skillDir] with the default rules.
+///
+/// [frontmatter] must end with a newline.
+Future<ValidationResult> validateFrontmatter(Directory skillDir, String frontmatter) async {
+  await File(p.join(skillDir.path, 'SKILL.md')).writeAsString('---\n$frontmatter---\nBody\n');
+  return Validator().validate(skillDir);
+}
+
+/// Builds a [SkillContext] for [directory] by parsing [rawContent] with the
+/// production frontmatter parser.
+///
+/// When [rawContent] is omitted, builds frontmatter from [name] (defaulting to
+/// the basename of [directory]), [description], and optional [compatibility].
+/// Passes [activeDirectoryName] and [pubArchive] through to [parseSkillContext].
 SkillContext createTestSkillContext({
   required Directory directory,
   String? name,
   String description = 'Test',
   String? compatibility,
   String? rawContent,
-  YamlMap? parsedYaml,
-  String? yamlParsingError,
+  String? activeDirectoryName,
+  PubArchive? pubArchive,
 }) {
-  if (yamlParsingError != null) {
-    return SkillContext(
-      directory: directory,
-      rawContent: rawContent ?? '',
-      yamlParsingError: yamlParsingError,
-    );
-  }
-  if (rawContent != null && parsedYaml != null) {
-    return SkillContext(directory: directory, rawContent: rawContent, parsedYaml: parsedYaml);
-  }
-  final String effectiveName = name ?? p.basename(directory.path);
-  final String effectiveRawContent =
+  final String content =
       rawContent ??
-      buildFrontmatter(name: effectiveName, description: description, compatibility: compatibility);
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(effectiveRawContent);
-  final YamlMap effectiveParsedYaml =
-      parsedYaml ?? (match != null ? loadYaml(match.group(1)!) as YamlMap : YamlMap());
-  return SkillContext(
-    directory: directory,
-    rawContent: effectiveRawContent,
-    parsedYaml: effectiveParsedYaml,
+      buildFrontmatter(
+        name: name ?? p.basename(directory.path),
+        description: description,
+        compatibility: compatibility,
+      );
+  return parseSkillContext(
+    directory,
+    content,
+    activeDirectoryName: activeDirectoryName,
+    pubArchive: pubArchive,
   );
 }
 
@@ -205,17 +254,35 @@ class FakePub {
 
 /// A custom rule that finds nothing, for checking how its name is handled.
 class QuietRule extends SkillRule {
-  QuietRule({this.name = 'my-custom-rule'});
+  QuietRule({this.name = 'my-custom-rule', this.severity = AnalysisSeverity.disabled});
 
   @override
   final String name;
 
   @override
-  AnalysisSeverity get severity => AnalysisSeverity.disabled;
+  final AnalysisSeverity severity;
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async => const [];
 }
+
+/// Builds a [CheckType] backed by [QuietRule] for tests that register a mock
+/// check.
+CheckType mockCheckType({
+  required String name,
+  AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled,
+  String help = 'Mock rule for testing.',
+  Map<String, RuleParameterType> parameterSchema = const {},
+  Map<String, ParameterConstraint> parameterConstraints = const {},
+}) => CheckType(
+  name: name,
+  defaultSeverity: defaultSeverity,
+  help: help,
+  parameterSchema: parameterSchema,
+  parameterConstraints: parameterConstraints,
+  create: (AnalysisSeverity severity, CustomRuleParameters _) =>
+      QuietRule(name: name, severity: severity),
+);
 
 /// Matches a message that reports [name] as unknown, in the section labeled
 /// [section], and suggesting [suggestions].
@@ -230,94 +297,81 @@ Matcher reportsUnknownRule(String name, {String? section, List<String> suggestio
       if (suggestions.isEmpty) contains('newer skills_lint'),
     ]);
 
-/// How severe a configuration problem is in CLI output.
-// TODO(reidbaker-agent): Remove `warning` with the warning severity level.
-// https://github.com/google/skills_lint.dart/issues/140
-enum ConfigProblemLevel { error, warning }
+/// Matches a stale ignore line for [ruleId] and [skillName] naming
+/// [ignorePath].
+Matcher reportsStaleIgnore({
+  required String ruleId,
+  required String skillName,
+  required String ignorePath,
+}) => allOf([
+  startsWith('Stale ignore entry'),
+  contains("'$ruleId'"),
+  contains("'$skillName'"),
+  contains("in '$ignorePath'"),
+]);
 
-/// A located configuration problem in CLI output.
-typedef ReportedConfigProblem = ({
-  ConfigProblemLevel level,
-  String file,
-  int line,
-  int column,
-  String message,
-});
+/// Matches a [ValidationResult] that is valid and has neither [ValidationResult.errors]
+/// nor [ValidationResult.warnings].
+// [ValidationResult.isValid] ignores warnings until
+// https://github.com/google/skills_lint.dart/issues/140 removes warning severity.
+final Matcher hasNoErrorsOrWarnings = isA<ValidationResult>()
+    .having((ValidationResult r) => r.isValid, 'isValid', isTrue)
+    .having((ValidationResult r) => r.errors, 'errors', isEmpty)
+    .having((ValidationResult r) => r.warnings, 'warnings', isEmpty);
 
-/// The located configuration problems that [output] reports, in order.
-///
-/// The CLI prints a header that counts the configuration errors or warnings,
-/// then one indented `<file>:<line>:<column>  <message>` line per problem. The header gives the level. Lines without a location are
-/// left out.
-List<ReportedConfigProblem> configProblemsIn(String output) {
-  final problems = <ReportedConfigProblem>[];
-  ConfigProblemLevel? level;
-  for (final String line in const LineSplitter().convert(output)) {
-    if (line.trim().isEmpty) {
-      continue;
-    }
-    if (!line.startsWith('  ')) {
-      level = _headerLevel(line);
-      continue;
-    }
-    if (level != null) {
-      if (_parseConfigProblem(line.trim(), level) case final ReportedConfigProblem problem) {
-        problems.add(problem);
-      }
-    }
-  }
-  return problems;
+/// A flow list nested one level deeper than [YamlLimits.maxDepth] allows
+/// under a mapping key.
+String tooDeepFlowList() {
+  const int levels = YamlLimits.maxDepth + 1;
+  return '${'[' * levels}${']' * levels}';
 }
 
-ConfigProblemLevel? _headerLevel(String line) {
-  if (!line.endsWith(':')) {
-    return null;
+/// A frontmatter whose `description` expands to 10^9 values through nine
+/// levels of ten aliases each.
+String billionLaughs({required bool flowStyle}) {
+  const levels = 'abcdefghi';
+  final buffer = StringBuffer('name: demo\n');
+  for (var i = 0; i < levels.length; i++) {
+    final item = i == 0 ? 'x' : '*${levels[i - 1]}';
+    final items = List<String>.filled(10, item);
+    buffer.writeln(
+      flowStyle
+          ? '${levels[i]}: &${levels[i]} [${items.join(', ')}]'
+          : '${levels[i]}: &${levels[i]}\n${items.map((String it) => '  - $it').join('\n')}',
+    );
   }
-  for (final ConfigProblemLevel level in ConfigProblemLevel.values) {
-    if (line.contains(' configuration ${level.name}')) {
-      return level;
-    }
-  }
-  return null;
+  buffer.writeln('description: *${levels[levels.length - 1]}');
+  return buffer.toString();
 }
 
-ReportedConfigProblem? _parseConfigProblem(String line, ConfigProblemLevel level) {
-  // Two spaces separate the location from the message.
-  final int locationEnd = line.indexOf('  ');
-  if (locationEnd < 0) {
-    return null;
-  }
-  final String location = line.substring(0, locationEnd);
-  final int columnStart = location.lastIndexOf(':');
-  final int lineStart = columnStart <= 0 ? -1 : location.lastIndexOf(':', columnStart - 1);
-  if (lineStart <= 0) {
-    return null;
-  }
-  final int? lineNumber = int.tryParse(location.substring(lineStart + 1, columnStart));
-  final int? column = int.tryParse(location.substring(columnStart + 1));
-  if (lineNumber == null || column == null) {
-    return null;
-  }
-  return (
-    level: level,
-    file: location.substring(0, lineStart),
-    line: lineNumber,
-    column: column,
-    message: line.substring(locationEnd).trim(),
-  );
-}
-
-/// Matches CLI output that reports exactly [message] as a configuration
-/// problem of [level], located at a `<file>:<line>:<column>` in the
-/// configuration file.
-Matcher reportsConfigProblem(
-  String message, {
-  ConfigProblemLevel level = ConfigProblemLevel.error,
-}) => isA<String>().having(
-  (String output) => [
-    for (final ReportedConfigProblem problem in configProblemsIn(output))
-      if (problem.level == level) problem.message,
-  ],
-  'configuration ${level.name} messages',
-  contains(message),
+/// Builds a [ValidationSession] with quiet text defaults and an empty
+/// [Configuration].
+ValidationSession createTestSession({
+  Configuration config = const Configuration(),
+  Map<String, RuleConfigPatch> resolvedRuleConfigs = const {},
+  String? ignoreFileOverride,
+  List<SkillRule> customRules = const [],
+  bool printWarnings = true,
+  bool fastFail = false,
+  bool quiet = true,
+  bool generateBaseline = false,
+  bool fix = false,
+  bool fixApply = false,
+  OutputFormat format = OutputFormat.text,
+  PubArchiveLoader? pubArchiveLoader,
+  SkillWriter Function(Reporter reporter) skillWriter = SkillWriter.new,
+}) => ValidationSession(
+  config: config,
+  resolvedRuleConfigs: resolvedRuleConfigs,
+  ignoreFileOverride: ignoreFileOverride,
+  customRules: customRules,
+  printWarnings: printWarnings,
+  fastFail: fastFail,
+  quiet: quiet,
+  generateBaseline: generateBaseline,
+  fix: fix,
+  fixApply: fixApply,
+  format: format,
+  pubArchiveLoader: pubArchiveLoader,
+  skillWriter: skillWriter,
 );

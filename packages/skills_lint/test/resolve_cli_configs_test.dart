@@ -3,7 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:args/args.dart';
-import 'package:skills_lint/src/entry_point.dart';
+import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
@@ -14,9 +14,11 @@ import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/valid_yaml_metadata_rule.dart';
 import 'package:test/test.dart';
 
+import 'test_utils.dart';
+
 void main() {
   group('resolveRuleConfigsFromCli - severity overrides', () {
-    ArgParser createParser() => createArgParser('help');
+    ArgParser createParser() => createArgParser();
 
     test('returns empty map when no CLI overrides are provided', () {
       final ArgResults results = createParser().parse([]);
@@ -53,15 +55,12 @@ void main() {
     late CheckType mockCheck;
 
     setUpAll(() {
-      mockCheck = const CheckType(
+      mockCheck = mockCheckType(
         name: mockCheckName,
-        defaultSeverity: AnalysisSeverity.disabled,
-        help: 'Mock rule for testing.',
-        parameterSchema: {
+        parameterSchema: const {
           'exclude': RuleParameterType.string,
           'max': RuleParameterType.integer,
           'strict': RuleParameterType.boolean,
-          'items': RuleParameterType.stringList,
           'pattern': RuleParameterType.regExp,
         },
       );
@@ -77,12 +76,7 @@ void main() {
       for (final CheckType check in RuleRegistry.allChecks) {
         parser.addFlag(check.name, defaultsTo: check.defaultSeverity != AnalysisSeverity.disabled);
         for (final String paramName in check.parameterSchema.keys) {
-          final RuleParameterType type = check.parameterSchema[paramName]!;
-          if (type == RuleParameterType.stringList) {
-            parser.addMultiOption('${check.name}-$paramName');
-          } else {
-            parser.addOption('${check.name}-$paramName');
-          }
+          parser.addOption('${check.name}-$paramName');
         }
       }
       return parser;
@@ -112,18 +106,6 @@ void main() {
       expect(mockParams['max'], equals(75));
       expect(mockParams['strict'], isTrue);
       expect(mockParams['pattern'], equals(r'^[a-z]+$'));
-    });
-
-    test('parses and coerces List parameter correctly', () {
-      final ArgResults results = createParser().parse(['--$mockCheckName-items=a,b,c']);
-
-      final Map<String, RuleConfigPatch> configs = resolveRuleConfigsFromCli(results);
-      expect(configs, isNotEmpty);
-      expect(configs[mockCheckName], isNotNull);
-
-      final CustomRuleParameters? mockParams = configs[mockCheckName]!.parameters;
-      expect(mockParams, isNotNull);
-      expect(mockParams!['items'], equals(['a', 'b', 'c']));
     });
 
     test('clears parameter (sets to null) when overridden with empty string', () {
@@ -176,6 +158,20 @@ void main() {
             (e) => e.message,
             'message',
             contains('Expected "true" or "false"'),
+          ),
+        ),
+      );
+    });
+
+    test('throws FormatException when regExp parameter is passed an invalid pattern', () {
+      final ArgResults results = createParser().parse(['--$mockCheckName-pattern=[']);
+      expect(
+        () => resolveRuleConfigsFromCli(results),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('"pattern"'), contains('Expected RegExp')),
           ),
         ),
       );

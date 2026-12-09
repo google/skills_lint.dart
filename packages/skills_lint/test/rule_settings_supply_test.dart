@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
-import 'package:skills_lint/src/entry_point.dart' show createArgParser;
+import 'package:skills_lint/src/cli_options.dart' show createArgParser;
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/rule_parameter_type.dart';
 import 'package:skills_lint/src/rule_registry.dart';
@@ -42,8 +42,9 @@ enum Layer {
 /// One rule's settings as supplied through one [Layer].
 ///
 /// For [Layer.cli], a non-null `severity` passes `--<rule>` when it is
-/// [AnalysisSeverity.error] and `--no-<rule>` otherwise.
-typedef Setting = ({AnalysisSeverity? severity, Map<String, Object?> parameters});
+/// [AnalysisSeverity.error] and `--no-<rule>` otherwise, and a non-null `mayFix`
+/// passes `--<rule>-fix` or `--no-<rule>-fix`.
+typedef Setting = ({AnalysisSeverity? severity, bool? mayFix, Map<String, Object?> parameters});
 
 /// Two distinct values for each parameter type: the first for a lower
 /// [Layer], the second for a higher one.
@@ -52,10 +53,6 @@ const Map<RuleParameterType, List<Object>> _values = {
   RuleParameterType.integer: [100, 200],
   RuleParameterType.boolean: [true, false],
   RuleParameterType.regExp: [r'^lower', r'^higher'],
-  RuleParameterType.stringList: [
-    ['lower'],
-    ['higher'],
-  ],
 };
 
 late Directory _tempDir;
@@ -81,6 +78,9 @@ void main() {
   for (final CheckType check in RuleRegistry.allChecks) {
     group('${check.name} settings', () {
       _defineSeverityTests(check);
+      if (RuleRegistry.fixableRuleNames.contains(check.name)) {
+        _defineFixTests(check);
+      }
       for (final MapEntry<String, RuleParameterType> param in check.parameterSchema.entries) {
         _defineParameterTests(check, param.key, _values[param.value]!);
       }
@@ -96,7 +96,7 @@ void _defineSeverityTests(CheckType check) {
       final AnalysisSeverity severity = _severityFor(layer, other: check.defaultSeverity);
 
       final RuleConfig resolved = _resolve(check, {
-        layer: (severity: severity, parameters: const {}),
+        layer: (severity: severity, mayFix: null, parameters: const {}),
       });
 
       expect(resolved.severity, severity);
@@ -112,11 +112,47 @@ void _defineSeverityTests(CheckType check) {
       final AnalysisSeverity higherSeverity = _severityFor(higher, other: lowerSeverity);
 
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: lowerSeverity, parameters: const {}),
-        higher: (severity: higherSeverity, parameters: const {}),
+        lower: (severity: lowerSeverity, mayFix: null, parameters: const {}),
+        higher: (severity: higherSeverity, mayFix: null, parameters: const {}),
       });
 
       expect(resolved.severity, higherSeverity);
+    });
+  }
+}
+
+void _defineFixTests(CheckType check) {
+  for (final Layer layer in Layer.values) {
+    test('mayFix from ${layer.name} applies', () {
+      final RuleConfig resolved = _resolve(check, {
+        layer: (severity: null, mayFix: false, parameters: const {}),
+      });
+
+      expect(resolved.mayFix, isFalse);
+    });
+  }
+
+  for (final (Layer lower, Layer higher) in _precedencePairs) {
+    test('mayFix from ${higher.name} overrides ${lower.name}', () {
+      final RuleConfig resolved = _resolve(check, {
+        lower: (severity: null, mayFix: false, parameters: const {}),
+        higher: (severity: null, mayFix: true, parameters: const {}),
+      });
+
+      expect(resolved.mayFix, isTrue);
+    });
+
+    test('mayFix from ${lower.name} survives a severity from ${higher.name}', () {
+      final RuleConfig resolved = _resolve(check, {
+        lower: (severity: null, mayFix: false, parameters: const {}),
+        higher: (
+          severity: _severityFor(higher, other: check.defaultSeverity),
+          mayFix: null,
+          parameters: const {},
+        ),
+      });
+
+      expect(resolved.mayFix, isFalse);
     });
   }
 }
@@ -127,7 +163,7 @@ void _defineParameterTests(CheckType check, String name, List<Object> values) {
   for (final Layer layer in Layer.values) {
     test('$name from ${layer.name} applies', () {
       final RuleConfig resolved = _resolve(check, {
-        layer: (severity: null, parameters: {name: values[1]}),
+        layer: (severity: null, mayFix: null, parameters: {name: values[1]}),
       });
 
       expect(resolved.parameters[name], values[1]);
@@ -137,8 +173,8 @@ void _defineParameterTests(CheckType check, String name, List<Object> values) {
   for (final (Layer lower, Layer higher) in _precedencePairs) {
     test('$name from ${higher.name} overrides ${lower.name}', () {
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: null, parameters: {name: values[0]}),
-        higher: (severity: null, parameters: {name: values[1]}),
+        lower: (severity: null, mayFix: null, parameters: {name: values[0]}),
+        higher: (severity: null, mayFix: null, parameters: {name: values[1]}),
       });
 
       expect(resolved.parameters[name], values[1]);
@@ -146,9 +182,10 @@ void _defineParameterTests(CheckType check, String name, List<Object> values) {
 
     test('$name from ${lower.name} survives a severity from ${higher.name}', () {
       final RuleConfig resolved = _resolve(check, {
-        lower: (severity: null, parameters: {name: values[0]}),
+        lower: (severity: null, mayFix: null, parameters: {name: values[0]}),
         higher: (
           severity: _severityFor(higher, other: check.defaultSeverity),
+          mayFix: null,
           parameters: const {},
         ),
       });
@@ -173,7 +210,7 @@ RuleConfig _resolve(CheckType check, Map<Layer, Setting> settings) {
   expect(config.parsingErrors, isEmpty);
 
   final Map<String, RuleConfigPatch> cliPatches = resolveRuleConfigsFromCli(
-    createArgParser('help').parse(_cliArgs(check, settings[Layer.cli])),
+    createArgParser().parse(_cliArgs(check, settings[Layer.cli])),
   );
   final Map<String, RuleConfigPatch> apiPatches = _patches(check, settings[Layer.api]);
   expect(
@@ -182,17 +219,10 @@ RuleConfig _resolve(CheckType check, Map<Layer, Setting> settings) {
     reason: 'The CLI and the Dart API each supply the same override argument.',
   );
 
-  final session = ValidationSession(
+  final ValidationSession session = createTestSession(
     config: config,
     resolvedRuleConfigs: {...cliPatches, ...apiPatches},
-    ignoreFileOverride: null,
-    customRules: const [],
     printWarnings: false,
-    fastFail: false,
-    quiet: true,
-    generateBaseline: false,
-    fix: false,
-    fixApply: false,
   );
   return session.resolveRuleConfigsForPath(_skillPath)[check.name]!;
 }
@@ -202,6 +232,7 @@ Map<String, RuleConfigPatch> _patches(CheckType check, Setting? setting) => {
   if (setting != null)
     check.name: RuleConfigPatch(
       severity: setting.severity,
+      mayFix: setting.mayFix,
       parameters: setting.parameters.isEmpty ? null : CustomRuleParameters(setting.parameters),
     ),
 };
@@ -241,12 +272,16 @@ List<String> _cliArgs(CheckType check, Setting? setting) {
     case _:
       args.add('--no-${check.name}');
   }
+  switch (setting?.mayFix) {
+    case null:
+      break;
+    case true:
+      args.add('--${check.parameterFlag(RuleConfig.keyFix)}');
+    case false:
+      args.add('--no-${check.parameterFlag(RuleConfig.keyFix)}');
+  }
   for (final MapEntry<String, Object?> parameter in setting?.parameters.entries ?? const []) {
-    final flag = '--${check.parameterFlag(parameter.key)}';
-    // A list parameter takes one flag per item.
-    final Object? value = parameter.value;
-    final List<Object?> items = value is List<Object?> ? value : [value];
-    args.addAll([for (final Object? item in items) '$flag=$item']);
+    args.add('--${check.parameterFlag(parameter.key)}=${parameter.value}');
   }
   return args;
 }

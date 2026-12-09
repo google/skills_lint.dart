@@ -4,19 +4,24 @@
 
 import 'dart:io';
 
-import 'package:meta/meta.dart';
+import 'package:checked_yaml/checked_yaml.dart';
 import 'package:path/path.dart' as p;
 import 'package:pubspec_parse/pubspec_parse.dart';
-import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
+import '../config_source.dart';
+import '../feature/yaml/yaml_limits.dart';
 import '../fixable_rule.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
-import '../path_utils.dart';
+import '../skill_name/name_prefix.dart';
+import '../skill_name/skill_name.dart';
 
 /// Enforces that published package skills follow the naming convention required
 /// by `package:skills`.
@@ -32,6 +37,24 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
   static const AnalysisSeverity defaultSeverity = AnalysisSeverity.disabled;
   static const String packageNameParameter = 'package_name';
   static const String pubspecPathParameter = 'pubspec_path';
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if published skill name follows Dart package naming convention.',
+    parameterSchema: {
+      packageNameParameter: RuleParameterType.string,
+      pubspecPathParameter: RuleParameterType.string,
+    },
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      PublishedSkillNameRule(
+        severity: severity,
+        packageName: parameters.getString(packageNameParameter),
+        pubspecPath: parameters.getString(pubspecPathParameter),
+      );
 
   static const String _specUrl = 'https://pub.dev/packages/skills#naming-convention';
 
@@ -64,8 +87,8 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     }
 
     final YamlMap yaml = context.parsedYaml!;
-    final YamlNode? nameNode = yaml.nodes['name'];
-    final String skillName = nameNode?.value?.toString().trim() ?? '';
+    final YamlNode? nameNode = getNameNode(yaml);
+    final String skillName = skillNameOf(nameNode)?.trim() ?? '';
 
     if (skillName.isEmpty) {
       return errors;
@@ -82,28 +105,17 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
       return errors;
     }
 
-    final String hyphenPkg = resolvedPackageName.replaceAll('_', '-').toLowerCase();
-    final String rawPkg = resolvedPackageName.toLowerCase();
-    final hyphenPrefix = '$hyphenPkg-';
-    final rawPrefix = '$rawPkg-';
-
-    final bool isNameValid =
-        skillName == hyphenPkg ||
-        skillName == rawPkg ||
-        skillName.startsWith(hyphenPrefix) ||
-        skillName.startsWith(rawPrefix);
-
-    if (!isNameValid) {
+    if (!_hasPackagePrefix(skillName, resolvedPackageName)) {
       final SourceRegion? region = context.yamlNodeToRegion(nameNode);
-      final String suggestedName = suggestValidName(
+      final String suggestedName = suggestPrefixedName(
         currentName: skillName,
-        packageName: resolvedPackageName,
+        prefix: resolvedPackageName,
       );
       errors.add(
         _buildNamingConventionError(
           skillName: skillName,
           packageName: resolvedPackageName,
-          hyphenPrefix: hyphenPrefix,
+          hyphenPrefix: '${_hyphenatedPackageName(resolvedPackageName)}-',
           suggestedName: suggestedName,
           region: region,
         ),
@@ -121,13 +133,13 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
       message:
           'Unable to resolve enclosing Dart package name. Add a '
           'pubspec.yaml in an ancestor directory, configure the '
-          'package_name parameter in skills_lint.yaml, or disable the '
+          'package_name parameter in $defaultConfigFileName, or disable the '
           'published-skill-name rule.',
       markdownMessage:
           '**Unable to resolve enclosing Dart package name.**\n\n'
           '**How to fix:**\n'
           '- Add a `pubspec.yaml` in an ancestor directory, or\n'
-          '- Configure the `package_name` parameter in `skills_lint.yaml`, or\n'
+          '- Configure the `package_name` parameter in `$defaultConfigFileName`, or\n'
           '- Disable the `published-skill-name` rule.',
     );
   }
@@ -245,97 +257,29 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     }
     final Pubspec pubspec;
     try {
-      pubspec = Pubspec.parse(content);
-    } on Exception {
-      // Pubspec.parse reports malformed YAML and invalid fields as
-      // ParsedYamlException from package:checked_yaml. That package is not a
-      // direct dependency, so match on Exception, which still lets Errors
-      // from bugs escape.
+      pubspec = YamlLimits.loadPubspec(content);
+    } on YamlException {
+      // YAML over the limits.
+      return null;
+    } on ParsedYamlException {
+      // Malformed YAML, or a pubspec with missing or invalid fields.
       return null;
     }
     final String name = pubspec.name.trim();
     return name.isNotEmpty ? name : null;
   }
 
-  /// Suggests a valid skill name complying with the package published skill naming convention.
-  ///
-  /// Examples:
-  /// * `suggestValidName(currentName: 'setup', packageName: 'skills_lint')` -> `'skills-lint-setup'`
-  /// * `suggestValidName(currentName: 'dart-skills-lint-setup', packageName: 'skills_lint')` -> `'skills-lint-setup'`
-  /// * `suggestValidName(currentName: 'skills_lint_setup', packageName: 'skills_lint')` -> `'skills-lint-setup'`
-  /// * `suggestValidName(currentName: 'skills_lint', packageName: 'skills_lint')` -> `'skills-lint'`
-  @visibleForTesting
-  static String suggestValidName({required String currentName, required String packageName}) {
-    final List<String> pkgTokens = _tokenize(packageName);
-    final List<String> skillTokens = _tokenize(currentName);
+  /// Whether [skillName] starts with [packageName], as written or with its
+  /// underscores replaced by hyphens.
+  static bool _hasPackagePrefix(String skillName, String packageName) =>
+      hasNamePrefix(skillName, _hyphenatedPackageName(packageName)) ||
+      hasNamePrefix(skillName, packageName.toLowerCase());
 
-    if (pkgTokens.isEmpty) {
-      return normalizeSkillNameToken(currentName);
-    }
-
-    var matchStart = -1;
-    for (var i = 0; i <= skillTokens.length - pkgTokens.length; i++) {
-      var match = true;
-      for (var j = 0; j < pkgTokens.length; j++) {
-        if (skillTokens[i + j] != pkgTokens[j]) {
-          match = false;
-          break;
-        }
-      }
-      if (match) {
-        matchStart = i;
-        break;
-      }
-    }
-
-    final List<String> suffixTokens;
-    if (matchStart >= 0) {
-      final int matchEnd = matchStart + pkgTokens.length;
-      final List<String> after = skillTokens.sublist(matchEnd);
-      final List<String> before = skillTokens.sublist(0, matchStart);
-      suffixTokens = after.isNotEmpty ? after : before;
-    } else {
-      suffixTokens = skillTokens;
-    }
-
-    final resultTokens = [...pkgTokens, ...suffixTokens];
-    final String candidate = resultTokens.join('-');
-    return normalizeSkillNameToken(candidate);
-  }
-
-  static List<String> _tokenize(String input) =>
-      input.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((token) => token.isNotEmpty).toList();
+  static String _hyphenatedPackageName(String packageName) =>
+      packageName.replaceAll('_', '-').toLowerCase();
 
   @override
   Future<String> fix(SkillContext context, {Set<String> ignoredSubjects = const {}}) async {
-    final String currentContent = context.rawContent;
-
-    final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(currentContent);
-    if (match == null) {
-      return currentContent;
-    }
-    final String yamlStr = match.group(1)!;
-
-    final Object? yamlObj;
-    try {
-      yamlObj = loadYaml(yamlStr);
-    } on YamlException {
-      return currentContent;
-    }
-
-    if (yamlObj is! YamlMap) {
-      return currentContent;
-    }
-
-    final YamlMap yaml = yamlObj;
-    final YamlNode? nameNode = yaml.nodes['name'];
-    if (nameNode == null ||
-        nameNode is! YamlScalar ||
-        nameNode.value == null ||
-        nameNode.value.toString().trim().isEmpty) {
-      return currentContent;
-    }
-
     final String? resolvedPackageName = resolvePackageName(
       startDirectory: context.directory,
       explicitPackageName: packageName,
@@ -343,31 +287,14 @@ class PublishedSkillNameRule extends SkillRule implements FixableRule {
     );
 
     if (resolvedPackageName == null || resolvedPackageName.isEmpty) {
-      return currentContent;
+      return context.rawContent;
     }
 
-    final String currentSkillName = nameNode.value.toString().trim();
-    final String hyphenPkg = resolvedPackageName.replaceAll('_', '-').toLowerCase();
-    final String rawPkg = resolvedPackageName.toLowerCase();
-    final hyphenPrefix = '$hyphenPkg-';
-    final rawPrefix = '$rawPkg-';
-
-    if (currentSkillName == hyphenPkg ||
-        currentSkillName == rawPkg ||
-        currentSkillName.startsWith(hyphenPrefix) ||
-        currentSkillName.startsWith(rawPrefix)) {
-      return currentContent;
-    }
-
-    final String suggestedName = suggestValidName(
-      currentName: currentSkillName,
-      packageName: resolvedPackageName,
+    return renameSkillInFrontmatter(
+      context,
+      (String currentName) => _hasPackagePrefix(currentName, resolvedPackageName)
+          ? null
+          : suggestPrefixedName(currentName: currentName, prefix: resolvedPackageName),
     );
-    final int yamlOffset = currentContent.indexOf(yamlStr, match.start);
-    final SourceSpan span = nameNode.span;
-    final String before = currentContent.substring(0, yamlOffset + span.start.offset);
-    final String after = currentContent.substring(yamlOffset + span.end.offset);
-
-    return '$before$suggestedName$after';
   }
 }

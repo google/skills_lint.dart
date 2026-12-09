@@ -5,34 +5,25 @@
 import 'package:meta/meta.dart';
 
 import 'analysis_severity.dart';
-import 'config_location.dart';
 import 'config_problem.dart';
+import 'source_region.dart';
 
-/// A problem with the configuration skills_lint ran with, such as an entry in
-/// `skills_lint.yaml` or an ignore file that it could not use.
+/// A problem with the configuration `skills_lint` ran with, such as an entry in
+/// `skills_lint.yaml` or an ignore file that `skills_lint` could not use.
 ///
-/// Reports list these apart from the findings about skills.
+/// Reports list configuration notifications apart from findings about skills.
 @immutable
 class ConfigNotification {
-  const ConfigNotification({
-    required this.severity,
-    required this.message,
-    this.file,
-    this.position,
-  });
+  const ConfigNotification({required this.severity, required this.message, this.file, this.region});
 
-  /// A notification for [problem], whose location gives [file] and
-  /// [position].
+  /// A notification for [problem], taking [file] and [region] from [problem].
   ConfigNotification.fromProblem(ConfigProblem problem, {required this.severity})
     : message = problem.message,
-      file = problem.location?.file,
-      position = switch (problem.location) {
-        null => null,
-        final ConfigLocation location => (line: location.line, column: location.column),
-      };
+      file = problem.file,
+      region = problem.region;
 
-  /// [AnalysisSeverity.error] when the problem stopped skills_lint from
-  /// running, and [AnalysisSeverity.warning] when skills_lint ran without the
+  /// [AnalysisSeverity.error] when the problem stopped `skills_lint` from
+  /// running, and [AnalysisSeverity.warning] when `skills_lint` ran without the
   /// entry.
   final AnalysisSeverity severity;
 
@@ -43,7 +34,7 @@ class ConfigNotification {
   /// not come from a file.
   final String? file;
 
-  /// The 1-based line and column in [file], or `null` when the problem is
-  /// about the whole file.
-  final ({int line, int column})? position;
+  /// Where the problem is in [file], or `null` when the problem applies to the
+  /// whole file or there is no [file].
+  final SourceRegion? region;
 }

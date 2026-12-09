@@ -12,6 +12,69 @@ import '../src/models/source.dart';
 /// the repo-wide scan in `cli_test_wiring_convention_test.dart` can trust what they
 /// report and what they ignore.
 void main() {
+  group('findStartCliWithoutCliTests', () {
+    test('reports a file that calls startCli without declaring defineCliTests()', () {
+      final source = Source.snippet('''
+void main() {
+  test('runs CLI', () async {
+    await startCli(['--help']);
+  });
+}
+''', path: 'test/a_test.dart');
+      final List<ConventionViolation> violations = findStartCliWithoutCliTests(source);
+      expect(_lines(violations), [3]);
+      expect(
+        violations.single.problem,
+        contains('calls startCli() without declaring defineCliTests()'),
+      );
+    });
+
+    test('reports a prefixed startCli call without declaring defineCliTests()', () {
+      final source = Source.snippet('''
+void main() {
+  test('runs CLI', () async {
+    await utils.startCli(['--help']);
+  });
+}
+''', path: 'test/a_test.dart');
+      expect(_lines(findStartCliWithoutCliTests(source)), [3]);
+    });
+
+    test('ignores a file that calls startCli and declares defineCliTests()', () {
+      final source = Source.snippet('''
+void main() => defineCliTests();
+
+void defineCliTests() {
+  test('runs CLI', () async {
+    await startCli(['--help']);
+  });
+}
+''', path: 'test/a_test.dart');
+      expect(findStartCliWithoutCliTests(source), isEmpty);
+    });
+
+    test('ignores the file that declares startCli', () {
+      final source = Source.snippet('''
+Future<void> startCli(List<String> args) async {}
+
+Future<void> runHelp() => startCli(['--help']);
+''', path: 'test/helpers.dart');
+      expect(findStartCliWithoutCliTests(source), isEmpty);
+    });
+
+    test('ignores files that do not call startCli', () {
+      final source = Source.snippet('''
+// startCli(['--help'])
+void main() {
+  test('unit', () {
+    const label = 'startCli';
+  });
+}
+''', path: 'test/unit_test.dart');
+      expect(findStartCliWithoutCliTests(source), isEmpty);
+    });
+  });
+
   group('findMainWithoutCliTests', () {
     test('reports a main that does not call defineCliTests()', () {
       final source = Source.snippet('''
@@ -75,13 +138,11 @@ void defineCliTests() {}
       final Source source = runner('''
 import '../test/a_test.dart' as a;
 import '../test/sub/b_test.dart' as b;
-import '../test/c_test.dart' as c;
 
 void main() {
   group('compiled CLI', () {
     a.defineCliTests();
     b.defineCliTests();
-    c.main();
   });
 }
 ''');

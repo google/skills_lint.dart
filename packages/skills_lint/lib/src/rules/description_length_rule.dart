@@ -7,12 +7,15 @@ import 'package:yaml/yaml.dart';
 import '../cutoff_excerpt.dart';
 import '../length_limit.dart';
 import '../models/analysis_severity.dart';
+import '../models/check_type.dart';
+import '../models/custom_rule_parameters.dart';
 import '../models/parameter_constraint.dart';
+import '../models/rule_parameter_type.dart';
 import '../models/skill_context.dart';
+import '../models/skill_frontmatter.dart';
 import '../models/skill_rule.dart';
 import '../models/source_region.dart';
 import '../models/validation_error.dart';
-import 'valid_yaml_metadata_rule.dart';
 
 /// Enforces that the description field is not too long.
 ///
@@ -29,14 +32,23 @@ class DescriptionLengthRule extends SkillRule {
   /// The rule parameter that sets the maximum description length in characters.
   static const String maxLengthParameter = 'max-length';
 
-  /// Restricts [maxLengthParameter] to integers of at least 1.
-  static const maxLengthConstraint = ParameterConstraint(
-    description: 'a positive integer',
-    accepts: _isPositiveInteger,
-  );
-
   /// The maximum description length set by the Agent Skills specification.
   static const maxDescriptionLength = 1024;
+
+  static const CheckType check = CheckType(
+    name: ruleName,
+    defaultSeverity: defaultSeverity,
+    help: 'Check if description is too long.',
+    parameterSchema: {maxLengthParameter: RuleParameterType.integer},
+    parameterConstraints: {maxLengthParameter: ParameterConstraint.positiveInteger},
+    create: _create,
+  );
+
+  static SkillRule _create(AnalysisSeverity severity, CustomRuleParameters parameters) =>
+      DescriptionLengthRule(
+        severity: severity,
+        maxLength: parameters.getInt(maxLengthParameter) ?? maxDescriptionLength,
+      );
 
   @override
   String get name => ruleName;
@@ -48,7 +60,6 @@ class DescriptionLengthRule extends SkillRule {
   @visibleForTesting
   final int maxLength;
 
-  static const _skillFileName = 'SKILL.md';
   static const _descriptionFieldUrl = 'https://agentskills.io/specification#description-field';
 
   @override
@@ -60,7 +71,7 @@ class DescriptionLengthRule extends SkillRule {
     }
 
     final YamlMap yaml = context.parsedYaml!;
-    final YamlNode? descNode = yaml.nodes[ValidYamlMetadataRule.keyDescription];
+    final YamlNode? descNode = yaml.nodes[SkillFrontmatter.keyDescription];
     final String description = descNode?.value?.toString() ?? '';
 
     if (description.length > maxLength) {
@@ -69,7 +80,7 @@ class DescriptionLengthRule extends SkillRule {
         ValidationError(
           ruleId: name,
           severity: severity,
-          file: _skillFileName,
+          file: SkillContext.skillFileName,
           message: buildLengthDiagnostic(
             fieldName: 'Description',
             value: description,
@@ -77,7 +88,7 @@ class DescriptionLengthRule extends SkillRule {
             docUrl: _descriptionFieldUrl,
           ),
           markdownMessage: buildLengthMarkdownDiagnostic(
-            fieldName: 'description',
+            fieldName: SkillFrontmatter.keyDescription,
             value: description,
             limit: LengthLimit(maxLength: maxLength, specMaxLength: maxDescriptionLength),
             docUrl: _descriptionFieldUrl,
@@ -90,5 +101,3 @@ class DescriptionLengthRule extends SkillRule {
     return errors;
   }
 }
-
-bool _isPositiveInteger(Object value) => value is int && value >= 1;

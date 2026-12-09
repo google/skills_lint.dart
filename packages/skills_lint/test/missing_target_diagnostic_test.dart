@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/src/missing_target_diagnostic.dart';
+import 'package:skills_lint/src/models/source_region.dart';
 import 'package:skills_lint/src/models/target_declaration.dart';
 import 'package:test/test.dart';
 
@@ -42,7 +43,7 @@ void main() {
           declaration: TargetDeclaration(
             declaredPath: '.agents/skills',
             anchorDirectory: tool,
-            source: (file: configFile, line: 3, column: 5),
+            source: (file: configFile, region: const SourceRegion(startLine: 3, startColumn: 5)),
           ),
         );
       });
@@ -104,7 +105,10 @@ void main() {
         declaration: TargetDeclaration(
           declaredPath: 'no-such-dir-for-skills-lint',
           anchorDirectory: root,
-          source: (file: p.join(root, 'skills_lint.yaml'), line: 3, column: 5),
+          source: (
+            file: p.join(root, 'skills_lint.yaml'),
+            region: const SourceRegion(startLine: 3, startColumn: 5),
+          ),
         ),
       );
 

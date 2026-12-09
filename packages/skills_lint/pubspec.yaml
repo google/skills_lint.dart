@@ -3,7 +3,7 @@ description: >-
   A static analysis linter for Agent Skills (SKILL.md) written in Dart.
   Validates frontmatter, naming, paths, and structure for use in CI and
   pre-commit hooks.
-version: 0.5.4-wip
+version: 0.5.5-wip
 resolution: workspace
 repository: https://github.com/google/skills_lint.dart
 issue_tracker: https://github.com/google/skills_lint.dart/issues
@@ -20,7 +20,8 @@ environment:
 
 dependencies:
   args: ^2.4.0
-  json_annotation: ^4.8.0
+  checked_yaml: ^2.0.3
+  io: ^1.1.0
   logging: ^1.2.0
   meta: ^1.11.0
   path: ^1.9.1
@@ -34,13 +35,13 @@ dev_dependencies:
   analyzer: ^14.4.0
   test: ^1.24.0
   test_process: ^2.1.1
-  json_serializable: ^6.7.0
-  build_runner: ^2.4.0
   cognitive_complexity: ^2.0.1
   coverage: ^1.15.0
-  dedupe: ^0.1.1
   undead: ^0.1.2
-  markdown: ^7.3.1
+  # Exact, because test/feature/markdown/commonmark_spec_test.dart reads the
+  # CommonMark examples from this package's tool/common_mark_tests.json, which
+  # is not part of its API and can change in any release.
+  markdown: 7.3.1
 
 executables:
   skills_lint:

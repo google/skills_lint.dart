@@ -56,7 +56,6 @@ export 'sarif_log.dart';
 export 'sarif_message.dart';
 export 'sarif_notification.dart';
 export 'sarif_physical_location.dart';
-export 'sarif_region.dart';
 export 'sarif_reporting_configuration.dart';
 export 'sarif_result.dart';
 export 'sarif_rule.dart';

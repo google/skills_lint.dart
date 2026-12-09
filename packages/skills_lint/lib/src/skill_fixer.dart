@@ -9,7 +9,7 @@ import 'models/fix_outcome.dart';
 import 'models/skill_context.dart';
 import 'models/skipped_fix.dart';
 import 'models/validation_error.dart';
-import 'rules/name_format_rule.dart';
+import 'skill_name/skill_name.dart';
 import 'validator.dart';
 
 /// Applies fixes to one skill in memory until no fix makes it better.
@@ -18,7 +18,22 @@ import 'validator.dart';
 /// warnings, across all enabled rules. Rules don't need to know about each
 /// other: a fix that breaks another rule is dropped and reported.
 class SkillFixer {
-  SkillFixer({required this.validator, required this.applyIgnores, required this.onFixFailed});
+  /// Creates a fixer for a single skill.
+  ///
+  /// * [validator] validates each candidate fix against the skill's rules.
+  /// * [applyIgnores] marks the diagnostics that the skill's ignore entries
+  ///   cover, so that ignored findings don't count when comparing candidates.
+  /// * [onFixFailed] receives the rule name and error when a rule's fix throws.
+  /// * [mayFix] decides whether the rule named `ruleName` may run its fix.
+  ///   Defaults to allowing every rule.
+  SkillFixer({
+    required this.validator,
+    required this.applyIgnores,
+    required this.onFixFailed,
+    this.mayFix = _fixEveryRule,
+  });
+
+  static bool _fixEveryRule(String ruleName) => true;
 
   /// The most passes over the fixable rules for one skill.
   ///
@@ -37,6 +52,9 @@ class SkillFixer {
 
   /// Called when a rule's fix throws.
   final void Function(String ruleName, Object error) onFixFailed;
+
+  /// Whether the fix of the rule named `ruleName` may run.
+  final bool Function(String ruleName) mayFix;
 
   /// Fixes the skill that [initial] describes, without writing to disk.
   ///
@@ -58,6 +76,9 @@ class SkillFixer {
     while (!settled && passes < maxPasses) {
       settled = true;
       for (final FixableRule rule in validator.rules.whereType<FixableRule>()) {
+        if (!mayFix(rule.name)) {
+          continue;
+        }
         final Set<String>? ignoredSubjects = _ignoredSubjects(current, rule.name);
         if (ignoredSubjects == null) {
           continue;
@@ -122,20 +143,23 @@ class SkillFixer {
       return null;
     }
 
-    final String? wantedName = newDirectoryName(
-      originalContent: context.rawContent,
-      fixedContent: fixedContent,
+    final SkillContext candidate = parseSkillContext(
+      context.directory,
+      fixedContent,
+      activeDirectoryName: context.activeDirectoryName,
+      pubArchive: context.pubArchive,
     );
+    final String? wantedName = newDirectoryName(before: context, after: candidate);
     // Content whose `name` differs from the directory is never kept: it would
     // leave the skill worse than before the fix.
     if (!canRename && wantedName != null && wantedName != context.activeDirectoryName) {
       return _NeedsRename();
     }
-    final ValidationResult result = await validator.validateProposedContent(
-      context,
-      fixedContent,
-      activeDirectoryName: wantedName,
-    );
+    final SkillContext validatedContext =
+        wantedName == null || wantedName == candidate.activeDirectoryName
+        ? candidate
+        : withActiveDirectoryName(candidate, wantedName);
+    final ValidationResult result = await validateSkillContext(validator, validatedContext);
     applyIgnores(result);
     return _Candidate(result);
   }
@@ -145,12 +169,15 @@ class SkillFixer {
   ///
   /// The directory follows the frontmatter `name` only when the fix changed
   /// it to a valid skill name.
-  static String? newDirectoryName({required String originalContent, required String fixedContent}) {
-    final String? nameBefore = NameFormatRule.skillNameOf(
-      NameFormatRule.nameNodeOf(originalContent),
-    )?.trim();
-    final YamlNode? nameNodeAfter = NameFormatRule.nameNodeOf(fixedContent);
-    final String? nameAfter = NameFormatRule.skillNameOf(nameNodeAfter)?.trim();
+  static String? newDirectoryName({required SkillContext before, required SkillContext after}) {
+    final YamlMap? originalYaml = before.parsedYaml;
+    final YamlMap? afterYaml = after.parsedYaml;
+    if (originalYaml == null || afterYaml == null) {
+      return null;
+    }
+    final String? nameBefore = skillNameOf(getNameNode(originalYaml))?.trim();
+    final YamlNode? nameNodeAfter = getNameNode(afterYaml);
+    final String? nameAfter = skillNameOf(nameNodeAfter)?.trim();
     if (nameBefore == null || nameAfter == null) {
       return null;
     }
@@ -158,7 +185,7 @@ class SkillFixer {
     if (nameNodeAfter?.value is! String) {
       return null;
     }
-    if (nameAfter == nameBefore || !NameFormatRule.isValidSkillName(nameAfter)) {
+    if (nameAfter == nameBefore || !isValidSkillName(nameAfter)) {
       return null;
     }
     return nameAfter;

@@ -5,9 +5,10 @@
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:io/io.dart' show ExitCode;
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/config_parser.dart';
-import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/check_type.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
@@ -21,7 +22,6 @@ import 'package:skills_lint/src/rules/description_length_rule.dart';
 import 'package:skills_lint/src/rules/path_does_not_exist_rule.dart';
 import 'package:test/test.dart';
 import 'package:test_process/test_process.dart';
-import 'package:yaml/yaml.dart';
 
 import 'test_utils.dart';
 
@@ -29,15 +29,10 @@ const _specUrl = 'https://agentskills.io/specification#description-field';
 const String _param = DescriptionLengthRule.maxLengthParameter;
 const String _flag = '--description-too-long-$_param';
 
-SkillContext _contextWithDescription(String description) {
-  final content = '${buildFrontmatter(name: 'skill-name', description: description)}Body\n';
-  final RegExpMatch? match = SkillContext.skillStartRegex.firstMatch(content);
-  return SkillContext(
-    directory: Directory('skill-name'),
-    rawContent: content,
-    parsedYaml: loadYaml(match!.group(1)!) as YamlMap?,
-  );
-}
+SkillContext _contextWithDescription(String description) => createTestSkillContext(
+  directory: Directory('skill-name'),
+  rawContent: '${buildFrontmatter(name: 'skill-name', description: description)}Body\n',
+);
 
 Future<List<ValidationError>> _validate(DescriptionLengthRule rule, int length) {
   return rule.validate(_contextWithDescription('a' * length));
@@ -166,7 +161,7 @@ void main() {
   });
 
   group('$_param constraint', () {
-    const ParameterConstraint constraint = DescriptionLengthRule.maxLengthConstraint;
+    const ParameterConstraint constraint = ParameterConstraint.positiveInteger;
 
     test('accepts integers of at least 1', () {
       expect(constraint.accepts(1), isTrue);
@@ -226,32 +221,48 @@ void main() {
     }
   });
 
-  group('parameters without a constraint keep their unvalidated API and CLI behaviour', () {
-    test('a badly typed exclude through the Dart API is ignored', () {
-      final SkillRule? rule = RuleRegistry.createRule(
-        PathDoesNotExistRule.ruleName,
-        AnalysisSeverity.error,
-        CustomRuleParameters(const {PathDoesNotExistRule.excludeParameter: 5}),
-      );
-
+  group('parameters without a constraint validate their type across API and CLI', () {
+    test('rejects a badly typed exclude through the Dart API with ArgumentError', () {
       expect(
-        rule,
-        isA<PathDoesNotExistRule>().having((r) => r.excludeRegExp, 'excludeRegExp', isNull),
+        () => RuleRegistry.createRule(
+          PathDoesNotExistRule.ruleName,
+          AnalysisSeverity.error,
+          CustomRuleParameters(const {PathDoesNotExistRule.excludeParameter: 5}),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"${PathDoesNotExistRule.excludeParameter}"'),
+              contains('Expected RegExp'),
+            ),
+          ),
+        ),
       );
     });
 
-    test('an invalid exclude pattern through the Dart API fails when the RegExp is built', () {
+    test('rejects an invalid exclude pattern through the Dart API with ArgumentError', () {
       expect(
         () => RuleRegistry.createRule(
           PathDoesNotExistRule.ruleName,
           AnalysisSeverity.error,
           CustomRuleParameters(const {PathDoesNotExistRule.excludeParameter: '[bad'}),
         ),
-        throwsA(isA<FormatException>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"${PathDoesNotExistRule.excludeParameter}"'),
+              contains('Expected RegExp'),
+            ),
+          ),
+        ),
       );
     });
 
-    test('an invalid exclude pattern from the CLI is passed through unchanged', () {
+    test('rejects an invalid exclude pattern from the CLI with FormatException', () {
       final parser = ArgParser()
         ..addFlag(PathDoesNotExistRule.ruleName)
         ..addOption('${PathDoesNotExistRule.ruleName}-${PathDoesNotExistRule.excludeParameter}');
@@ -259,27 +270,38 @@ void main() {
         '--${PathDoesNotExistRule.ruleName}-${PathDoesNotExistRule.excludeParameter}=[bad',
       ]);
 
-      final Map<String, RuleConfigPatch> configs = resolveRuleConfigsFromCli(results);
-
       expect(
-        configs[PathDoesNotExistRule.ruleName]?.parameters?[PathDoesNotExistRule.excludeParameter],
-        '[bad',
+        () => resolveRuleConfigsFromCli(results),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"${PathDoesNotExistRule.excludeParameter}"'),
+              contains('Expected RegExp'),
+            ),
+          ),
+        ),
       );
     });
   });
 
   group('skills_lint.yaml $_param parameter', () {
-    Configuration parseRule(String ruleYaml) {
-      return ConfigParser.parse('''
-skills_lint:
-  rules:
-    description-too-long:
-$ruleYaml
-''');
+    Configuration parseRule({AnalysisSeverity? severity, required Object value}) {
+      return ConfigParser.parse(
+        Configuration(
+          ruleConfigs: {
+            DescriptionLengthRule.ruleName: RuleConfigPatch(
+              severity: severity,
+              parameters: CustomRuleParameters({_param: value}),
+            ),
+          },
+        ).toYamlString(),
+      );
     }
 
     test('accepts a positive integer', () {
-      final Configuration config = parseRule('      severity: warning\n      $_param: 500');
+      final Configuration config = parseRule(severity: AnalysisSeverity.warning, value: 500);
 
       expect(config.parsingErrors, isEmpty);
       final RuleConfigPatch? patch = config.ruleConfigs[DescriptionLengthRule.ruleName];
@@ -287,9 +309,9 @@ $ruleYaml
       expect(patch?.parameters?[_param], 500);
     });
 
-    for (final invalid in ['0', '-5']) {
+    for (final invalid in [0, -5]) {
       test('reports a configuration error for $_param: $invalid', () {
-        final Configuration config = parseRule('      $_param: $invalid');
+        final Configuration config = parseRule(value: invalid);
 
         expect(config.parsingErrors, [
           contains(
@@ -300,9 +322,9 @@ $ruleYaml
       });
     }
 
-    for (final invalid in ['"500"', '12.5', 'abc']) {
+    for (final Object invalid in ['500', 12.5, 'abc']) {
       test('reports a type error for $_param: $invalid', () {
-        final Configuration config = parseRule('      $_param: $invalid');
+        final Configuration config = parseRule(value: invalid);
 
         expect(config.parsingErrors, [contains('Expected int')]);
       });
@@ -335,13 +357,17 @@ void defineCliTests() {
       }
     });
 
-    Future<void> writeConfig(String rule) {
-      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString('''
-skills_lint:
-  rules:
-    description-too-long:
-$rule
-''');
+    Future<void> writeConfig({AnalysisSeverity? severity, required Object value}) {
+      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(
+        Configuration(
+          ruleConfigs: {
+            DescriptionLengthRule.ruleName: RuleConfigPatch(
+              severity: severity,
+              parameters: CustomRuleParameters({_param: value}),
+            ),
+          },
+        ).toYamlString(),
+      );
     }
 
     Future<TestProcess> run(List<String> args) {
@@ -376,7 +402,7 @@ $rule
     });
 
     test('yaml lowers the limit', () async {
-      await writeConfig('      severity: error\n      $_param: 500');
+      await writeConfig(severity: AnalysisSeverity.error, value: 500);
 
       final TestProcess process = await run([]);
 
@@ -386,14 +412,14 @@ $rule
     });
 
     test('flag overrides yaml', () async {
-      await writeConfig('      severity: error\n      $_param: 500');
+      await writeConfig(severity: AnalysisSeverity.error, value: 500);
 
       final TestProcess process = await run(['$_flag=700']);
       await process.shouldExit(0);
     });
 
     test('flag overrides yaml in the stricter direction', () async {
-      await writeConfig('      severity: error\n      $_param: 700');
+      await writeConfig(severity: AnalysisSeverity.error, value: 700);
 
       final TestProcess process = await run(['$_flag=550']);
 
@@ -429,11 +455,11 @@ $rule
     }
 
     test('rejects invalid yaml with a configuration error', () async {
-      await writeConfig('      $_param: 0');
+      await writeConfig(value: 0);
 
       final TestProcess process = await run([]);
 
-      await process.shouldExit(1);
+      await process.shouldExit(ExitCode.config.code);
       final String stderr = (await process.stderr.rest.toList()).join('\n');
       expect(stderr, contains('configuration error'));
       expect(stderr, contains('Expected a positive integer'));

@@ -6,26 +6,14 @@ import 'package:meta/meta.dart';
 
 import 'sarif_notification.dart';
 
-/// One run of the analysis tool: whether it succeeded, and what it reported
-/// about its own configuration.
+/// One run of the analysis tool: whether the run succeeded, and what the tool
+/// reported about its own configuration.
 @immutable
 class SarifInvocation {
   const SarifInvocation({
     required this.executionSuccessful,
     this.toolConfigurationNotifications = const [],
   });
-
-  /// Constructs a [SarifInvocation] from a JSON map.
-  factory SarifInvocation.fromJson(Map<String, Object?> json) {
-    return SarifInvocation(
-      executionSuccessful: json[keyExecutionSuccessful]! as bool,
-      toolConfigurationNotifications:
-          (json[keyToolConfigurationNotifications] as List<Object?>?)
-              ?.map((n) => SarifNotification.fromJson(n! as Map<String, Object?>))
-              .toList() ??
-          [],
-    );
-  }
 
   /// JSON key for [executionSuccessful].
   static const String keyExecutionSuccessful = 'executionSuccessful';
@@ -34,7 +22,7 @@ class SarifInvocation {
   static const String keyToolConfigurationNotifications = 'toolConfigurationNotifications';
 
   /// Whether the tool ran to completion. Findings in the results do not make
-  /// this `false`.
+  /// [executionSuccessful] `false`.
   final bool executionSuccessful;
 
   /// Problems with the tool's configuration.

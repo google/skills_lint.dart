@@ -4,7 +4,7 @@
 
 import 'dart:io';
 
-import 'reporter.dart';
+import 'error_prefixes.dart';
 
 /// Stderr messages for `--fix` file operations that the user's files or
 /// environment block, identical across output formats.
@@ -17,13 +17,23 @@ abstract final class FixIoMessages {
     required String targetSkillName,
     required String reason,
   }) =>
-      "${Reporter.userErrorPrefix} could not rename skill directory '$oldSkillName' to '$targetSkillName': $reason.\n"
+      "${ErrorPrefixes.user} could not rename skill directory '$oldSkillName' to '$targetSkillName': $reason.\n"
       "  The directory was left at '$oldSkillName', and the fixes that need the new name were skipped.";
 
   /// Message for a `SKILL.md` that `--fix` can't write.
   static String writeFailed({required String skillMdPath, required Object error}) =>
-      "${Reporter.userErrorPrefix} could not write '$skillMdPath': ${describe(error)}.\n"
+      "${ErrorPrefixes.user} could not write '$skillMdPath': ${describe(error)}.\n"
       '  The skill was left unchanged.';
+
+  /// Message for a write or rename that would land outside the directories
+  /// skills_lint scans.
+  ///
+  /// [action] says what was not done, such as `write '<path>'`, and [reason]
+  /// says why, readable as the end of a sentence.
+  static String writeRefused({required String action, required String reason}) =>
+      '${ErrorPrefixes.user} did not $action: $reason.\n'
+      '  To allow writes there, pass --allow-write <dir>, or list the directory under '
+      "the target's write_allow if it is inside the directory that holds skills_lint.yaml.";
 
   /// Message for a skill directory that `--fix` renamed, then couldn't write
   /// or rename back.
@@ -33,7 +43,7 @@ abstract final class FixIoMessages {
     required Object writeError,
     required Object undoError,
   }) =>
-      "${Reporter.userErrorPrefix} renamed '$fromPath' to '$toPath', but SKILL.md was not written: "
+      "${ErrorPrefixes.user} renamed '$fromPath' to '$toPath', but SKILL.md was not written: "
       '${describe(writeError)}.\n'
       '  Renaming the directory back also failed: ${describe(undoError)}.\n'
       "  The skill is at '$toPath' with its old SKILL.md.";

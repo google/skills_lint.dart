@@ -7,8 +7,8 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/cli_options.dart';
 import 'package:skills_lint/src/config_parser.dart';
-import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/custom_rule_parameters.dart';
 import 'package:skills_lint/src/models/rule_config.dart';
@@ -94,9 +94,7 @@ void main() {
       );
       final ValidationResult result = await validator.validate(skillDir);
 
-      expect(result.isValid, isTrue);
-      expect(result.errors, isEmpty);
-      expect(result.warnings, isEmpty);
+      expect(result, hasNoErrorsOrWarnings);
     });
 
     test('passes with links to an existing directory, with or without a trailing slash', () async {
@@ -253,9 +251,7 @@ void main() {
         );
         final ValidationResult result = await validator.validate(skillDir);
 
-        expect(result.isValid, isTrue);
-        expect(result.errors, isEmpty);
-        expect(result.warnings, isEmpty); // None of these should trigger local file checks
+        expect(result, hasNoErrorsOrWarnings); // None of these should trigger local file checks
       });
     }
 
@@ -275,9 +271,7 @@ void main() {
       );
       final ValidationResult result = await validator.validate(skillDir);
 
-      expect(result.isValid, isTrue);
-      expect(result.errors, isEmpty);
-      expect(result.warnings, isEmpty);
+      expect(result, hasNoErrorsOrWarnings);
     });
 
     test('passes with relative path containing line fragments', () async {
@@ -297,9 +291,7 @@ void main() {
       );
       final ValidationResult result = await validator.validate(skillDir);
 
-      expect(result.isValid, isTrue);
-      expect(result.errors, isEmpty);
-      expect(result.warnings, isEmpty);
+      expect(result, hasNoErrorsOrWarnings);
     });
 
     test('passes with relative path containing anchor fragments', () async {
@@ -317,9 +309,7 @@ void main() {
       );
       final ValidationResult result = await validator.validate(skillDir);
 
-      expect(result.isValid, isTrue);
-      expect(result.errors, isEmpty);
-      expect(result.warnings, isEmpty);
+      expect(result, hasNoErrorsOrWarnings);
     });
 
     test('passes with leading and trailing whitespace in link', () async {
@@ -337,9 +327,7 @@ void main() {
       );
       final ValidationResult result = await validator.validate(skillDir);
 
-      expect(result.isValid, isTrue);
-      expect(result.errors, isEmpty);
-      expect(result.warnings, isEmpty);
+      expect(result, hasNoErrorsOrWarnings);
     });
 
     test('reports accurate 1-based line number for missing relative link', () async {
@@ -411,6 +399,11 @@ void main() {
         expect(result.errors, isEmpty);
       });
 
+      test('resolves backslash escapes as Markdown renderers do', () async {
+        expect((await validateLink(r'my\_file.md', existingFile: 'my_file.md')).errors, isEmpty);
+        expect((await validateLink(r'a\(1\).md', existingFile: 'a(1).md')).errors, isEmpty);
+      });
+
       test('resolves a link with a malformed escape as written', () async {
         final ValidationResult result = await validateLink('bad%zz.md', existingFile: 'bad%zz.md');
         expect(result.errors, isEmpty);
@@ -433,6 +426,67 @@ void main() {
       test('reports a link with an encoded NUL as missing', () async {
         final ValidationResult result = await validateLink('a.md%00b', existingFile: 'a.md');
         expect(result.errors, [contains('Linked file does not exist: a.md%00b')]);
+      });
+    });
+
+    group('Markdown syntax', () {
+      Future<List<String>> missingTargets(String body, {List<String> files = const []}) async {
+        final content = '${buildFrontmatter(name: 'test-skill')}$body';
+        final Directory skillDir = await createDummySkill(
+          tempDir,
+          name: 'test-skill',
+          skillContent: content,
+        );
+        for (final name in files) {
+          await File(p.join(skillDir.path, name)).writeAsString('doc');
+        }
+        final List<ValidationError> errors = await RelativePathsRule().validate(
+          SkillContext(directory: skillDir, rawContent: content),
+        );
+        return [for (final error in errors) error.subject!];
+      }
+
+      test('finds the file named by an angle-bracket destination', () async {
+        expect(await missingTargets('[a](<my file.md>)\n', files: ['my file.md']), isEmpty);
+      });
+
+      test('finds the file named by a destination with balanced parentheses', () async {
+        expect(await missingTargets('[a](a(b).md "title")\n', files: ['a(b).md']), isEmpty);
+      });
+
+      test('reports the whole destination of a link to a missing file', () async {
+        expect(await missingTargets('[a](<my file.md>) [b](a(b).md)\n'), ['my file.md', 'a(b).md']);
+      });
+
+      test('ignores link syntax in code spans and fenced code blocks', () async {
+        const body =
+            'Use `[a](span.md)` or ``[b](`double`.md)``.\n'
+            '\n'
+            '```markdown\n'
+            '[c](fenced.md)\n'
+            '```\n'
+            '\n'
+            '~~~~\n'
+            '```\n'
+            '[d](tilde.md)\n'
+            '~~~~\n'
+            '\n'
+            '[f](real.md)\n';
+        expect(await missingTargets(body), ['real.md']);
+      });
+
+      test('checks a link indented under a list item', () async {
+        expect(await missingTargets('1. Step\n\n    [a](step.md)\n'), ['step.md']);
+      });
+
+      test('checks full, collapsed and shortcut reference-style links', () async {
+        const body =
+            'See [full][existing], [missing-ref][], and [shortcut-missing].\n'
+            '\n'
+            '[existing]: ok.md\n'
+            '[missing-ref]: gone.md\n'
+            '[shortcut-missing]: <also gone.md>\n';
+        expect(await missingTargets(body, files: ['ok.md']), ['gone.md', 'also gone.md']);
       });
     });
   });
@@ -565,17 +619,21 @@ void _defineWithinSkillTests() {
     });
 
     group('in skills_lint.yaml', () {
-      Configuration parseRule(String ruleYaml) {
-        return ConfigParser.parse('''
-skills_lint:
-  rules:
-    ${RelativePathsRule.ruleName}:
-$ruleYaml
-''');
+      Configuration parseRule({AnalysisSeverity? severity, required Object value}) {
+        return ConfigParser.parse(
+          Configuration(
+            ruleConfigs: {
+              RelativePathsRule.ruleName: RuleConfigPatch(
+                severity: severity,
+                parameters: CustomRuleParameters({_param: value}),
+              ),
+            },
+          ).toYamlString(),
+        );
       }
 
       test('accepts a boolean', () {
-        final Configuration config = parseRule('      severity: error\n      $_param: true');
+        final Configuration config = parseRule(severity: AnalysisSeverity.error, value: true);
 
         expect(config.parsingErrors, isEmpty);
         final RuleConfigPatch? patch = config.ruleConfigs[RelativePathsRule.ruleName];
@@ -584,7 +642,7 @@ $ruleYaml
       });
 
       test('reports a type error for a quoted "true"', () {
-        final Configuration config = parseRule('      $_param: "true"');
+        final Configuration config = parseRule(value: 'true');
 
         expect(config.parsingErrors, [contains('Expected bool')]);
       });
@@ -600,7 +658,7 @@ $ruleYaml
         final content = '${frontmatter}See [rules]($outsideFile).\n';
 
         final String fixed = await AbsolutePathsRule().fix(
-          SkillContext(directory: skillDir, rawContent: content),
+          createTestSkillContext(directory: skillDir, rawContent: content),
         );
 
         expect(fixed, contains('[rules](../../RULES.md)'));
@@ -639,17 +697,21 @@ void defineCliTests() {
       return startCli(['-d', skillsPath, '--check-relative-paths', ...args]);
     }
 
-    Future<void> writeConfig(String contents) {
-      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(contents);
+    Future<void> writeConfig(Configuration config) {
+      return File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(config.toYamlString());
     }
 
-    Future<void> writeRuleConfig(String rule) {
-      return writeConfig('''
-skills_lint:
-  rules:
-    ${RelativePathsRule.ruleName}:
-$rule
-''');
+    Future<void> writeRuleConfig({required AnalysisSeverity severity, required Object value}) {
+      return writeConfig(
+        Configuration(
+          ruleConfigs: {
+            RelativePathsRule.ruleName: RuleConfigPatch(
+              severity: severity,
+              parameters: CustomRuleParameters({_param: value}),
+            ),
+          },
+        ),
+      );
     }
 
     test('--help lists the flag', () async {
@@ -675,7 +737,7 @@ $rule
     });
 
     test('reads $_param from skills_lint.yaml', () async {
-      await writeRuleConfig('      severity: error\n      $_param: true');
+      await writeRuleConfig(severity: AnalysisSeverity.error, value: true);
 
       final TestProcess process = await startCli([
         '-d',
@@ -688,7 +750,7 @@ $rule
     });
 
     test('$_flag=false overrides skills_lint.yaml', () async {
-      await writeRuleConfig('      severity: error\n      $_param: true');
+      await writeRuleConfig(severity: AnalysisSeverity.error, value: true);
 
       final TestProcess process = await startCli([
         '-d',
@@ -708,18 +770,25 @@ $rule
       await File(p.join(contributorSkill.path, 'SKILL.md')).writeAsString(
         '${buildFrontmatter(name: 'contributor-skill')}See [rules](../../../RULES.md).\n',
       );
-      await writeConfig('''
-skills_lint:
-  rules:
-    ${RelativePathsRule.ruleName}: error
-  directories:
-    - path: skills
-      rules:
-        ${RelativePathsRule.ruleName}:
-          severity: error
-          $_param: true
-    - path: .agents/skills
-''');
+      await writeConfig(
+        Configuration(
+          ruleConfigs: const {
+            RelativePathsRule.ruleName: RuleConfigPatch(severity: AnalysisSeverity.error),
+          },
+          directoryConfigs: [
+            LintTargetConfig(
+              path: 'skills',
+              ruleConfigs: {
+                RelativePathsRule.ruleName: RuleConfigPatch(
+                  severity: AnalysisSeverity.error,
+                  parameters: CustomRuleParameters(const {_param: true}),
+                ),
+              },
+            ),
+            const LintTargetConfig(path: '.agents/skills'),
+          ],
+        ),
+      );
 
       final TestProcess process = await startCli([], workingDirectory: tempDir.path);
 

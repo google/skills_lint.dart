@@ -50,6 +50,54 @@ String? resolveGitExecutable({
   return null;
 }
 
+/// The directory that SARIF `%SRCROOT%` and relative artifact URIs resolve
+/// against by default.
+///
+/// Runs `git rev-parse --show-toplevel` using [gitExecutable] and [runProcess],
+/// and falls back to [fallbackDirectory] (defaulting to [Directory.current])
+/// when `git` is unavailable or the working directory is outside a git
+/// repository.
+///
+/// The parameters default to the host's values.
+String resolveDefaultRootDirectory({
+  String? Function()? gitExecutable,
+  ProcessResult Function(String executable, List<String> arguments)? runProcess,
+  String? fallbackDirectory,
+}) =>
+    _findGitRoot(
+      gitExecutable: gitExecutable ?? resolveGitExecutable,
+      runProcess: runProcess ?? Process.runSync,
+    ) ??
+    fallbackDirectory ??
+    Directory.current.path;
+
+String? _findGitRoot({
+  required String? Function() gitExecutable,
+  required ProcessResult Function(String executable, List<String> arguments) runProcess,
+}) {
+  final String? git = gitExecutable();
+  if (git == null) {
+    // No `git.exe` outside the current directory on Windows.
+    return null;
+  }
+  final ProcessResult result;
+  try {
+    result = runProcess(git, const ['rev-parse', '--show-toplevel']);
+  } on ProcessException {
+    // `git` is not installed or not on PATH.
+    return null;
+  } on FormatException {
+    // Process.runSync decodes output with `systemEncoding`, which is UTF-8
+    // on macOS and Linux (Windows uses the code page instead). If the
+    // repository path or git's output is not valid UTF-8, decoding throws.
+    return null;
+  }
+  if (result.exitCode != 0) {
+    return null;
+  }
+  return result.stdout.toString().trim();
+}
+
 /// The value of `PATH` in [environment], whose keys are case-insensitive on
 /// Windows.
 String? _windowsPath(Map<String, String> environment) {

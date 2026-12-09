@@ -3,8 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'package:meta/meta.dart';
-
-import 'sarif/sarif_constants.dart';
+import 'package:source_span/source_span.dart';
 
 /// A 1-based span within a source file.
 ///
@@ -14,7 +13,15 @@ import 'sarif/sarif_constants.dart';
 @immutable
 class SourceRegion {
   const SourceRegion({required this.startLine, this.startColumn, this.endLine, this.endColumn})
-    : assert(startLine >= 1, SarifConstants.invalidStartLineMessage);
+    : assert(startLine >= 1, 'SARIF 2.1.0 requires startLine >= 1');
+
+  /// The region where [span] starts.
+  ///
+  /// Internal to skills_lint, so the public API does not depend on
+  /// `package:source_span`.
+  @internal
+  factory SourceRegion.fromSpan(SourceSpan span) =>
+      SourceRegion(startLine: span.start.line + 1, startColumn: span.start.column + 1);
 
   /// Constructs a [SourceRegion] from a JSON map.
   factory SourceRegion.fromJson(Map<String, Object?> json) => SourceRegion(

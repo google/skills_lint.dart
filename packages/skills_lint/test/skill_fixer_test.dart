@@ -13,7 +13,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:skills_lint/src/config_parser.dart';
 import 'package:skills_lint/src/entry_point.dart';
 import 'package:skills_lint/src/fixable_rule.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
@@ -31,10 +30,11 @@ import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
 import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/skill_fixer.dart';
-import 'package:skills_lint/src/skill_writer.dart';
+import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
 import 'package:test/test.dart';
 
+import 'src/fake_skill_writers.dart';
 import 'test_utils.dart';
 
 /// A rule with one error per missing `x` up to [target], whose fix adds a
@@ -84,18 +84,6 @@ class _ThrowingFixRule extends SkillRule implements FixableRule {
       throw StateError('broken fixer');
 }
 
-/// A writer that renames the skill, then fails as if both the write and
-/// undoing the rename failed.
-class _RenamesThenFailsWriter extends SkillWriter {
-  _RenamesThenFailsWriter(super.reporter);
-
-  @override
-  Future<ApplyResult> apply(Directory skill, String content, String wantedName) async {
-    final Directory renamed = await skill.rename(p.join(skill.parent.path, wantedName));
-    return WriteFailed(const FileSystemException('Cannot open file'), dir: renamed);
-  }
-}
-
 void main() {
   late Directory root;
 
@@ -130,6 +118,7 @@ void main() {
     final validator = Validator(ruleConfigs: ruleConfigs, customRules: customRules);
     return SkillFixer(
       validator: validator,
+      mayFix: validator.mayFix,
       applyIgnores: (_) {},
       onFixFailed: (ruleName, error) => fail('$ruleName fix threw $error'),
     ).fix(await validator.validate(skillDir), canRename: canRename);
@@ -201,6 +190,20 @@ void main() {
     expect(outcome.result.isValid, isTrue);
     expect(outcome.settled, isTrue);
     await expectDiskMatches(outcome, skillDir, ruleConfigs);
+  });
+
+  test('runs only the fixes of rules whose mayFix setting is true', () async {
+    const Map<String, RuleConfig> ruleConfigs = {
+      ...publishedName,
+      TrailingWhitespaceRule.ruleName: RuleConfig(severity: AnalysisSeverity.error, mayFix: false),
+    };
+    final Directory skillDir = await createPackageSkill('foo', body: 'Body   \n');
+
+    final FixOutcome outcome = await predict(skillDir, ruleConfigs);
+
+    expect(outcome.appliedRuleNames, [PublishedSkillNameRule.ruleName]);
+    expect(outcome.content, contains('Body   \n'));
+    expect(outcome.result.errors, [contains('trailing space')]);
   });
 
   test('drops a fix that would turn a warning into an error', () async {
@@ -331,20 +334,13 @@ void main() {
         ).toJson(),
       ),
     );
-    final session = ValidationSession(
-      config: const Configuration(),
+    final ValidationSession session = createTestSession(
       resolvedRuleConfigs: {
         PublishedSkillNameRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
       },
-      ignoreFileOverride: null,
-      customRules: const [],
-      printWarnings: true,
-      fastFail: false,
-      quiet: true,
-      generateBaseline: false,
       fix: true,
       fixApply: true,
-      skillWriter: _RenamesThenFailsWriter.new,
+      skillWriter: RenamesThenFailsWriter.new,
     );
 
     await IOOverrides.runZoned(
@@ -487,4 +483,25 @@ void main() {
     expect(secondRun, isTrue);
     expect(out.buffer.toString(), isNot(contains('Stale ignore entry')));
   });
+
+  test(
+    'newDirectoryName returns null when fixed content has missing, invalid, or non-map frontmatter',
+    () {
+      final dir = Directory(p.join(root.path, 'my-skill'));
+      final SkillContext before = parseSkillContext(dir, buildFrontmatter(name: 'my-skill'));
+
+      for (final (String label, String content) in [
+        ('no frontmatter', '# No frontmatter\n'),
+        ('invalid YAML', '---\nname: [unclosed\n---\n'),
+        ('non-map frontmatter', '---\n- item\n---\n'),
+      ]) {
+        final SkillContext after = parseSkillContext(dir, content);
+        expect(
+          SkillFixer.newDirectoryName(before: before, after: after),
+          isNull,
+          reason: label,
+        );
+      }
+    },
+  );
 }

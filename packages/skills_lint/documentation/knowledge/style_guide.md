@@ -64,6 +64,18 @@ The conversation or review that produced a change is not part of that history. D
 
 ---
 
+## Prose
+
+These rules cover doc comments, comments, docs, CHANGELOG entries, test names and [messages](#messages-people-read).
+
+- Write for one reader. A doc comment is for callers; see Document Contracts & Nullability under [Effective Dart Compliance](#-effective-dart-compliance). Notes for maintainers, such as how it works or why this approach, go in `//` comments inside the body.
+- Say what the code does. Don't describe what it does not do, unless the reader would expect it to.
+- Cut every sentence the reader can do without. If a reviewer could ask "does the reader need this?", delete it.
+- Repeat the noun. "It", "this" and "which" make the reader search for what you mean.
+- Name a test for the behavior a user would describe ("reports an anchor"), not for how the assertion works.
+
+---
+
 ## Naming
 
 Name things for what they are, not for what they are not. A name that describes what is missing only makes sense next to the thing it excludes.
@@ -134,7 +146,7 @@ final RegExp line = RegExp(r'^([0-9a-f]{64})' '$separator' r'(\S+)$');
 
 ## 🔑 Class Constants for Schema and Property Keys
 
-All JSON schema property keys, serialization map keys, YAML frontmatter keys, and CLI option names must be declared as `static const String` constants co-located on their owning model classes (e.g., `keyRuleId`, `keyStartLine`, `keyName`).
+All JSON schema property keys, serialization map keys, YAML frontmatter keys, and CLI option names must be declared as `static const String` constants co-located on their owning classes (e.g., `keyRuleId`, `keyStartLine`, `SkillFrontmatter.keyName`). [source_conventions_test.dart](../../repo_test/source_conventions_test.dart) enforces this for map keys and indices across `lib/`.
 
 ```dart
 class SourceRegion {
@@ -196,6 +208,23 @@ Extract multi-line strings, diagnostics, and formatted markdown message construc
 
 ---
 
+## Messages People Read
+
+An error message is a user interface. Someone reads it at a bad moment, often in a CI log or a narrow terminal, and wants to get back to work. Design each message for that reader and that moment.
+
+- **Answer three questions.** What is wrong, where is it, and what should I do now? A message that leaves any of them out sends the reader to the source code.
+- **Put the signal where the eye lands.** Readers scan the start of each line. Put the part that differs between messages there, and remove or shorten whatever repeats. If the important word wraps onto the next line, the layout is wrong.
+- **Speak the reader's language.** Use the names, paths and values the user wrote or would type. Internal structure, class names and parser vocabulary mean nothing to them.
+- **Guess intent when you can.** If the input is close to something valid, say what you think they meant. If it isn't, show what is valid. A user with no idea what to try next is the failure to avoid.
+- **Scale with the problem.** One problem gets one line. Many problems get a summary and a list, not a wall of text. Never print the same thing twice.
+- **Be honest about the outcome.** Say whether the tool ran, skipped work or changed files, so the reader knows whether to trust the result. Make the failure show up where the reader looks first.
+- **Make similar problems look alike.** The same kind of problem has the same shape everywhere, so a reader who learns one message can read the rest.
+- **Keep layout separate from content.** Humans get layout. APIs and machine formats get self-contained, structured data that tools can parse and tests can check without depending on wording.
+
+Before you ship a new or changed message, trigger it with real bad input and read the output where users will see it. Do this for every [output format](../../lib/src/models/output_format.dart). If you have to read it twice to find the problem, rewrite it.
+
+---
+
 ## 🔄 Mode Flags
 
 When a function needs to do two different jobs, split it. Don't add a boolean parameter that picks the job. Do the same when a requirement or a review comment shows that a function already mixes two jobs.
@@ -207,6 +236,12 @@ Future<List<File>> findMissingHeaders(Directory root, {bool useGit = true});
 // GOOD: The caller finds the files; the function checks only the files it gets.
 Future<List<File>> findMissingHeaders(Iterable<File> files);
 ```
+
+---
+
+## Deferred Work
+
+A `TODO` links the issue that tracks it, on the same line: `// TODO(owner): #<n>`. A bare `#<n>` is an issue in this repository. For an issue in another repository, write the full URL, such as `https://github.com/dart-lang/sdk/issues/<n>`. The owner is the account that agreed to defer the work. Don't defer work the reviewer hasn't agreed to defer; ask in the pull request. [todo_convention_test.dart](../../repo_test/todo_convention_test.dart) checks the link.
 
 ---
 
@@ -238,6 +273,6 @@ CI runs every test on Windows, macOS, and Linux.
 ## 📺 Standard Output & Error Hygiene
 
 - **Stdout:** Reserved exclusively for standard human-readable lint reports (`--format=text`) and valid, parseable machine documents (`--format=json`, `--format=sarif`).
-- **Stderr:** Reserved for operational failures, runtime error messages, usage help on bad arguments, and deprecation notices.
-- All internal tool errors must be prefixed with `${Reporter.toolErrorPrefix}` (`skills_lint internal error:`).
-- Failures caused by the user's files or environment, such as a `--fix` rename onto an existing directory or a read-only `SKILL.md`, are user errors, not tool errors. Start them with `${Reporter.userErrorPrefix}` (`Error:`) and leave out the bug notice.
+- **Stderr:** Reserved for operational failures, runtime error messages, usage help on bad arguments, deprecation notices, and human-readable violation summaries when standard output carries a SARIF document (`--format=sarif`).
+- All internal tool errors must be prefixed with `${ErrorPrefixes.tool}` (`skills_lint internal error:`).
+- Failures caused by the user's files or environment, such as a `--fix` rename onto an existing directory or a read-only `SKILL.md`, are user errors, not tool errors. Start them with `${ErrorPrefixes.user}` (`Error:`) and leave out the bug notice.

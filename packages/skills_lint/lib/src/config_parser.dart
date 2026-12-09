@@ -11,12 +11,13 @@ import 'package:yaml/yaml.dart';
 
 import 'config_serializer.dart';
 import 'config_source.dart';
+import 'feature/yaml/yaml_limits.dart';
 import 'models/analysis_severity.dart';
 import 'models/check_type.dart';
-import 'models/config_location.dart';
 import 'models/config_problem.dart';
 import 'models/custom_rule_parameters.dart';
 import 'models/rule_config.dart';
+import 'models/source_region.dart';
 import 'models/target_declaration.dart';
 import 'path_utils.dart';
 import 'rule_registry.dart';
@@ -42,10 +43,21 @@ class ConfigParser {
   static const String individualSkillsKey = 'individual_skills';
   static const String pathKey = 'path';
   static const String ignoreFileKey = 'ignore_file';
-  static const String severityKey = 'severity';
+  static const String writeAllowKey = 'write_allow';
+
+  @Deprecated('Use RuleConfig.keySeverity')
+  static const String severityKey = RuleConfig.keySeverity;
+
+  @Deprecated('Use RuleConfig.keyFix')
+  static const String fixKey = RuleConfig.keyFix;
 
   static const Set<String> _allowedTopLevelKeys = {rulesKey, directoriesKey, individualSkillsKey};
-  static const Set<String> _allowedDirectoryKeys = {pathKey, rulesKey, ignoreFileKey};
+  static const Set<String> _allowedDirectoryKeys = {
+    pathKey,
+    rulesKey,
+    ignoreFileKey,
+    writeAllowKey,
+  };
 
   static final Map<String, AnalysisSeverity> _severityNameMap = AnalysisSeverity.values.asNameMap();
 
@@ -83,8 +95,7 @@ class ConfigParser {
   /// Without [configSource], callers can supply both deprecated [sourcePath] and
   /// [baseDirectory]: [baseDirectory] sets the anchor and [sourcePath] labels diagnostics.
   /// Throws [ArgumentError] if [configSource] is combined with either deprecated argument.
-  // TODO(Vaishnavi220506): Remove sourcePath and baseDirectory in 0.6.0.
-  // https://github.com/google/skills_lint.dart/issues/71
+  // TODO(reidbaker): Remove sourcePath and baseDirectory in 0.6.0. #71
   static Configuration parse(
     String content, {
     ConfigSource? configSource,
@@ -93,7 +104,7 @@ class ConfigParser {
   }) {
     _checkSourceArguments(configSource, sourcePath, baseDirectory);
     try {
-      final Object? yaml = loadYaml(content);
+      final Object? yaml = YamlLimits.loadYaml(content);
       return fromYaml(
         yaml,
         configSource: configSource,
@@ -105,10 +116,7 @@ class ConfigParser {
       final SourceSpan? span = e.span;
       final problem = sourceFile == null || span == null
           ? ConfigProblem('Failed to parse ${sourceFile ?? 'content'}: $e')
-          : ConfigProblem(
-              'invalid YAML: ${e.message}',
-              location: configLocationOf(sourceFile, span),
-            );
+          : ConfigProblem.at('invalid YAML: ${e.message}', file: sourceFile, span: span);
       return Configuration._parsed(problems: [problem]);
     }
   }
@@ -138,11 +146,21 @@ class ConfigParser {
     final String? sourceFile = _absoluteSourceFile(filePath);
     final parsingErrors = _ParsingErrors(sourceFile);
     if (yaml is! YamlMap) {
-      parsingErrors.add(
-        yaml is YamlNode ? yaml : null,
-        'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.',
+      // The problem is about the whole document. A scalar document loads as
+      // a plain value without a span, so its problem is on line 1.
+      final message = 'Top-level configuration must be a YAML map, found: ${yaml.runtimeType}.';
+      return Configuration._parsed(
+        problems: [
+          switch (sourceFile) {
+            null => ConfigProblem(message),
+            final String file => ConfigProblem.inDocument(
+              message,
+              file: file,
+              line: yaml is YamlNode ? yaml.span.start.line + 1 : 1,
+            ),
+          },
+        ],
       );
-      return Configuration._parsed(problems: parsingErrors.problems);
     }
     if (yaml.containsKey(skillsLintKey)) {
       final Object? toolConfig = yaml[skillsLintKey];
@@ -233,10 +251,7 @@ class ConfigParser {
   /// a [FileSystemException]. If no path is provided and the default `skills_lint.yaml`
   /// file does not exist in the current working directory, an empty [Configuration] is returned.
   static Future<Configuration> loadConfig({String? path}) async {
-    final String resolvedPath = canonicalizePath(
-      path ?? 'skills_lint.yaml',
-      baseDirectory: Directory.current.path,
-    );
+    final String resolvedPath = resolveConfigPath(path: path);
     final configFile = File(resolvedPath);
 
     if (!configFile.existsSync()) {
@@ -315,11 +330,7 @@ class ConfigParser {
         continue;
       }
 
-      // Rules must have a unique name so we can assume one match.
-      final Iterable<CheckType> checkMatches = RuleRegistry.allChecks.where(
-        (CheckType c) => c.name == ruleName,
-      );
-      final CheckType? check = checkMatches.isEmpty ? null : checkMatches.first;
+      final CheckType? check = RuleRegistry.findCheck(ruleName);
 
       ruleConfigs[ruleName] = _parseRuleConfigPatch(
         entry.value,
@@ -369,39 +380,64 @@ class ConfigParser {
       return RuleConfigPatch(severity: severity);
     }
 
+    final bool? mayFix = _parseFix(node, ruleName, contextLabel, parsingErrors);
+
     final AnalysisSeverity? severity = _parseSeverity(
-      node.nodes[severityKey],
+      node.nodes[RuleConfig.keySeverity],
       ruleName,
       contextLabel,
       parsingErrors,
     );
 
-    final parameters = <String, Object?>{
-      for (final Object? key in node.keys)
-        if (key.toString() != severityKey) key.toString(): node[key],
-    };
+    final CustomRuleParameters? customParams = _parseParameters(
+      node,
+      ruleName,
+      check,
+      contextLabel,
+      parsingErrors,
+    );
 
-    final CustomRuleParameters? customParams = parameters.isNotEmpty
-        ? CustomRuleParameters(parameters)
-        : null;
+    return RuleConfigPatch(severity: severity, parameters: customParams, mayFix: mayFix);
+  }
 
-    // Each parameter is validated on its own so that its errors point at its
-    // own key in the file.
-    for (final Object? key in node.nodes.keys) {
+  /// Parses rule parameters from [node], omitting recognized parameters whose
+  /// values fail validation so callers that continue on [parsingErrors] fall
+  /// back to the inherited or default value.
+  ///
+  /// Each parameter is validated on its own so that its errors point at its
+  /// own key in the file.
+  static CustomRuleParameters? _parseParameters(
+    YamlMap node,
+    String ruleName,
+    CheckType? check,
+    String contextLabel,
+    _ParsingErrors parsingErrors,
+  ) {
+    final Iterable<String> known = check?.parameterSchema.keys ?? const <String>[];
+    final validParameters = <String, Object?>{};
+    for (final MapEntry<Object?, YamlNode>(:key, value: valueNode) in node.nodes.entries) {
       final name = key.toString();
-      if (name == severityKey) {
+      if (name == RuleConfig.keySeverity || name == RuleConfig.keyFix) {
         continue;
       }
-      final Iterable<String> known = check?.parameterSchema.keys ?? const <String>[];
-      final List<String> errors = known.contains(name)
-          ? check!.validateParameters(CustomRuleParameters({name: node[key]}))
-          : [_unknownKeyMessage(name, 'for "$ruleName"', known, kind: 'parameter')];
-      for (final error in errors) {
-        parsingErrors.add(_keyNode(key), error, context: contextLabel);
+      final Object? paramValue = valueNode.value;
+      if (check == null || !check.parameterSchema.containsKey(name)) {
+        parsingErrors.add(
+          _keyNode(key),
+          _unknownKeyMessage(name, 'for "$ruleName"', known, kind: 'parameter'),
+          context: contextLabel,
+        );
+        validParameters[name] = paramValue;
+        continue;
       }
+      final String? error = check.validateParameterValue(name, paramValue);
+      if (error != null) {
+        parsingErrors.add(_keyNode(key), error, context: contextLabel);
+        continue;
+      }
+      validParameters[name] = paramValue;
     }
-
-    return RuleConfigPatch(severity: severity, parameters: customParams);
+    return validParameters.isNotEmpty ? CustomRuleParameters(validParameters) : null;
   }
 
   /// Iterates a top-level YAML target list (`directories` or `individual_skills`)
@@ -508,15 +544,25 @@ class ConfigParser {
       anchorDirectory,
     );
 
-    final ConfigLocation? source = sourceFile == null
+    final ({List<String> authored, List<String> resolved}) writeAllow = _parseWriteAllowForTarget(
+      dir,
+      path,
+      entryLabelCap,
+      parsingErrors,
+      anchorDirectory,
+    );
+
+    final ({String file, SourceRegion region})? source = sourceFile == null
         ? null
-        : configLocationOf(sourceFile, (dir.nodes[pathKey] ?? dir).span);
+        : (file: sourceFile, region: SourceRegion.fromSpan((dir.nodes[pathKey] ?? dir).span));
     return LintTargetConfig._parsed(
       path: canonicalizePath(path, baseDirectory: anchorDirectory),
       ruleConfigs: ruleConfigs,
       ignoreFile: ignoreFile.resolved,
       authoredPath: path,
       authoredIgnoreFile: ignoreFile.authored,
+      writeAllow: writeAllow.resolved,
+      authoredWriteAllow: writeAllow.authored,
       declaration: TargetDeclaration(
         declaredPath: path,
         anchorDirectory: anchorDirectory,
@@ -569,6 +615,103 @@ class ConfigParser {
       'got "$localRules" (${localRules.runtimeType}). Ignoring local rules.',
     );
     return const <String, RuleConfigPatch>{};
+  }
+
+  /// Parses the directories under a target entry's `write_allow` key, each
+  /// anchored to [anchorDirectory].
+  ///
+  /// Each must be a string naming [anchorDirectory] or a directory inside it,
+  /// both as written and after symlinks are resolved; any other entry is left
+  /// out with an error in [parsingErrors].
+  static ({List<String> authored, List<String> resolved}) _parseWriteAllowForTarget(
+    YamlMap dir,
+    String path,
+    String entryLabelCap,
+    _ParsingErrors parsingErrors,
+    String anchorDirectory,
+  ) {
+    final authored = <String>[];
+    final resolved = <String>[];
+    final Object? value = dir[writeAllowKey];
+    if (value == null) {
+      return (authored: authored, resolved: resolved);
+    }
+    if (value is! YamlList) {
+      parsingErrors.add(
+        dir.nodes[writeAllowKey],
+        '$entryLabelCap "$writeAllowKey" for "$path" must be a list of paths; '
+        'got "$value" (${value.runtimeType}). Ignoring it.',
+      );
+      return (authored: authored, resolved: resolved);
+    }
+    for (final YamlNode entryNode in value.nodes) {
+      final Object? entry = entryNode.value;
+      if (entry is! String) {
+        parsingErrors.add(
+          entryNode,
+          '$entryLabelCap "$writeAllowKey" for "$path" has $entry, which must be a string. '
+          'Ignoring it.',
+        );
+        continue;
+      }
+      final String anchored = canonicalizePath(entry, baseDirectory: anchorDirectory);
+      if (isAtOrWithin(anchorDirectory, anchored)) {
+        final String? escapeReason = configDirectoryEscapeReason(anchorDirectory, anchored);
+        if (escapeReason != null) {
+          parsingErrors.add(
+            entryNode,
+            '$entryLabelCap "$writeAllowKey" for "$path" has "$entry", which $escapeReason. '
+            'Ignoring it.',
+          );
+          continue;
+        }
+        authored.add(entry);
+        resolved.add(anchored);
+        continue;
+      }
+      parsingErrors.add(
+        entryNode,
+        '$entryLabelCap "$writeAllowKey" for "$path" has "$entry", which is not a '
+        'path inside the directory of the configuration file. Ignoring it. '
+        'Pass --allow-write to write there.',
+      );
+    }
+    return (authored: authored, resolved: resolved);
+  }
+
+  /// The `fix` value in the rule map [value] for [ruleName].
+  ///
+  /// Is `null` when `fix` is absent, not a boolean, or set on a rule without a
+  /// fix; the invalid cases append an error to [parsingErrors].
+  static bool? _parseFix(
+    YamlMap value,
+    String ruleName,
+    String contextLabel,
+    _ParsingErrors parsingErrors,
+  ) {
+    final Object? fix = value[RuleConfig.keyFix];
+    if (fix != null && !RuleRegistry.fixableRuleNames.contains(ruleName)) {
+      // `fix` is set, so a key named `fix` exists and firstWhere finds it.
+      final Object? fixKeyNode = value.nodes.keys.firstWhere(
+        (Object? key) => key.toString() == RuleConfig.keyFix,
+      );
+      parsingErrors.add(
+        _keyNode(fixKeyNode),
+        'rule "$ruleName" has no fix, so "${RuleConfig.keyFix}" does not apply.',
+        context: contextLabel,
+      );
+      return null;
+    }
+    if (fix == null || fix is bool) {
+      return fix as bool?;
+    }
+    parsingErrors.add(
+      value.nodes[RuleConfig.keyFix],
+      '"${RuleConfig.keyFix}" for rule "$ruleName" must be true or false; '
+      'got "$fix" (${fix.runtimeType}). Using the inherited value.',
+      context: contextLabel,
+    );
+    return null;
   }
 
   /// Parses the custom ignore file path under a target entry's `ignore_file` key.
@@ -626,16 +769,13 @@ class _ParsingErrors {
     // List.sort is not stable, so the recording order breaks ties.
     final order = List<int>.generate(_recorded.length, (int i) => i)
       ..sort((int a, int b) {
-        final int byLine = (_recorded[a].location?.line ?? 0).compareTo(
-          _recorded[b].location?.line ?? 0,
+        final int byLine = (_recorded[a].region?.startLine ?? 0).compareTo(
+          _recorded[b].region?.startLine ?? 0,
         );
         return byLine != 0 ? byLine : a.compareTo(b);
       });
     return [for (final int i in order) _recorded[i]];
   }
-
-  /// The text of each of [problems].
-  List<String> get messages => [for (final ConfigProblem problem in problems) problem.text];
 
   /// Records [message] about [node].
   ///
@@ -648,7 +788,7 @@ class _ParsingErrors {
       _recorded.add(ConfigProblem(context == null ? message : '$context: $message'));
       return;
     }
-    _recorded.add(ConfigProblem(message, location: configLocationOf(file, node.span)));
+    _recorded.add(ConfigProblem.at(message, file: file, span: node.span));
   }
 }
 
@@ -662,8 +802,10 @@ class LintTargetConfig {
     required this.path,
     this.ruleConfigs = const <String, RuleConfigPatch>{},
     this.ignoreFile,
+    this.writeAllow = const <String>[],
   }) : _authoredPath = null,
        _authoredIgnoreFile = null,
+       _authoredWriteAllow = null,
        _declaration = null;
 
   /// Builds a target that remembers the path text it was declared with.
@@ -675,6 +817,8 @@ class LintTargetConfig {
     required this.ignoreFile,
     required this._authoredPath,
     required this._authoredIgnoreFile,
+    required this.writeAllow,
+    required List<String> this._authoredWriteAllow,
     required TargetDeclaration this._declaration,
   });
 
@@ -694,6 +838,15 @@ class LintTargetConfig {
   /// supplied on a target built directly.
   final String? ignoreFile;
 
+  /// Directories outside [path] that `--fix` and `--generate-baseline` may
+  /// also write in for this target.
+  ///
+  /// On a target [ConfigParser] produced, absolute and inside the directory
+  /// of the configuration file. Whatever the caller supplied on a target built
+  /// directly. A configuration has no top-level `write_allow`, so it can't
+  /// widen the boundary of a directory named on the command line.
+  final List<String> writeAllow;
+
   /// [path] as spelled in the configuration file, or `null` for a target built
   /// by a caller rather than read from a file.
   ///
@@ -706,6 +859,10 @@ class LintTargetConfig {
   /// [ignoreFile] as spelled in the configuration file, or `null` for a target
   /// built by a caller rather than read from a file.
   final String? _authoredIgnoreFile;
+
+  /// [writeAllow] as spelled in the configuration file, or `null` for a
+  /// target built by a caller rather than read from a file.
+  final List<String>? _authoredWriteAllow;
 
   /// Where this target was declared, or `null` for a target built by a caller
   /// rather than read from a configuration. Read with [declarationOf].
@@ -723,6 +880,10 @@ class LintTargetConfig {
     final String? targetIgnoreFile = _authoredIgnoreFile ?? ignoreFile;
     if (targetIgnoreFile != null) {
       map[ConfigParser.ignoreFileKey] = targetIgnoreFile;
+    }
+    final List<String> targetWriteAllow = _authoredWriteAllow ?? writeAllow;
+    if (targetWriteAllow.isNotEmpty) {
+      map[ConfigParser.writeAllowKey] = targetWriteAllow;
     }
     return map;
   }
@@ -747,8 +908,9 @@ class LintTargetConfig {
 /// The location where [target] was declared, or `null` for a target built by a
 /// caller rather than read by [ConfigParser].
 ///
-/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` hides this
-/// function, so the shape of [TargetDeclaration] can change freely.
+/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` does not
+/// export this function, so the shape of [TargetDeclaration] can change
+/// freely.
 TargetDeclaration? declarationOf(LintTargetConfig target) => target._declaration;
 
 /// The problems behind [Configuration.parsingErrors] of [config].
@@ -756,10 +918,18 @@ TargetDeclaration? declarationOf(LintTargetConfig target) => target._declaration
 /// A configuration built by a caller rather than read by [ConfigParser] has
 /// one problem without a location for each of its parsing errors.
 ///
-/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` hides this
-/// function, so the shape of [ConfigProblem] can change freely.
+/// Internal to skills_lint: `package:skills_lint/skills_lint.dart` does not
+/// export this function, so the shape of [ConfigProblem] can change freely.
 List<ConfigProblem> configProblemsOf(Configuration config) =>
     config._problems ?? [for (final String error in config.parsingErrors) ConfigProblem(error)];
+
+/// The absolute path of the configuration file that
+/// [ConfigParser.loadConfig] reads for [path], or for the default
+/// [defaultConfigFileName] when [path] is `null`.
+///
+/// Relative paths resolve against the current working directory.
+String resolveConfigPath({String? path}) =>
+    canonicalizePath(path ?? defaultConfigFileName, baseDirectory: Directory.current.path);
 
 /// Structured configuration for the linter.
 @immutable
@@ -788,9 +958,9 @@ class Configuration {
   /// Problems in the configuration file, such as invalid YAML, an unknown
   /// key, or a rule name that matches no built-in rule. Entries under an
   /// unknown key or rule name are left out of the configuration.
-  /// An error about a configuration file starts with the
-  /// `<file>:<line>:<column>` of the entry it is about. The file is relative
-  /// to the working directory when it is inside it.
+  /// An error about a configuration file starts with the `<file>:<line>` of
+  /// the entry it is about. The file is relative to the working directory
+  /// when it is inside it.
   /// Errors without a location come first, then the rest in line order.
   ///
   /// The `skills_lint` command fails on these; `validateSkills` only warns

@@ -26,10 +26,21 @@ All rules are enabled / disabled / escalated the same three ways:
 The "Disable" line under each rule below names the negated CLI flag for
 quick reference.
 
+`--fix` runs the fix of a fixable rule unless its resolved `fix` setting is
+`false`. `fix:` in a `rules:` entry and `--[no-]<rule-name>-fix` set it, with
+the same precedence as severity. Only fixable rules accept `fix:`.
+
 An entry in an ignore file covers every finding of one rule in one file.
 A rule with an "Ignore subject" line names what each finding is about, and
 an entry with that `subject` covers only the findings about it. The format
 of a rule's subject is part of its contract.
+
+A rule that throws while it checks a skill doesn't stop the run. The skill
+gets an `unexpected-error` finding at `error` severity, in the report with
+its other findings. The message starts with `skills_lint internal error:`
+and names the rule. `unexpected-error` does not have a flag or
+configuration that turns it on or off. `--generate-baseline` leaves it
+out of the ignore file, so the next run reports it again.
 
 See [`CONTRIBUTING.md`](../../CONTRIBUTING.md#rule-stability-policy-semver) for the SemVer policy that
 governs how changes to these rules ship.
@@ -40,14 +51,19 @@ governs how changes to these rules ship.
 
 - **Default severity:** warning
 - **Fixable:** yes
-- **What it checks:** inline Markdown links in `SKILL.md` do not use
-  absolute filesystem paths (POSIX `/foo/bar` or Windows `C:\foo`).
-  Absolute paths break portability across machines.
+- **What it checks:** Markdown links and images in `SKILL.md` (inline
+  and reference-style) do not use absolute filesystem paths (POSIX
+  `/foo/bar` or Windows `C:\foo`). Absolute paths break portability
+  across machines. Link syntax in code spans and code blocks is
+  intentionally skipped. Links inside HTML comments are still checked.
 - **Diagnostic shape:**
   `Absolute filepath found in link: <path>. Skills must use paths relative to SKILL.md so they remain portable across machines.`
 - **Auto-fix behavior:** if the absolute path resolves to a file that
-  exists on disk, the fixer rewrites it to the equivalent POSIX-style
-  relative path from `SKILL.md`. If the target does not exist the
+  exists on disk, the fixer rewrites the link destination (or the
+  referenced `[ref]:` definition) to the equivalent POSIX-style
+  relative path from `SKILL.md`, enclosed in `<` and `>` when the path
+  contains whitespace or parentheses, with `&`, `<` and `>` backslash-escaped
+  and line breaks percent-encoded. If the target does not exist the
   fixer leaves the link untouched. The fixer skips links that an ignore
   entry with a `subject` covers. An ignore entry without a `subject`
   stops the fixer for the whole file.
@@ -59,15 +75,16 @@ governs how changes to these rules ship.
 
 - **Default severity:** disabled
 - **Fixable:** no
-- **What it checks:** inline Markdown links in `SKILL.md` with
-  relative targets resolve to files or directories that actually exist
-  on disk.
-  Web URLs, anchors, `mailto:`, `javascript:`, and `data:` links are
-  skipped. Percent escapes are decoded first, as on GitHub, so
-  `my%20file.md` resolves to `my file.md` and `a%2Fb.md` to `a/b.md`.
-  A link that does not decode to a relative path, such as `x%E9.md`
-  or `%2Fetc%2Fpasswd`, or that decodes to one with a NUL, such as
-  `a.md%00b`, is checked as written.
+- **What it checks:** Markdown links and images in `SKILL.md` (inline
+  and reference-style) with relative targets resolve to files or
+  directories that actually exist on disk. Link syntax in code spans
+  and code blocks is intentionally skipped. Links inside HTML comments
+  are still checked. Empty destinations (`[]()`), web URLs, anchors,
+  `mailto:`, `javascript:`, and `data:` links are skipped. Percent
+  escapes are decoded first, as on GitHub, so `my%20file.md` resolves to
+  `my file.md` and `a%2Fb.md` to `a/b.md`. A link that does not decode
+  to a relative path, such as `x%E9.md` or `%2Fetc%2Fpasswd`, or that
+  decodes to one with a NUL, such as `a.md%00b`, is checked as written.
 - **Diagnostic shape:**
   `Linked file does not exist: <path> (resolved to <absolute path>). Did you mean "<sibling>"?`
   The `Did you mean` clause is only included when a near-miss file
@@ -166,6 +183,21 @@ governs how changes to these rules ship.
   field) so it requires a human decision.
 - **Disable:** `--no-disallowed-field` (also the default state).
 
+## frontmatter-inline-comment
+
+- **Default severity:** disabled
+- **Fixable:** no
+- **What it checks:** unquoted YAML scalar values in `SKILL.md`
+  frontmatter do not have an inline `#` comment. A comment on the key
+  line or dash line before a multi-line unquoted value is reported,
+  while `#` that YAML reads as text and comments on collections or
+  quoted values are allowed.
+- **Diagnostic shape:**
+  `Line <N> has an inline YAML comment on an unquoted frontmatter value. Move the comment to its own line, or quote the value if '#' is literal text.`
+- **Auto-fix behavior:** none. The author must decide whether `#` starts
+  a comment or is literal text.
+- **Disable:** `--no-frontmatter-inline-comment` (also the default state).
+
 ## prevent-skills-sh-publishing
 
 - **Default severity:** disabled
@@ -229,7 +261,9 @@ governs how changes to these rules ship.
   with a `pubspec.yaml`. Skills outside its `skills/` directory pass without
   running `pub`. Links to files that don't
   exist pass too, even when `check-relative-paths` is disabled; enable
-  `check-relative-paths` to report them.
+  `check-relative-paths` to report them. Link syntax in code spans and
+  code blocks is intentionally skipped. Links inside HTML comments are
+  still checked.
 - **How it works:** runs
   `dart pub publish --skip-validation --to-archive=<temp file>` once per
   package and reads the file names from the archive. Needs `dart` on
@@ -271,6 +305,40 @@ governs how changes to these rules ship.
   `within-skill: true` for the same directory.
 - **Disable:** `--no-published-skill-name` (also the default state).
 
+## skill-naming
+
+- **Default severity:** disabled
+- **Fixable:** yes, for `prefix`
+- **What it checks:** [`invalid-skill-name`](#invalid-skill-name) enforces what the Agent Skills spec requires; `skill-naming` enforces conventions a project chooses. It checks the frontmatter `name:` against each parameter that is set:
+  - `prefix`: the name equals the prefix or starts with the prefix followed by a hyphen. For prefix `myproject`, `myproject` and `myproject-setup` pass and `my-foobar` fails.
+  - `max-length`: the name has at most this many characters.
+
+  Set the parameters for each directory in `skills_lint.yaml`:
+
+  ```yaml
+  skills_lint:
+    directories:
+      - path: "skills"
+        rules:
+          skill-naming:
+            severity: error
+            prefix: myproject
+            max-length: 40
+  ```
+- **Diagnostic shape:**
+  - `Skill "<name>" must be "<prefix>" or start with "<prefix>-". Suggested name: "<suggestion>".`
+    `Fix by re-running your validation command with --fix.`
+    When the suggestion is longer than `max-length`, the message says to rename the skill by hand instead, and that `--fix` skips the rename.
+  - `Skill "<name>" is <N> characters; the max-length is <max-length>. Shorten the name: field in SKILL.md.`
+  - With the rule enabled and neither parameter set, each skill reports:
+    `The skill-naming rule has no convention to check. Set its prefix or max-length parameter in skills_lint.yaml or pass --skill-naming-prefix or --skill-naming-max-length, or disable the rule.`
+- **Parameters:**
+  - `prefix` (string): the prefix every skill name must start with. Must be a valid skill name.
+  - `max-length` (integer): the most characters a skill name can have, a positive integer. The [`invalid-skill-name`](#invalid-skill-name) rule still caps names at 64.
+- **Auto-fix behavior:** for `prefix`, updates the frontmatter `name:` in `SKILL.md` to the suggested name and aligns the parent directory name on disk when run via `--fix`. `--fix` skips the rename when the suggested name is longer than `max-length`, or when the directory can't be renamed, for example because the name is taken.
+- **Ignore subject:** `prefix` or `max-length`, the parameter the finding is about. The fixer skips the rename when an ignore entry with subject `prefix` covers it.
+- **Disable:** `--no-skill-naming` (also the default state).
+
 ## valid-yaml-metadata
 
 - **Default severity:** error
@@ -278,6 +346,20 @@ governs how changes to these rules ship.
 - **What it checks:**
   - `SKILL.md` contains a YAML frontmatter block delimited by `---`
     that parses without errors.
+  - The frontmatter stays within the limits in
+    [`YamlLimits`](lib/src/feature/yaml/yaml_limits.dart): `maxBytes` bytes of UTF-8,
+    checked before parsing so memory stays bounded; `maxNodes` values with
+    aliases expanded; `maxDepth` levels of nesting; and
+    `maxFlowCollectionStarts` `[` and `{` characters.
+  - Every mapping key is a plain or quoted scalar. Explicit (`? key`),
+    alias (`*name: value`) and collection (`[a, b]: value`) keys fail.
+  - The frontmatter has no YAML anchors (`&name`) or aliases (`*name`). A
+    scan before parsing skips quoted text, block scalars, plain text such
+    as `*bold*`, and comments. Quote values that start with `*` or `&`,
+    such as `"*Important*"`.
+  - Frontmatter that fails one of the three checks above counts as a parse
+    error, and the rules that read the frontmatter skip it. The limits and
+    mapping key check also apply to `skills_lint.yaml` and `pubspec.yaml`.
   - Required fields `name` and `description` are both present.
   - If `compatibility:` is present, it is at most 500 characters.
 - **Diagnostic shape:**

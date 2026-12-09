@@ -12,23 +12,46 @@ import '../src/source_conventions.dart';
 /// pins what the detector reports independently of the package's contents.
 void main() {
   group('string literal keys', () {
-    test('reports string literal map keys and indices', () {
+    test('reports string literal map keys, indices, lookup methods, and map patterns', () {
       final source = Source.snippet('''
-Map<String, Object?> toJson(Map<String, Object?> json) => {
-  'uri': json['uri'],
-  'nested': {'text': 'value'},
-};
+Map<String, Object?> toJson(Map<String, Object?> json) {
+  if (json.containsKey('a')) {
+    json.remove('b');
+    json.putIfAbsent('c', () => 1);
+    json.update('u', (v) => v);
+  }
+  json..remove('d');
+  if (json case {'e': final Object? v}) {
+    return {'uri': json['uri'], 'nested': {'text': v}};
+  }
+  return {};
+}
 ''');
-      expect(_lines(findStringLiteralKeys(source)), [2, 2, 3, 3]);
+      final List<ConventionViolation> violations = findStringLiteralKeys(source);
+      expect(_lines(violations), [2, 3, 4, 5, 7, 8, 9, 9, 9, 9]);
+      expect(violations[0].problem, "string literal key 'a'");
+      expect(violations[1].problem, "string literal argument to remove('b')");
+      expect(violations[4].problem, "string literal argument to remove('d')");
     });
 
-    test('ignores constant keys, interpolated keys, and string values', () {
+    test('ignores constant keys, interpolated keys, bare calls, and string values', () {
       final source = Source.snippet(r'''
 const String keyUri = 'uri';
-Map<String, Object?> toJson(Map<String, Object?> json, String id) => {
-  keyUri: json[keyUri],
-  '$id': 'a string value is fine',
-};
+void remove(String item) {}
+Map<String, Object?> toJson(Map<String, Object?> json, String id) {
+  json.containsKey(keyUri);
+  json.remove(keyUri);
+  json.putIfAbsent(keyUri, () => 1);
+  json.update(keyUri, (v) => v);
+  remove('not-a-map-method');
+  if (json case {keyUri: final Object? v}) {
+    return {
+      keyUri: json[keyUri],
+      '$id': v ?? 'a string value is fine',
+    };
+  }
+  return {};
+}
 ''');
       expect(findStringLiteralKeys(source), isEmpty);
     });
@@ -95,6 +118,33 @@ class Other {
         Source.snippet('class Rule { static const String _fileName = SkillContext.fileName; }'),
       ]);
       expect(violations.single.problem, '_fileName aliases SkillContext.fileName');
+    });
+
+    test('allows @Deprecated aliases on static fields and top-level constants', () {
+      final source = Source.snippet('''
+const int topLevel = 1;
+@Deprecated('Use topLevel')
+const int deprecatedTopLevelAlias = topLevel;
+const int unannotatedTopLevelAlias = topLevel;
+
+class Limits {
+  static const int max = 1024;
+  @Deprecated('Use Limits.max')
+  static const int deprecatedFieldAlias = Limits.max;
+  static const int unannotatedFieldAlias = Limits.max;
+}
+''');
+      expect(_lines(findConstAliases([source])), [4, 10]);
+    });
+
+    test('reports an alias annotated with something other than @Deprecated', () {
+      final source = Source.snippet('''
+const Object tag = Object();
+const int topLevel = 1;
+@tag
+const int taggedAlias = topLevel;
+''');
+      expect(_lines(findConstAliases([source])), [4]);
     });
 
     test('ignores enum values, literals, expressions, and local consts', () {
