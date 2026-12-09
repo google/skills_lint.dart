@@ -6,7 +6,7 @@
 class SkillsLint < Formula
   desc "Linter for AI agent skills (SKILL.md files)"
   homepage "https://github.com/google/skills_lint.dart"
-  version "0.5.4"
+  version "0.5.5"
   license "BSD-3-Clause"
 
   livecheck do
@@ -20,22 +20,22 @@ class SkillsLint < Formula
 
     on_arm do
       url "https://github.com/google/skills_lint.dart/releases/download/skills_lint-v#{version}/skills_lint-macos-arm64.tar.gz"
-      sha256 "04848a847fda60e0df3308f5236fe8425452c8f661ec5f3f91d2d345087be6f2"
+      sha256 "00dd721889a026d727086ea5ac2173dd3f3333c9e15e92dd662ad996276c0a1c"
     end
     on_intel do
       url "https://github.com/google/skills_lint.dart/releases/download/skills_lint-v#{version}/skills_lint-macos-x64.tar.gz"
-      sha256 "e8cab4c1247bf8154e13883ae454b9e7de29b69dfc6df12795ee0f1383543f84"
+      sha256 "2349a5d38aa8bc77b57af87d65d29aed9534d4f9b1a495d8da205307a3290663"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/google/skills_lint.dart/releases/download/skills_lint-v#{version}/skills_lint-linux-x64.tar.gz"
-      sha256 "24ef92cb840cbcbdf483aefcc62b9c1ebb5ddca1312895475379000a53d983e4"
+      sha256 "48e0277f79ad46244e4e17fdf135c37755e7169b0cbfe0965604c8a30f5c20d7"
     end
     on_arm do
       url "https://github.com/google/skills_lint.dart/releases/download/skills_lint-v#{version}/skills_lint-linux-arm64.tar.gz"
-      sha256 "a8fab91d18cd8c9a2c8ca53ff4293a597ea3dbb882bc2aaa8c76fbb078cae708"
+      sha256 "5a8a13519fbfcd6d6e0ea8a191bf8633cc233bd5585d1a638e357602df0e5957"
     end
   end
 
