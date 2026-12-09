@@ -115,7 +115,7 @@ class ConfigParser {
       final String? sourceFile = _absoluteSourceFile(configSource?.filePath ?? sourcePath);
       final SourceSpan? span = e.span;
       final problem = sourceFile == null || span == null
-          ? ConfigProblem('Failed to parse ${sourceFile ?? 'content'}: $e')
+          ? ConfigProblem('Failed to parse ${sourceFile ?? 'content'}: $e', file: sourceFile)
           : ConfigProblem.at('invalid YAML: ${e.message}', file: sourceFile, span: span);
       return Configuration._parsed(problems: [problem]);
     }

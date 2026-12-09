@@ -58,6 +58,10 @@ class SessionIgnores {
   /// outside a [WriteBoundary] recorded for it.
   bool get writeRefused => _refusedPaths.isNotEmpty;
 
+  /// Problems found when loading ignore files, keyed by the path each file
+  /// was loaded from.
+  Map<String, List<IgnoreProblem>> get loadProblems => Map.unmodifiable(_ignoreFilesWithErrors);
+
   /// Resolves the ignore-file path for a target under [defaultDir].
   ///
   /// Uses [localIgnoreFile] when non-null, or [defaultIgnoreFileName] inside

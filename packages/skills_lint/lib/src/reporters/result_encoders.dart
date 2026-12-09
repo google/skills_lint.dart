@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import '../git_executable.dart';
+import '../models/config_notification.dart';
 import '../models/sarif/sarif.dart';
 import '../models/skill_rule.dart';
 import '../models/validation_result.dart';
@@ -23,14 +24,17 @@ String encodeJsonResults(List<ValidationResult> results, {bool pretty = true}) {
 
 /// Encodes [results] as a SARIF 2.1.0 JSON string.
 ///
-/// Includes [customRules] in the SARIF rule metadata, sets the SARIF driver
-/// version from [toolVersion] when provided, and relativizes artifact URIs
-/// against [rootDirectory] (defaulting to [resolveDefaultRootDirectory]).
-/// Formats the output with two-space indentation when [pretty] is `true`, or
-/// compact single-line JSON when [pretty] is `false`.
+/// Includes [customRules] in the SARIF rule metadata, records
+/// [configNotifications] in `runs[].invocations[].toolConfigurationNotifications`,
+/// sets the SARIF driver version from [toolVersion] when provided, and
+/// relativizes artifact URIs against [rootDirectory] (defaulting to
+/// [resolveDefaultRootDirectory]). Formats the output with two-space
+/// indentation when [pretty] is `true`, or compact single-line JSON when
+/// [pretty] is `false`.
 String encodeSarifResults(
   List<ValidationResult> results, {
   List<SkillRule> customRules = const [],
+  List<ConfigNotification> configNotifications = const [],
   bool pretty = true,
   String? toolVersion,
   String? rootDirectory,
@@ -41,6 +45,7 @@ String encodeSarifResults(
     rootDirectory: rootDirectory ?? resolveDefaultRootDirectory(),
     toolVersion: toolVersion,
     customRules: customRules,
+    configNotifications: configNotifications,
   );
   return _jsonEncoder(pretty: pretty).convert(sarif.toJson());
 }

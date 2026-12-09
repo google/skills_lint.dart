@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../path_utils.dart';
 import '../analysis_severity.dart';
 import '../check_type.dart';
+import '../config_notification.dart';
 import '../skill_context.dart';
 import '../skill_rule.dart';
 import '../source_region.dart';
@@ -41,12 +42,16 @@ class SarifSerializer {
   /// [customRules] adds caller-supplied rules. [rootDirectory] is the base
   /// directory against which `%SRCROOT%` and relative artifact URIs resolve.
   /// [toolVersion] sets the SARIF driver version when provided.
+  /// [configNotifications] become the invocation's
+  /// `toolConfigurationNotifications`, and `executionSuccessful` is `false`
+  /// when any notification has [AnalysisSeverity.error] (SARIF §3.20.22).
   static SarifLog toSarifLog(
     List<ValidationResult> results, {
     required List<CheckType> checkTypes,
     required String rootDirectory,
     String? toolVersion,
     List<SkillRule>? customRules,
+    List<ConfigNotification> configNotifications = const [],
   }) {
     final List<SarifRule> rules = _buildSarifRules(checkTypes, customRules ?? []);
     final ruleIndexMap = <String, int>{for (var i = 0; i < rules.length; i++) rules[i].id: i};
@@ -67,6 +72,17 @@ class SarifSerializer {
       runs: [
         SarifRun(
           tool: SarifTool(driver: driver),
+          invocations: [
+            SarifInvocation(
+              executionSuccessful: configNotifications.every(
+                (n) => n.severity != AnalysisSeverity.error,
+              ),
+              toolConfigurationNotifications: [
+                for (final ConfigNotification notification in configNotifications)
+                  _buildSarifNotification(notification, rootDirectory),
+              ],
+            ),
+          ],
           results: sarifResults,
           originalUriBaseIds: {
             _srcRootBaseId: {
@@ -136,8 +152,6 @@ class SarifSerializer {
     Map<String, int> ruleIndexMap,
     String rootDirectory,
   ) {
-    final ({String uri, String? uriBaseId}) resolved = _resolveUri(error, context, rootDirectory);
-
     return SarifResult(
       ruleId: error.ruleId,
       level: severityToSarifLevel(error.severity),
@@ -146,10 +160,7 @@ class SarifSerializer {
       locations: [
         SarifLocation(
           physicalLocation: SarifPhysicalLocation(
-            artifactLocation: SarifArtifactLocation(
-              uri: resolved.uri,
-              uriBaseId: resolved.uriBaseId,
-            ),
+            artifactLocation: _artifactLocation(_resultPath(error, context), rootDirectory),
             region: error.region ?? SourceRegion.wholeFile,
           ),
         ),
@@ -157,35 +168,52 @@ class SarifSerializer {
     );
   }
 
-  static ({String uri, String? uriBaseId}) _resolveUri(
-    ValidationError error,
-    SkillContext? context,
+  static SarifNotification _buildSarifNotification(
+    ConfigNotification notification,
     String rootDirectory,
   ) {
-    String rawPath;
-    if (context != null) {
-      final String dirPath = context.directory.path;
-      if (error.file == SkillContext.skillFileName) {
-        rawPath = p.join(dirPath, error.file);
-      } else if (isAtOrWithin(dirPath, error.file)) {
-        rawPath = error.file;
-      } else if (p.isAbsolute(error.file)) {
-        rawPath = error.file;
-      } else {
-        rawPath = p.join(dirPath, error.file);
-      }
-    } else {
-      rawPath = error.file;
-    }
+    final String? file = notification.file;
+    return SarifNotification(
+      level: severityToSarifLevel(notification.severity),
+      message: SarifMessage(text: notification.message),
+      locations: [
+        if (file != null)
+          SarifLocation(
+            physicalLocation: SarifPhysicalLocation(
+              artifactLocation: _artifactLocation(file, rootDirectory),
+              region: notification.region,
+            ),
+          ),
+      ],
+    );
+  }
 
-    final String absolutePath = p.normalize(p.absolute(rawPath));
+  /// The path of the file that [error] is about.
+  static String _resultPath(ValidationError error, SkillContext? context) {
+    if (context == null) {
+      return error.file;
+    }
+    final String dirPath = context.directory.path;
+    if (error.file == SkillContext.skillFileName) {
+      return p.join(dirPath, error.file);
+    }
+    if (isAtOrWithin(dirPath, error.file) || p.isAbsolute(error.file)) {
+      return error.file;
+    }
+    return p.join(dirPath, error.file);
+  }
+
+  /// [path] relative to [rootDirectory] against `%SRCROOT%` when [path] is
+  /// inside [rootDirectory], and as an absolute file URI otherwise.
+  static SarifArtifactLocation _artifactLocation(String path, String rootDirectory) {
+    final String absolutePath = p.normalize(p.absolute(path));
     final String normalizedRoot = p.normalize(p.absolute(rootDirectory));
 
     if (isAtOrWithin(normalizedRoot, absolutePath)) {
       final String relative = p.relative(absolutePath, from: normalizedRoot);
-      return (uri: p.toUri(relative).toString(), uriBaseId: _srcRootBaseId);
+      return SarifArtifactLocation(uri: p.toUri(relative).toString(), uriBaseId: _srcRootBaseId);
     }
 
-    return (uri: p.toUri(absolutePath).toString(), uriBaseId: null);
+    return SarifArtifactLocation(uri: p.toUri(absolutePath).toString());
   }
 }

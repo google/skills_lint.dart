@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
+import 'package:skills_lint/src/models/config_notification.dart';
 import 'package:skills_lint/src/models/sarif/sarif.dart';
 import 'package:skills_lint/src/reporters/json_reporter.dart';
 import 'package:skills_lint/src/reporters/sarif_reporter.dart';
@@ -444,6 +445,155 @@ void main() {
       );
     });
 
+    group('configuration notifications', () {
+      final String rootDir = p.normalize(p.absolute('/workspace/project'));
+
+      Map<String, Object?> invocationFor(List<ConfigNotification> notifications) {
+        final SarifLog sarif = SarifSerializer.toSarifLog(
+          [],
+          checkTypes: RuleRegistry.allChecks,
+          rootDirectory: rootDir,
+          configNotifications: notifications,
+        );
+        return sarifInvocation(jsonEncode(sarif.toJson()));
+      }
+
+      test('a run without notifications succeeded and lists none', () {
+        final Map<String, Object?> invocation = invocationFor([]);
+
+        expect(invocation[SarifInvocation.keyExecutionSuccessful], isTrue);
+        expect(invocation.containsKey(SarifInvocation.keyToolConfigurationNotifications), isFalse);
+      });
+
+      test('an error notification means the run failed', () {
+        final Map<String, Object?> invocation = invocationFor([
+          ConfigNotification(
+            severity: AnalysisSeverity.error,
+            message: 'unknown key "rulez".',
+            file: p.join(rootDir, 'skills_lint.yaml'),
+            region: const SourceRegion(startLine: 2, startColumn: 3),
+          ),
+        ]);
+
+        expect(invocation[SarifInvocation.keyExecutionSuccessful], isFalse);
+        expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
+          {
+            SarifNotification.keyLevel: 'error',
+            SarifNotification.keyMessage: {SarifMessage.keyText: 'unknown key "rulez".'},
+            SarifNotification.keyLocations: [
+              {
+                SarifLocation.keyPhysicalLocation: {
+                  SarifPhysicalLocation.keyArtifactLocation: {
+                    SarifArtifactLocation.keyUri: 'skills_lint.yaml',
+                    SarifArtifactLocation.keyUriBaseId: '%SRCROOT%',
+                  },
+                  SarifPhysicalLocation.keyRegion: {
+                    SourceRegion.keyStartLine: 2,
+                    SourceRegion.keyStartColumn: 3,
+                  },
+                },
+              },
+            ],
+          },
+        ]);
+      });
+
+      test('whole-document configuration problem omits startColumn', () {
+        final Map<String, Object?> invocation = invocationFor([
+          ConfigNotification(
+            severity: AnalysisSeverity.error,
+            message: 'invalid YAML',
+            file: p.join(rootDir, 'skills_lint.yaml'),
+            region: SourceRegion.wholeFile,
+          ),
+        ]);
+
+        expect(invocation[SarifInvocation.keyExecutionSuccessful], isFalse);
+        expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
+          {
+            SarifNotification.keyLevel: 'error',
+            SarifNotification.keyMessage: {SarifMessage.keyText: 'invalid YAML'},
+            SarifNotification.keyLocations: [
+              {
+                SarifLocation.keyPhysicalLocation: {
+                  SarifPhysicalLocation.keyArtifactLocation: {
+                    SarifArtifactLocation.keyUri: 'skills_lint.yaml',
+                    SarifArtifactLocation.keyUriBaseId: '%SRCROOT%',
+                  },
+                  SarifPhysicalLocation.keyRegion: {SourceRegion.keyStartLine: 1},
+                },
+              },
+            ],
+          },
+        ]);
+      });
+
+      test('warning notifications leave the run successful', () {
+        final Map<String, Object?> invocation = invocationFor([
+          ConfigNotification(
+            severity: AnalysisSeverity.warning,
+            message: 'is not valid JSON.',
+            file: p.join(rootDir, 'skills_lint_ignore.json'),
+          ),
+        ]);
+
+        expect(invocation[SarifInvocation.keyExecutionSuccessful], isTrue);
+        expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
+          {
+            SarifNotification.keyLevel: 'warning',
+            SarifNotification.keyMessage: {SarifMessage.keyText: 'is not valid JSON.'},
+            SarifNotification.keyLocations: [
+              {
+                SarifLocation.keyPhysicalLocation: {
+                  SarifPhysicalLocation.keyArtifactLocation: {
+                    SarifArtifactLocation.keyUri: 'skills_lint_ignore.json',
+                    SarifArtifactLocation.keyUriBaseId: '%SRCROOT%',
+                  },
+                },
+              },
+            ],
+          },
+        ]);
+      });
+
+      test('a file outside the root gets an absolute URI', () {
+        final String outside = p.normalize(p.absolute('/elsewhere/lint.yaml'));
+
+        final Map<String, Object?> invocation = invocationFor([
+          ConfigNotification(severity: AnalysisSeverity.error, message: 'bad', file: outside),
+        ]);
+
+        expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
+          {
+            SarifNotification.keyLevel: 'error',
+            SarifNotification.keyMessage: {SarifMessage.keyText: 'bad'},
+            SarifNotification.keyLocations: [
+              {
+                SarifLocation.keyPhysicalLocation: {
+                  SarifPhysicalLocation.keyArtifactLocation: {
+                    SarifArtifactLocation.keyUri: p.toUri(outside).toString(),
+                  },
+                },
+              },
+            ],
+          },
+        ]);
+      });
+
+      test('a problem from no file has no location', () {
+        final Map<String, Object?> invocation = invocationFor([
+          const ConfigNotification(severity: AnalysisSeverity.warning, message: 'unknown rule'),
+        ]);
+
+        expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
+          {
+            SarifNotification.keyLevel: 'warning',
+            SarifNotification.keyMessage: {SarifMessage.keyText: 'unknown rule'},
+          },
+        ]);
+      });
+    });
+
     group('SarifReporter stderr summary', () {
       /// A clean, a broken, a warned, a missing-target and an unreadable skill.
       List<ValidationResult> mixedResults() {
@@ -624,6 +774,37 @@ Body content
       expect(runs.length, equals(1));
       final run = runs.first as Map<String, dynamic>;
       expect(run['results'], isEmpty);
+    });
+
+    test('ValidationSession lists configuration problems as SARIF warnings', () {
+      final ValidationSession session = createTestSession(
+        config: const Configuration(
+          parsingErrors: ['unknown key "rulez".'],
+          ruleConfigs: {'not-a-rule': RuleConfigPatch(severity: AnalysisSeverity.error)},
+        ),
+        resolvedRuleConfigs: const {
+          'also-not-a-rule': RuleConfigPatch(severity: AnalysisSeverity.warning),
+        },
+        format: OutputFormat.sarif,
+      );
+
+      final Map<String, Object?> invocation = sarifInvocation(session.toSarifJson());
+
+      expect(invocation[SarifInvocation.keyExecutionSuccessful], isTrue);
+      expect(invocation[SarifInvocation.keyToolConfigurationNotifications], [
+        {
+          SarifNotification.keyLevel: 'warning',
+          SarifNotification.keyMessage: {SarifMessage.keyText: 'unknown key "rulez".'},
+        },
+        {
+          SarifNotification.keyLevel: 'warning',
+          SarifNotification.keyMessage: {SarifMessage.keyText: contains('not-a-rule')},
+        },
+        {
+          SarifNotification.keyLevel: 'warning',
+          SarifNotification.keyMessage: {SarifMessage.keyText: contains('also-not-a-rule')},
+        },
+      ]);
     });
 
     test('ValidationSession generates raw JSON array for --format=json', () async {

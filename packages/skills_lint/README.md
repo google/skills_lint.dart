@@ -165,21 +165,25 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
 - `--format`: Output format for validation diagnostics. One of:
   - `text` (default): human-readable terminal output.
   - `json`: a machine-readable JSON array of validation results.
-  - `sarif`: a SARIF 2.1.0 document for CI and GitHub Code Scanning. See
-    [Recipe: GitHub Code Scanning](#recipe-github-code-scanning-sarif).
+  - `sarif`: a SARIF 2.1.0 document for CI and GitHub Code Scanning, including
+    configuration and ignore file errors (see the
+    [SARIF primer](documentation/knowledge/sarif_primer.md#configuration-notifications)
+    and [Recipe: GitHub Code Scanning](#recipe-github-code-scanning-sarif)).
 
   Diagnostics go to standard output in every format, so redirect them to a
   file to capture a report: `skills_lint --format=sarif > skills-lint.sarif`.
   With `--format=sarif`, any errors and reported warnings also print to standard
   error so terminal and CI logs show what failed while standard output stays a
-  clean SARIF document. A rule that crashes on one skill adds an
-  `unexpected-error` finding to that skill's results in the report.
-  `--generate-baseline` leaves `unexpected-error` out of the ignore file, so the
-  crash fails every run until it is fixed. With `--format=json`, configuration
-  errors are written to standard output as `invalid-configuration` results;
-  other failures of the whole run, such as a configuration error in another
-  format or an unknown command-line option, go to standard error and never
-  corrupt the report.
+  clean SARIF document. When a configuration error stops `skills_lint`,
+  `--format=sarif` writes a SARIF log with the errors and no results while
+  printing the errors to standard error. A rule that
+  crashes on one skill adds an `unexpected-error` finding to that skill's
+  results in the report. `--generate-baseline` leaves `unexpected-error` out of
+  the ignore file, so the crash fails every run until it is fixed. With
+  `--format=json`, configuration errors are written to standard output as
+  `invalid-configuration` results; other failures of the whole run, such as a
+  configuration error in `--format=text` or an unknown command-line option, go
+  to standard error and never corrupt the report.
   Bugs in skills_lint start with `skills_lint internal error:`. Problems in
   your files, such as a `--fix` rename that can't happen, start with `Error:`.
 
@@ -327,9 +331,9 @@ jobs:
       - run: dart install skills_lint
 
       # The linter exits non-zero (1 for findings, 78 for configuration
-      # errors). Standard output writes the SARIF report when validation
-      # runs, while standard error prints findings, warnings, and errors
-      # to this step's log.
+      # errors). Standard output writes the SARIF report (including
+      # configuration errors when validation does not run), while standard
+      # error prints findings, warnings, and errors to this step's log.
       - name: Generate SARIF report
         id: lint
         run: skills_lint --skills-directory ./.claude/skills --format=sarif > skills-lint.sarif
@@ -351,9 +355,10 @@ Notes:
 - The report goes to standard output, so redirect it to a file. Any errors
   and reported warnings also print to standard error for the job log. A rule
   that crashes on one skill is reported as an `unexpected-error` finding for
-  that skill. Failures of the whole run, such as a configuration file that
-  can't be loaded or an unknown command-line option, go to standard error and
-  never mix into the report.
+  that skill. When a configuration error stops `skills_lint`, the SARIF report
+  has no results and lists the errors as configuration notifications, while the
+  errors also print to standard error. Other failures of the whole run, such as
+  an unknown command-line option, go to standard error only.
   Bugs in skills_lint start with `skills_lint internal error:`, and
   problems in your files start with `Error:`.
 - Result paths are recorded relative to the repository root using the

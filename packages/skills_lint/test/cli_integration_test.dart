@@ -817,6 +817,43 @@ void defineCliTests() {
       expect(stderr, contains('Ignore file error: ${malformedFile.path} is not valid JSON'));
     });
 
+    test('writes ignore file errors as SARIF configuration notifications', () async {
+      final malformedFile = File(p.join(tempDir.path, 'malformed.json'));
+      await malformedFile.writeAsString('{ malformed json }');
+      final Directory skillFolder = await Directory(p.join(tempDir.path, 'skill-x')).create();
+      await File(
+        p.join(skillFolder.path, 'SKILL.md'),
+      ).writeAsString('${buildFrontmatter(name: 'skill-x', description: 'Valid skill')}Body');
+
+      final TestProcess process = await startCli([
+        '-s',
+        skillFolder.path,
+        '--ignore-file',
+        'malformed.json',
+        '--format=sarif',
+      ], workingDirectory: tempDir.path);
+
+      final String stderr = await process.stderrStream().join('\n');
+      final String stdout = await process.stdoutStream().join('\n');
+      await process.shouldExit(0);
+      final Map<String, Object?> invocation = sarifInvocation(stdout);
+      expect(invocation['executionSuccessful'], isTrue, reason: stdout);
+      expect(invocation['toolConfigurationNotifications'], [
+        {
+          'level': 'warning',
+          'message': {'text': contains('malformed.json is not valid JSON')},
+          'locations': [
+            {
+              'physicalLocation': {
+                'artifactLocation': {'uri': 'malformed.json', 'uriBaseId': '%SRCROOT%'},
+              },
+            },
+          ],
+        },
+      ], reason: stdout);
+      expect(stderr, contains('Ignore file error: '));
+    });
+
     test('CLI help displays all registered rules', () async {
       final TestProcess process = await startCli(['--help']);
       await process.shouldExit(0);
@@ -1790,6 +1827,49 @@ Body with trailing space
         );
       });
 
+      test('writes the error as a SARIF configuration notification', () async {
+        final ({String stdout, String stderr}) result = await run([
+          '--format=sarif',
+          '-d',
+          tempDir.path,
+        ], ExitCode.config.code);
+
+        final Map<String, Object?> invocation = sarifInvocation(result.stdout);
+        expect(invocation['executionSuccessful'], isFalse, reason: result.stdout);
+        expect(invocation['toolConfigurationNotifications'], [
+          {
+            'level': 'error',
+            'message': {
+              'text': 'unknown rule "check-relative-path". Did you mean "check-relative-paths"?',
+            },
+            'locations': [
+              {
+                'physicalLocation': {
+                  'artifactLocation': {'uri': 'skills_lint.yaml', 'uriBaseId': '%SRCROOT%'},
+                  'region': {'startLine': 3, 'startColumn': 5},
+                },
+              },
+            ],
+          },
+        ]);
+        expect(result.stderr, contains('skills_lint did not run.'));
+      });
+
+      test('writes a SARIF warning notification with --allow-misconfigured-keys', () async {
+        final ({String stdout, String stderr}) result = await run([
+          '--allow-misconfigured-keys',
+          '--format=sarif',
+          '-d',
+          tempDir.path,
+        ], 0);
+
+        final Map<String, Object?> invocation = sarifInvocation(result.stdout);
+        expect(invocation['executionSuccessful'], isTrue, reason: result.stdout);
+        expect(invocation['toolConfigurationNotifications'], [
+          containsPair('level', 'warning'),
+        ], reason: result.stdout);
+      });
+
       test('reports fix-and-format usage error before configuration error', () async {
         final ({String stdout, String stderr}) result = await run([
           '--config',
@@ -1879,6 +1959,91 @@ Body with trailing space
 
         File(ignorePath).writeAsStringSync('{"skills": {}}');
         await run(['--ignore-file', ignorePath, '-d', tempDir.path], ExitCode.config.code);
+      });
+    });
+
+    group('unreadable and spanless configuration files in SARIF', () {
+      Future<({String stdout, String stderr})> run(List<String> args, int exitCode) async {
+        final TestProcess process = await startCli(args, workingDirectory: tempDir.path);
+        final String out = await process.stdoutStream().join('\n');
+        final String err = await process.stderrStream().join('\n');
+        await process.shouldExit(exitCode);
+        return (stdout: out, stderr: err);
+      }
+
+      test('writes a missing --config file as a SARIF error notification', () async {
+        final ({String stdout, String stderr}) result = await run([
+          '--config',
+          'missing.yaml',
+          '--format=sarif',
+          '-d',
+          tempDir.path,
+        ], ExitCode.config.code);
+
+        final Map<String, Object?> invocation = sarifInvocation(result.stdout);
+        expect(invocation['executionSuccessful'], isFalse, reason: result.stdout);
+        expect(invocation['toolConfigurationNotifications'], [
+          {
+            'level': 'error',
+            'message': {'text': 'Configuration file not found'},
+            'locations': [
+              {
+                'physicalLocation': {
+                  'artifactLocation': {'uri': 'missing.yaml', 'uriBaseId': '%SRCROOT%'},
+                },
+              },
+            ],
+          },
+        ]);
+        expect(result.stderr, contains('Configuration file not found'));
+      });
+
+      test('writes a spanless YAML error with the config file location in SARIF', () async {
+        // `!!float 1` triggers a wrapped RangeError with no SourceSpan in package:yaml.
+        await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString('!!float 1\n');
+
+        final ({String stdout, String stderr}) fatal = await run([
+          '--format=sarif',
+          '-d',
+          tempDir.path,
+        ], ExitCode.config.code);
+        final Map<String, Object?> fatalInvocation = sarifInvocation(fatal.stdout);
+        expect(fatalInvocation['executionSuccessful'], isFalse, reason: fatal.stdout);
+        expect(fatalInvocation['toolConfigurationNotifications'], [
+          {
+            'level': 'error',
+            'message': {'text': contains('Invalid YAML')},
+            'locations': [
+              {
+                'physicalLocation': {
+                  'artifactLocation': {'uri': 'skills_lint.yaml', 'uriBaseId': '%SRCROOT%'},
+                },
+              },
+            ],
+          },
+        ]);
+
+        final ({String stdout, String stderr}) allowed = await run([
+          '--allow-misconfigured-keys',
+          '--format=sarif',
+          '-d',
+          tempDir.path,
+        ], 0);
+        final Map<String, Object?> allowedInvocation = sarifInvocation(allowed.stdout);
+        expect(allowedInvocation['executionSuccessful'], isTrue, reason: allowed.stdout);
+        expect(allowedInvocation['toolConfigurationNotifications'], [
+          {
+            'level': 'warning',
+            'message': {'text': contains('Invalid YAML')},
+            'locations': [
+              {
+                'physicalLocation': {
+                  'artifactLocation': {'uri': 'skills_lint.yaml', 'uriBaseId': '%SRCROOT%'},
+                },
+              },
+            ],
+          },
+        ]);
       });
     });
 
