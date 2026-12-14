@@ -20,9 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: packages/skills_lint
     steps:
       - name: Override label active
         if: contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')
@@ -38,9 +35,11 @@ jobs:
         with:
           sdk: stable
       - if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
+        working-directory: packages/skills_lint
         run: dart pub get
       - name: Check that released CHANGELOG sections are unchanged
         if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
+        working-directory: packages/skills_lint
         env:
           CHANGELOG_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
