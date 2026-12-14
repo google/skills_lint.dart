@@ -147,18 +147,22 @@ After evaluating each target repository in Mode 1:
 
 ### Mode 2 Finalization: Downstream Roll PR Creation (Only When Requested)
 When the user explicitly asks to roll `skills_lint` into a downstream consumer repository and prepare a roll PR:
-1. **Stage & Commit on a Dated Roll Branch**:
+1. **Gate PR Creation on Real Value & Feature Adoption**:
+   - **Audit New Features First**: Before opening a roll PR, check every opt-in rule, configuration option, and bug fix in [`packages/skills_lint/CHANGELOG.md`](../../../packages/skills_lint/CHANGELOG.md) against the consumer. Adopt features that fit the repository (for example, enabling `skill-naming` when every skill in a directory shares a prefix, adding a missing `skills_lint.yaml`, or removing stale ignore entries).
+   - **Skip Caret-Only Bumps**: If the consumer already uses a caret constraint (such as `^0.5.3`) that resolves the target version, has **no committed `pubspec.lock`**, has **no pinned CLI `VERSION=`**, needs **no breaking-change migration**, and has **no new feature or stale-ignore cleanup to adopt**, **do not open a PR**. Report it as already resolving the target version to keep PR noise low.
+   - **Batch-First Rollout**: When rolling across multiple repositories, open and align on the first batch with the maintainer before opening PRs for remaining repositories, so adoption criteria are confirmed once instead of reworked across every repository.
+2. **Stage & Commit on a Dated Roll Branch**:
    - Create a descriptive branch suffixed with the date in `YYYY-MM-DD` format (for example, `roll-skills-lint-YYYY-MM-DD`).
    - Verify `dart format`, `dart analyze --fatal-infos`, and any repository-specific **Tooling Engine** steps in [`resources/known_consumers.md`](resources/known_consumers.md) pass on all touched files.
    - Commit the dependency roll, configuration updates, and test harness changes with a concise commit message.
-2. **Discover and Populate the Target Repository's PR Template**:
+3. **Discover and Populate the Target Repository's PR Template**:
    - **Locate Template**: Search `.github/`, `.github/PULL_REQUEST_TEMPLATE/`, or the consumer repository root for `PULL_REQUEST_TEMPLATE.md` or `pull_request_template.md`.
    - **Extract & Populate Structure**: Read the discovered template and fill in every required section, issue link, and verification checklist (`[x]`) summarizing the `skills_lint` roll, configuration changes, and test updates.
    - **Fallback**: If the consumer repository has no PR template, construct a concise body summarizing the roll commit hash, configuration/test updates, and verification test results.
    - **Body Layout**: Leave the top of the body for the maintainer to write and sign. Below it, put:
      1. The detailed write-up inside `<details>` … `</details>`.
      2. The template checklist, outside the fold.
-3. **Open a Draft PR and Request Review**:
+4. **Open a Draft PR and Request Review**:
    ```bash
    gh pr create --draft \
      --title "Update skills_lint dependency to <hash> and centralize config" \
@@ -166,5 +170,5 @@ When the user explicitly asks to roll `skills_lint` into a downstream consumer r
    gh pr edit <n> -R <owner>/<repo> --add-reviewer reidbaker
    ```
    If `--add-reviewer` fails with a `RequestReviewsByLogin` permission error (common on flutter/* and dart-lang/*), don't retry; report that reidbaker needs to add himself as reviewer.
-4. **Report the Maintainer Steps**: List the consumer's **PR requirements** from [`resources/known_consumers.md`](resources/known_consumers.md) at the top of the report (labels, label order, workflow approval), so the maintainer can do them in one pass. Before reporting a step as blocked, check your locally installed skills for a sanctioned helper that can do it; never bypass a permission check.
-5. **Suggest a Second Reviewer After Approval**: Once reidbaker approves, suggest one second reviewer, with evidence: CODEOWNERS for the touched paths, recent authors and reviewers of those files (`gh api repos/<owner>/<repo>/commits?path=<file>`), and the repository's auto-assigned reviewers. Suggest only; don't request the review.
+5. **Report the Maintainer Steps**: List the consumer's **PR requirements** from [`resources/known_consumers.md`](resources/known_consumers.md) at the top of the report (labels, label order, workflow approval), so the maintainer can do them in one pass. Before reporting a step as blocked, check your locally installed skills for a sanctioned helper that can do it; never bypass a permission check.
+6. **Suggest a Second Reviewer After Approval**: Once reidbaker approves, suggest one second reviewer, with evidence: CODEOWNERS for the touched paths, recent authors and reviewers of those files (`gh api repos/<owner>/<repo>/commits?path=<file>`), and the repository's auto-assigned reviewers. Suggest only; don't request the review.
