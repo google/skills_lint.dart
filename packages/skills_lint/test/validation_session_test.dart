@@ -182,7 +182,8 @@ void main() {
     test(
       'JSON and SARIF reporters emit the same output as session encoders plus newline',
       () async {
-        final rootDir = Directory(p.join(tempDir.path, 'skills'))..createSync();
+        final rootDir = Directory(p.join(tempDir.resolveSymbolicLinksSync(), 'skills'))
+          ..createSync();
         await createDummySkill(
           rootDir,
           name: 'valid-skill',

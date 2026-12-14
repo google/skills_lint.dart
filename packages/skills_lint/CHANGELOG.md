@@ -4,6 +4,10 @@
 
 - `--format=sarif` lists configuration and ignore file errors in `runs[].invocations[].toolConfigurationNotifications`, with file and line/column when known. On a fatal configuration error, stdout holds a SARIF log with `executionSuccessful: false` and no results instead of being empty.
 
+### Bug fixes
+
+- `--format=sarif` resolves symlinks before computing `%SRCROOT%`-relative URIs, so findings and configuration notifications under symlinked paths emit repository-relative URIs instead of absolute `file://` URIs. [#110](https://github.com/google/skills_lint.dart/issues/110)
+
 ## 0.5.5
 
 ### New rules
