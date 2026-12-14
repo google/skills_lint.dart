@@ -27,6 +27,7 @@ import 'test_utils.dart';
 const String _param = RelativePathsRule.withinSkillParameter;
 const String _flag = '--${RelativePathsRule.ruleName}-$_param';
 const String _outside = 'Linked file is outside the skill directory';
+const String _unresolvableSymlink = 'Could not resolve symlinks for linked file';
 const String _missing = 'Linked file does not exist';
 
 /// Creates a package with two published skills and a file next to them:
@@ -669,6 +670,262 @@ void _defineWithinSkillTests() {
         expect(errors.single.message, startsWith('$_outside: ../../RULES.md'));
       },
     );
+
+    group('symlinks', () {
+      // Runs on every OS without skipping, so Windows CI cannot pass silently
+      // without exercising symlink checks.
+      test('reports a file symlink whose target resolves outside the skill', () async {
+        final String linkPath = p.join(skillDir.path, 'references', 'escape.md');
+        Link(linkPath).createSync(p.join('..', '..', '..', 'RULES.md'));
+        final String realRulesPath = File(
+          p.join(tempDir.path, 'RULES.md'),
+        ).resolveSymbolicLinksSync();
+
+        final List<ValidationError> errors = await lint('references/escape.md', withinSkill: true);
+
+        expect(errors, hasLength(1), reason: 'Expected 1 error for escaping symlink $linkPath');
+        final ValidationError error = errors.single;
+        expect(error.ruleId, RelativePathsRule.ruleName);
+        expect(error.severity, AnalysisSeverity.error);
+        expect(error.file, 'SKILL.md');
+        expect(error.subject, 'references/escape.md');
+        expect(error.region?.startLine, linkLine);
+        expect(
+          error.message,
+          allOf(
+            startsWith('$_outside: references/escape.md (resolves through a symlink to '),
+            contains(realRulesPath),
+            endsWith('replace the symlink with a copy inside the skill directory.'),
+          ),
+        );
+        expect(error.markdownMessage, contains('resolves through a symlink'));
+        expect(error.markdownMessage, contains('replace the symlink with a copy'));
+
+        expect(
+          await lint('references/escape.md', withinSkill: false),
+          isEmpty,
+          reason:
+              'within-skill: false allows symlinks pointing to existing files outside the skill',
+        );
+      });
+
+      test('reports a symlinked directory whose target resolves outside the skill', () async {
+        final Directory externalDir = await Directory(p.join(tempDir.path, 'shared')).create();
+        final externalDoc = File(p.join(externalDir.path, 'doc.md'))..writeAsStringSync('Doc');
+        // Create the target directory before the link so Windows creates a
+        // directory symlink.
+        Link(p.join(skillDir.path, 'external-refs')).createSync(p.join('..', '..', 'shared'));
+        final String realDocPath = externalDoc.resolveSymbolicLinksSync();
+        final String realDirPath = externalDir.resolveSymbolicLinksSync();
+
+        final List<ValidationError> fileErrors = await lint(
+          'external-refs/doc.md',
+          withinSkill: true,
+        );
+        expect(fileErrors, hasLength(1));
+        expect(
+          fileErrors.single.message,
+          allOf(
+            startsWith('$_outside: external-refs/doc.md (resolves through a symlink to '),
+            contains(realDocPath),
+          ),
+        );
+
+        final List<ValidationError> dirErrors = await lint('external-refs/', withinSkill: true);
+        expect(dirErrors, hasLength(1));
+        expect(
+          dirErrors.single.message,
+          allOf(
+            startsWith('$_outside: external-refs/ (resolves through a symlink to '),
+            contains(realDirPath),
+          ),
+        );
+
+        expect(
+          await lint('external-refs/doc.md', withinSkill: false),
+          isEmpty,
+          reason:
+              'within-skill: false allows links through symlinked directories outside the skill',
+        );
+      });
+
+      test('reports a chain of symlinks that ends outside the skill', () async {
+        Link(
+          p.join(skillDir.path, 'references', 'escape.md'),
+        ).createSync(p.join('..', '..', '..', 'RULES.md'));
+        Link(p.join(skillDir.path, 'references', 'hop.md')).createSync('escape.md');
+
+        final List<ValidationError> errors = await lint('references/hop.md', withinSkill: true);
+
+        expect(errors, hasLength(1));
+        expect(
+          errors.single.message,
+          startsWith('$_outside: references/hop.md (resolves through a symlink to '),
+        );
+      });
+
+      test('reports an escaping symlink link with a fragment and preserves the subject', () async {
+        Link(
+          p.join(skillDir.path, 'references', 'escape.md'),
+        ).createSync(p.join('..', '..', '..', 'RULES.md'));
+
+        final List<ValidationError> errors = await lint(
+          'references/escape.md#section',
+          withinSkill: true,
+        );
+
+        expect(errors, hasLength(1));
+        expect(errors.single.subject, 'references/escape.md#section');
+        expect(
+          errors.single.message,
+          startsWith('$_outside: references/escape.md#section (resolves through a symlink to '),
+        );
+      });
+
+      test('allows file and directory symlinks whose targets stay inside the skill', () async {
+        Link(p.join(skillDir.path, 'references', 'alias.md')).createSync('DETAILS.md');
+        Link(p.join(skillDir.path, 'docs')).createSync('references');
+
+        expect(await lint('references/alias.md', withinSkill: true), isEmpty);
+        expect(await lint('docs/DETAILS.md', withinSkill: true), isEmpty);
+        expect(await lint('docs/', withinSkill: true), isEmpty);
+      });
+
+      test(
+        'allows internal links and catches escaping symlinks when the skill directory is reached through a symlink',
+        () async {
+          Link(p.join(skillDir.path, 'references', 'alias.md')).createSync('DETAILS.md');
+          Link(
+            p.join(skillDir.path, 'references', 'escape.md'),
+          ).createSync(p.join('..', '..', '..', 'RULES.md'));
+          final Directory linksDir = await Directory(p.join(tempDir.path, 'links')).create();
+          final String linkedSkillPath = p.join(linksDir.path, 'my-skill');
+          Link(linkedSkillPath).createSync(skillDir.path);
+          final String linkedSkillsRoot = p.join(linksDir.path, 'skills');
+          Link(linkedSkillsRoot).createSync(p.dirname(skillDir.path));
+
+          final rule = RelativePathsRule(severity: AnalysisSeverity.error, withinSkill: true);
+          Future<List<ValidationError>> lintFrom(String dir, String link) => rule.validate(
+            SkillContext(
+              directory: Directory(dir),
+              rawContent: '${frontmatter}See [doc]($link).\n',
+            ),
+          );
+
+          expect(await lintFrom(linkedSkillPath, 'references/DETAILS.md'), isEmpty);
+          expect(await lintFrom(linkedSkillPath, 'references/alias.md'), isEmpty);
+          expect(await lintFrom(linkedSkillPath, '.'), isEmpty);
+          expect(
+            await lintFrom(p.join(linkedSkillsRoot, 'my-skill'), 'references/DETAILS.md'),
+            isEmpty,
+          );
+
+          final List<ValidationError> escapeErrors = await lintFrom(
+            linkedSkillPath,
+            'references/escape.md',
+          );
+          expect(escapeErrors, hasLength(1));
+          expect(
+            escapeErrors.single.message,
+            startsWith('$_outside: references/escape.md (resolves through a symlink to '),
+          );
+        },
+      );
+
+      test('reports a dangling symlink outside the skill as outside, not missing', () async {
+        Link(
+          p.join(skillDir.path, 'references', 'dangling-out.md'),
+        ).createSync(p.join('..', '..', '..', 'MISSING.md'));
+
+        final List<ValidationError> withinErrors = await lint(
+          'references/dangling-out.md',
+          withinSkill: true,
+        );
+        expect(withinErrors, hasLength(1));
+        expect(
+          withinErrors.single.message,
+          startsWith('$_outside: references/dangling-out.md (resolves through a symlink to '),
+        );
+
+        final List<ValidationError> defaultErrors = await lint(
+          'references/dangling-out.md',
+          withinSkill: false,
+        );
+        expect(defaultErrors, hasLength(1));
+        expect(
+          defaultErrors.single.message,
+          startsWith('$_missing: references/dangling-out.md (resolved to '),
+        );
+      });
+
+      test('reports a dangling symlink inside the skill as missing', () async {
+        Link(p.join(skillDir.path, 'references', 'dangling-in.md')).createSync('MISSING.md');
+
+        final List<ValidationError> withinErrors = await lint(
+          'references/dangling-in.md',
+          withinSkill: true,
+        );
+        expect(withinErrors, hasLength(1));
+        expect(
+          withinErrors.single.message,
+          startsWith('$_missing: references/dangling-in.md (resolved to '),
+        );
+      });
+
+      test('reports a symlink loop without crashing', () async {
+        Link(p.join(skillDir.path, 'references', 'loop.md')).createSync('loop.md');
+
+        final List<ValidationError> withinErrors = await lint(
+          'references/loop.md',
+          withinSkill: true,
+        );
+        expect(withinErrors, hasLength(1));
+        expect(withinErrors.single.ruleId, RelativePathsRule.ruleName);
+        expect(withinErrors.single.subject, 'references/loop.md');
+        expect(
+          withinErrors.single.message,
+          allOf(
+            startsWith('$_unresolvableSymlink: references/loop.md ('),
+            contains('Too many levels of symbolic links'),
+          ),
+        );
+        expect(withinErrors.single.markdownMessage, contains('Too many levels of symbolic links'));
+
+        final List<ValidationError> defaultErrors = await lint(
+          'references/loop.md',
+          withinSkill: false,
+        );
+        expect(defaultErrors, hasLength(1));
+        expect(
+          defaultErrors.single.message,
+          startsWith('$_missing: references/loop.md (resolved to '),
+        );
+      });
+
+      test(
+        'reports unresolvable symlinks cleanly when the skill directory itself is a loop',
+        () async {
+          final String loopDir = p.join(tempDir.path, 'loop-skill');
+          Link(loopDir).createSync('loop-skill');
+          final rule = RelativePathsRule(severity: AnalysisSeverity.error, withinSkill: true);
+
+          final List<ValidationError> errors = await rule.validate(
+            SkillContext(
+              directory: Directory(loopDir),
+              rawContent:
+                  '${frontmatter}See [doc](references/DETAILS.md) and [up](../README.md).\n',
+            ),
+          );
+
+          expect(errors, hasLength(2));
+          expect(
+            errors.first.message,
+            startsWith('$_unresolvableSymlink: references/DETAILS.md ('),
+          );
+          expect(errors.last.message, startsWith('$_outside: ../README.md (resolved to '));
+        },
+      );
+    });
   });
 }
 
@@ -831,6 +1088,57 @@ void defineCliTests() {
       await generate.shouldExit(0);
 
       final TestProcess rerun = await run(['$_flag=true', '--ignore-file=$baseline']);
+      await rerun.shouldExit(0);
+    });
+
+    test('reports an escaping symlink with $_flag=true and suppresses it via baseline', () async {
+      final Directory symlinkRoot = await Directory.systemTemp.createTemp('within_skill_symlink.');
+      addTearDown(() => symlinkRoot.delete(recursive: true));
+      final Directory skillDir = await _createPackage(
+        symlinkRoot,
+        mySkillBody: 'See [escape](references/escape.md) and [details](references/DETAILS.md).\n',
+      );
+      Link(
+        p.join(skillDir.path, 'references', 'escape.md'),
+      ).createSync(p.join('..', '..', '..', 'RULES.md'));
+      final String targetSkillsPath = p.dirname(skillDir.path);
+
+      final TestProcess withoutFlag = await startCli([
+        '-d',
+        targetSkillsPath,
+        '--check-relative-paths',
+      ]);
+      await withoutFlag.shouldExit(0);
+
+      final TestProcess withFlag = await startCli([
+        '-d',
+        targetSkillsPath,
+        '--check-relative-paths',
+        '$_flag=true',
+      ]);
+      await withFlag.shouldExit(1);
+      final String stderr = (await withFlag.stderr.rest.toList()).join('\n');
+      expect(stderr, contains('$_outside: references/escape.md (resolves through a symlink to '));
+      expect(stderr, isNot(contains('references/DETAILS.md')));
+
+      final String baseline = p.join(symlinkRoot.path, 'baseline.json');
+      final TestProcess generate = await startCli([
+        '-d',
+        targetSkillsPath,
+        '--check-relative-paths',
+        '$_flag=true',
+        '--generate-baseline',
+        '--ignore-file=$baseline',
+      ]);
+      await generate.shouldExit(0);
+
+      final TestProcess rerun = await startCli([
+        '-d',
+        targetSkillsPath,
+        '--check-relative-paths',
+        '$_flag=true',
+        '--ignore-file=$baseline',
+      ]);
       await rerun.shouldExit(0);
     });
   });

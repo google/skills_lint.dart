@@ -49,7 +49,7 @@ class RelativePathsRule extends SkillRule {
       RelativePathsRule(severity: severity, withinSkill: parameters.getBool(withinSkillParameter));
 
   /// Whether to report relative links that resolve outside the skill
-  /// directory, including links into sibling skills.
+  /// directory, including links into sibling skills and links through symlinks.
   @visibleForTesting
   final bool withinSkill;
 
@@ -62,52 +62,138 @@ class RelativePathsRule extends SkillRule {
   @override
   Future<List<ValidationError>> validate(SkillContext context) async {
     final errors = <ValidationError>[];
+    final List<RelativeSkillLink> links = bodyLinksOf(
+      context,
+    ).whereType<RelativeSkillLink>().toList();
+    if (links.isEmpty) {
+      return errors;
+    }
 
-    for (final RelativeSkillLink link in bodyLinksOf(context).whereType<RelativeSkillLink>()) {
-      final String path = link.written;
-      final String effectivePath = link.filePath;
+    final String skillPath = absolute(normalize(context.directory.path));
+    final String skillDirName = basename(context.directory.path);
+    final _SymlinkResolution? realSkill = withinSkill ? _resolveRealPath(skillPath) : null;
 
-      final String skillPath = absolute(normalize(context.directory.path));
-      final String resolvedPath = absolute(normalize(join(skillPath, effectivePath)));
-      if (withinSkill && !isAtOrWithin(skillPath, resolvedPath)) {
-        // The link is wrong wherever it points, so skip the existence check
-        // and the sibling suggestion below.
-        errors.add(_outsideSkillError(path: path, resolvedPath: resolvedPath, region: link.region));
-        continue;
-      }
-      if (FileSystemEntity.typeSync(resolvedPath) == FileSystemEntityType.notFound) {
-        final String? suggestion = findSiblingSuggestion(
-          originalLink: path,
-          resolvedPath: resolvedPath,
-        );
-        final suggestionClause = suggestion != null ? ' ${didYouMean([suggestion])}' : '';
-        final String skillDirName = basename(context.directory.path);
-        final suggestionMarkdown = suggestion != null
-            ? '\n\n*${didYouMean([suggestion], quote: '`')}*'
-            : '';
-        errors.add(
-          ValidationError(
-            ruleId: name,
-            severity: severity,
-            file: SkillContext.skillFileName,
-            // RULES.md documents this subject format. Changing it is a breaking change.
-            subject: path,
-            message:
-                'Linked file does not exist: $path (resolved to $resolvedPath).'
-                '$suggestionClause',
-            markdownMessage:
-                '**Linked file does not exist:** `$path`\n\n'
-                '**How to fix:**\n'
-                '- Check for typos in `$path`.\n'
-                '- Ensure the target file exists relative to this skill directory (`$skillDirName/`).'
-                '$suggestionMarkdown',
-            region: link.region,
-          ),
-        );
+    for (final link in links) {
+      final ValidationError? error = _validateLink(
+        link,
+        skillDirName: skillDirName,
+        skillPath: skillPath,
+        realSkill: realSkill,
+      );
+      if (error != null) {
+        errors.add(error);
       }
     }
 
     return errors;
+  }
+
+  ValidationError? _validateLink(
+    RelativeSkillLink link, {
+    required String skillDirName,
+    required String skillPath,
+    required _SymlinkResolution? realSkill,
+  }) {
+    final String path = link.written;
+    final String resolvedPath = absolute(normalize(join(skillPath, link.filePath)));
+    if (realSkill != null) {
+      final ValidationError? boundaryError = _checkWithinSkill(
+        path: path,
+        resolvedPath: resolvedPath,
+        skillPath: skillPath,
+        realSkill: realSkill,
+        region: link.region,
+      );
+      if (boundaryError != null) {
+        // The link is wrong wherever it points, so skip the existence check
+        // and the sibling suggestion below.
+        return boundaryError;
+      }
+    }
+    if (FileSystemEntity.typeSync(resolvedPath) == FileSystemEntityType.notFound) {
+      return _missingFileError(
+        path: path,
+        resolvedPath: resolvedPath,
+        skillDirName: skillDirName,
+        region: link.region,
+      );
+    }
+    return null;
+  }
+
+  ValidationError? _checkWithinSkill({
+    required String path,
+    required String resolvedPath,
+    required String skillPath,
+    required _SymlinkResolution realSkill,
+    required SourceRegion region,
+  }) {
+    if (!isAtOrWithin(skillPath, resolvedPath)) {
+      return _outsideSkillError(path: path, resolvedPath: resolvedPath, region: region);
+    }
+    return switch (realSkill) {
+      _UnresolvableSymlink(:final String reason) => _unresolvableSymlinkError(
+        path: path,
+        reason: reason,
+        region: region,
+      ),
+      _ResolvedSymlinkPath(path: final String realSkillPath) => switch (_resolveRealPath(
+        resolvedPath,
+      )) {
+        _UnresolvableSymlink(:final String reason) => _unresolvableSymlinkError(
+          path: path,
+          reason: reason,
+          region: region,
+        ),
+        _ResolvedSymlinkPath(path: final String realTarget)
+            when !isAtOrWithin(realSkillPath, realTarget) =>
+          _symlinkOutsideSkillError(path: path, resolvedPath: realTarget, region: region),
+        _ResolvedSymlinkPath() => null,
+      },
+    };
+  }
+
+  static _SymlinkResolution _resolveRealPath(String path) {
+    try {
+      return _ResolvedSymlinkPath(resolveSymlinks(path));
+    } on FileSystemException catch (e) {
+      final String? osMessage = e.osError?.message;
+      final String reason = osMessage != null && osMessage.isNotEmpty ? osMessage : e.message;
+      return _UnresolvableSymlink(reason);
+    }
+  }
+
+  ValidationError _missingFileError({
+    required String path,
+    required String resolvedPath,
+    required String skillDirName,
+    required SourceRegion region,
+  }) {
+    final String? suggestion = findSiblingSuggestion(
+      originalLink: path,
+      resolvedPath: resolvedPath,
+    );
+    final suggestionClause = suggestion != null ? ' ${didYouMean([suggestion])}' : '';
+    final suggestionMarkdown = suggestion != null
+        ? '\n\n*${didYouMean([suggestion], quote: '`')}*'
+        : '';
+    return ValidationError(
+      ruleId: name,
+      severity: severity,
+      file: SkillContext.skillFileName,
+      // RULES.md documents this subject format. Changing it is a breaking change.
+      subject: path,
+      message:
+          'Linked file does not exist: $path (resolved to $resolvedPath).'
+          '$suggestionClause',
+      markdownMessage:
+          '**Linked file does not exist:** `$path`\n\n'
+          '**How to fix:**\n'
+          '- Check for typos in `$path`.\n'
+          '- Ensure the target file exists relative to this skill directory (`$skillDirName/`).'
+          '$suggestionMarkdown',
+      region: region,
+    );
   }
 
   /// Reports that the link target [path], at [region], resolves to
@@ -136,6 +222,77 @@ class RelativePathsRule extends SkillRule {
       region: region,
     );
   }
+
+  /// Reports that the link target [path], at [region], resolves through a
+  /// symlink to [resolvedPath], outside the skill directory.
+  ValidationError _symlinkOutsideSkillError({
+    required String path,
+    required String resolvedPath,
+    required SourceRegion region,
+  }) {
+    return ValidationError(
+      ruleId: name,
+      severity: severity,
+      file: SkillContext.skillFileName,
+      // RULES.md documents this subject format. Changing it is a breaking change.
+      subject: path,
+      message:
+          'Linked file is outside the skill directory: $path '
+          '(resolves through a symlink to $resolvedPath). '
+          'The link breaks when the skill is installed on its own. Link to an absolute URL, '
+          'or replace the symlink with a copy inside the skill directory.',
+      markdownMessage:
+          '**Linked file is outside the skill directory:** `$path`\n\n'
+          'The link resolves through a symlink to `$resolvedPath`, outside the skill '
+          'directory. The link breaks when the skill is installed on its own.\n\n'
+          '**How to fix:**\n'
+          '- Link to an absolute URL, such as the file on GitHub or pub.dev.\n'
+          '- Or replace the symlink with a copy inside the skill directory.',
+      region: region,
+    );
+  }
+
+  /// Reports that symlinks along the link target [path], at [region], could not
+  /// be resolved for [reason].
+  ValidationError _unresolvableSymlinkError({
+    required String path,
+    required String reason,
+    required SourceRegion region,
+  }) {
+    return ValidationError(
+      ruleId: name,
+      severity: severity,
+      file: SkillContext.skillFileName,
+      // RULES.md documents this subject format. Changing it is a breaking change.
+      subject: path,
+      message:
+          'Could not resolve symlinks for linked file: $path ($reason). '
+          'Fix or remove the symlink so the target resolves inside the skill directory.',
+      markdownMessage:
+          '**Could not resolve symlinks for linked file:** `$path`\n\n'
+          'Symlink resolution failed: $reason.\n\n'
+          '**How to fix:**\n'
+          '- Fix or remove the symlink so the target resolves inside the skill directory.',
+      region: region,
+    );
+  }
+}
+
+@immutable
+sealed class _SymlinkResolution {
+  const _SymlinkResolution();
+}
+
+final class _ResolvedSymlinkPath extends _SymlinkResolution {
+  const _ResolvedSymlinkPath(this.path);
+
+  final String path;
+}
+
+final class _UnresolvableSymlink extends _SymlinkResolution {
+  const _UnresolvableSymlink(this.reason);
+
+  final String reason;
 }
 
 /// Looks for a near-miss sibling **file** next to the missing

@@ -4,6 +4,10 @@
 
 - `--format=sarif` lists configuration and ignore file errors in `runs[].invocations[].toolConfigurationNotifications`, with file and line/column when known. On a fatal configuration error, stdout holds a SARIF log with `executionSuccessful: false` and no results instead of being empty.
 
+### Bug fixes
+
+- `check-relative-paths` with `within-skill: true` now reports relative links through symlinks whose targets resolve outside the skill directory, while still allowing symlinks that stay inside the skill. [#207](https://github.com/google/skills_lint.dart/issues/207)
+
 ## 0.5.5
 
 ### New rules

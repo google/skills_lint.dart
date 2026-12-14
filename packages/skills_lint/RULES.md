@@ -94,11 +94,21 @@ governs how changes to these rules ship.
   With `within-skill: true`, a link outside the skill directory is
   reported as:
   `Linked file is outside the skill directory: <path> (resolved to <absolute path>). The link breaks when the skill is installed on its own. Link to an absolute URL, or copy the content into the skill directory.`
+  A link through a symlink whose target resolves outside the skill
+  directory is reported as:
+  `Linked file is outside the skill directory: <path> (resolves through a symlink to <absolute path>). The link breaks when the skill is installed on its own. Link to an absolute URL, or replace the symlink with a copy inside the skill directory.`
+  A link whose symlinks cannot be resolved (for example, a symlink loop)
+  is reported as:
+  `Could not resolve symlinks for linked file: <path> (<reason>). Fix or remove the symlink so the target resolves inside the skill directory.`
 - **Parameters:**
   - `within-skill` (boolean): report relative links that resolve
     outside the skill directory, the directory that contains
-    `SKILL.md`. Such a link gets only this diagnostic; whether its
-    target exists is not checked. Defaults to `false`.
+    `SKILL.md`, including links through symlinks whose targets sit
+    outside the skill directory. Such a link gets only this diagnostic;
+    whether its target exists is not checked. Symlinks whose targets
+    stay inside the skill directory, and internal links when the skill
+    directory itself is reached through a symlink, pass. Defaults to
+    `false`.
     **Turn it on for published skills**, such as the skills in a Dart
     package's `skills/` directory, if they must keep working once
     installed. However a skill is installed, it is copied somewhere

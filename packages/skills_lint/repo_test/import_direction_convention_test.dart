@@ -126,8 +126,8 @@ final List<ForbiddenImportRule> _forbiddenImportRules = [
 /// reach, keyed by package-relative path with the reason.
 const Map<String, String> _exemptRuleBoundaryTargets = {
   'lib/src/path_utils.dart':
-      'Rules call the pure isAtOrWithin helper; path_utils.dart is in '
-      '_allowedProcessOrTerminalFiles only for expandPath.',
+      'Rules call the isAtOrWithin and resolveSymlinks helpers; path_utils.dart '
+      'is in _allowedProcessOrTerminalFiles only for expandPath.',
 };
 
 /// Library files under `lib/` allowed to reference `Process`,
