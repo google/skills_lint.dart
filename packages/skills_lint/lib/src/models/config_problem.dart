@@ -13,8 +13,9 @@ import 'source_region.dart';
 /// A problem in a configuration, such as an unknown key.
 @immutable
 class ConfigProblem {
-  /// A problem in configuration content that did not come from a file.
-  const ConfigProblem(this.message) : file = null, region = null, span = null;
+  /// A problem in configuration content that did not come from a file, or in
+  /// [file] when no line or column is known.
+  const ConfigProblem(this.message, {this.file}) : region = null, span = null;
 
   /// A problem at [span], a specific key or value in [file].
   ConfigProblem.at(this.message, {required String this.file, required SourceSpan this.span})

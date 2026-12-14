@@ -4,6 +4,7 @@
 
 import 'package:path/path.dart' as p;
 
+import '../models/config_notification.dart';
 import '../models/skill_context.dart';
 import '../models/skill_rule.dart';
 import '../models/validation_error.dart';
@@ -48,8 +49,18 @@ class SarifReporter extends Reporter {
       _errReporter.onDirectoryError(directoryPath, message);
 
   @override
-  void onSessionComplete(List<ValidationResult> results, {List<SkillRule> customRules = const []}) {
-    out.writeln(encodeSarifResults(results, customRules: customRules));
+  void onSessionComplete(
+    List<ValidationResult> results, {
+    List<SkillRule> customRules = const [],
+    List<ConfigNotification> configNotifications = const [],
+  }) {
+    out.writeln(
+      encodeSarifResults(
+        results,
+        customRules: customRules,
+        configNotifications: configNotifications,
+      ),
+    );
     _writeFindingsSummary(results);
   }
 

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:skills_lint/skills_lint.dart';
 import 'package:skills_lint/src/fix_workflow.dart';
 import 'package:skills_lint/src/fixable_rule.dart';
+import 'package:skills_lint/src/models/config_notification.dart';
 import 'package:skills_lint/src/models/skipped_fix.dart';
 import 'package:skills_lint/src/reporters/reporter.dart';
 import 'package:skills_lint/src/rules/skill_naming_rule.dart';
@@ -87,7 +88,11 @@ class _RecordingReporter extends Reporter {
   }
 
   @override
-  void onSessionComplete(List<ValidationResult> results, {List<SkillRule> customRules = const []}) {
+  void onSessionComplete(
+    List<ValidationResult> results, {
+    List<SkillRule> customRules = const [],
+    List<ConfigNotification> configNotifications = const [],
+  }) {
     // Unused by FixWorkflow tests.
   }
 }

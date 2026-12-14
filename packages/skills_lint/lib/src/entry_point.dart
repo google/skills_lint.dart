@@ -18,6 +18,7 @@ import 'config_source.dart';
 import 'logger.dart';
 import 'missing_defaults_exception.dart';
 import 'models/analysis_severity.dart';
+import 'models/config_notification.dart';
 import 'models/config_problem.dart';
 import 'models/output_format.dart';
 import 'models/rule_config.dart';
@@ -28,6 +29,7 @@ import 'models/validation_target.dart';
 import 'path_utils.dart';
 import 'reporters/error_prefixes.dart';
 import 'reporters/json_reporter.dart';
+import 'reporters/sarif_reporter.dart';
 import 'validation_session.dart';
 import 'version.dart';
 
@@ -169,13 +171,7 @@ Future<Configuration?> _loadConfig({
     try {
       config = await ConfigParser.loadConfig(path: configPath);
     } on FileSystemException catch (e) {
-      if (format == OutputFormat.json) {
-        _writeConfigErrorsJson([
-          ConfigProblem(e.message),
-        ], fallbackFile: e.path ?? resolveConfigPath(path: configPath));
-      } else {
-        skillsLintLogger.severe('${ErrorPrefixes.user} ${e.message} (${e.path})');
-      }
+      _reportFatalConfigReadError(e, format: format, configPath: configPath);
       return null;
     }
   }
@@ -183,24 +179,65 @@ Future<Configuration?> _loadConfig({
     skillsLintLogger.info('Ignoring configuration file due to ${CliOptions.ignoreConfigFlag} flag');
   }
 
-  if (config.parsingErrors.isNotEmpty) {
-    if (allowMisconfiguredKeys) {
-      skillsLintLogger.warning(
-        'DEPRECATION WARNING: --${CliOptions.allowMisconfiguredKeysFlag} is deprecated and will be removed in a future release. Fix misconfigured configuration keys rather than bypassing validation.',
-      );
-      skillsLintLogger.warning(configProblemReport(configProblemsOf(config), ignored: true));
-    } else if (format == OutputFormat.json) {
-      _writeConfigErrorsJson(
-        configProblemsOf(config),
-        fallbackFile: resolveConfigPath(path: configPath),
-      );
-      return null;
-    } else {
-      skillsLintLogger.severe(configProblemReport(configProblemsOf(config), ignored: false));
-      return null;
-    }
+  if (config.parsingErrors.isEmpty) {
+    return config;
   }
-  return config;
+  if (allowMisconfiguredKeys) {
+    skillsLintLogger.warning(
+      'DEPRECATION WARNING: --${CliOptions.allowMisconfiguredKeysFlag} is deprecated and will be removed in a future release. Fix misconfigured configuration keys rather than bypassing validation.',
+    );
+    skillsLintLogger.warning(configProblemReport(configProblemsOf(config), ignored: true));
+    return config;
+  }
+  _reportFatalConfigProblems(configProblemsOf(config), format: format, configPath: configPath);
+  return null;
+}
+
+void _reportFatalConfigReadError(
+  FileSystemException error, {
+  required OutputFormat format,
+  required String? configPath,
+}) {
+  final String file = error.path ?? resolveConfigPath(path: configPath);
+  switch (format) {
+    case OutputFormat.json:
+      _writeConfigErrorsJson([ConfigProblem(error.message)], fallbackFile: file);
+    case OutputFormat.text:
+      skillsLintLogger.severe('${ErrorPrefixes.user} ${error.message} (${error.path})');
+    case OutputFormat.sarif:
+      skillsLintLogger.severe('${ErrorPrefixes.user} ${error.message} (${error.path})');
+      _writeConfigErrorSarif([
+        ConfigNotification(severity: AnalysisSeverity.error, message: error.message, file: file),
+      ]);
+  }
+}
+
+void _reportFatalConfigProblems(
+  List<ConfigProblem> problems, {
+  required OutputFormat format,
+  required String? configPath,
+}) {
+  switch (format) {
+    case OutputFormat.json:
+      _writeConfigErrorsJson(problems, fallbackFile: resolveConfigPath(path: configPath));
+    case OutputFormat.text:
+      skillsLintLogger.severe(configProblemReport(problems, ignored: false));
+    case OutputFormat.sarif:
+      skillsLintLogger.severe(configProblemReport(problems, ignored: false));
+      _writeConfigErrorSarif([
+        for (final ConfigProblem problem in problems)
+          ConfigNotification.fromProblem(problem, severity: AnalysisSeverity.error),
+      ]);
+  }
+}
+
+/// Writes a SARIF log with no results and with [configNotifications], so that
+/// standard output holds a valid SARIF document when `skills_lint` does not run.
+void _writeConfigErrorSarif(List<ConfigNotification> configNotifications) {
+  SarifReporter(
+    out: stdout,
+    err: stderr,
+  ).onSessionComplete(const [], configNotifications: configNotifications);
 }
 
 /// Writes one [_invalidConfigurationRuleId] error per problem in [problems] to

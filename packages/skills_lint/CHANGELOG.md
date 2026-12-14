@@ -1,4 +1,8 @@
-## 0.5.5+1-wip
+## 0.5.6-wip
+
+### Behavior changes
+
+- `--format=sarif` lists configuration and ignore file errors in `runs[].invocations[].toolConfigurationNotifications`, with file and line/column when known. On a fatal configuration error, stdout holds a SARIF log with `executionSuccessful: false` and no results instead of being empty.
 
 ## 0.5.5
 

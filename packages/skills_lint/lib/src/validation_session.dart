@@ -12,6 +12,8 @@ import 'fix_workflow.dart';
 import 'ignore_matching.dart' as ignore_matching;
 import 'missing_target_diagnostic.dart';
 import 'models/analysis_severity.dart';
+import 'models/config_notification.dart';
+import 'models/config_problem.dart';
 import 'models/ignore_entry.dart';
 import 'models/output_format.dart';
 import 'models/pub_archive.dart';
@@ -30,6 +32,7 @@ import 'session_ignores.dart';
 import 'unknown_rule_names.dart';
 import 'validator.dart';
 import 'write/skill_writer.dart';
+import 'write/skills_ignores_storage.dart';
 import 'write/write_boundary.dart';
 
 /// The ignore file for a skill in the given directory.
@@ -518,6 +521,12 @@ class ValidationSession {
   /// [config] came from a [Configuration] built in code.
   void reportConfigurationWarnings() => [
     ...config.parsingErrors,
+    ..._programmaticUnknownRuleWarnings,
+  ].forEach(_reporter.onConfigurationWarning);
+
+  /// Unknown rule messages for rule names supplied in code via [config] or
+  /// [resolvedRuleConfigs].
+  List<String> get _programmaticUnknownRuleWarnings => [
     ...unknownRuleMessages(config.ruleConfigs, context: 'Global rules', customRules: customRules),
     for (final LintTargetConfig target in config.directoryConfigs)
       ...unknownRuleMessages(
@@ -536,7 +545,7 @@ class ValidationSession {
       context: 'resolvedRuleConfigs',
       customRules: customRules,
     ),
-  ].forEach(_reporter.onConfigurationWarning);
+  ];
 
   /// If no skills were validated across the whole run, emit appropriate
   /// diagnostics and mark the session as failed.
@@ -783,11 +792,37 @@ class ValidationSession {
         err: generateBaseline ? StringBuffer() : null,
         quiet: quiet,
         printWarnings: printWarnings,
-      ).onSessionComplete(_results, customRules: customRules);
+      ).onSessionComplete(
+        _results,
+        customRules: customRules,
+        configNotifications: _configNotifications,
+      );
     } else {
-      _reporter.onSessionComplete(_results, customRules: customRules);
+      _reporter.onSessionComplete(
+        _results,
+        customRules: customRules,
+        configNotifications: _configNotifications,
+      );
     }
   }
+
+  /// The problems in [config], programmatic unknown rule names, and the ignore
+  /// files read so far, as warnings, since the session runs without the entries
+  /// they name.
+  List<ConfigNotification> get _configNotifications => [
+    for (final ConfigProblem problem in configProblemsOf(config))
+      ConfigNotification.fromProblem(problem, severity: AnalysisSeverity.warning),
+    for (final String message in _programmaticUnknownRuleWarnings)
+      ConfigNotification(severity: AnalysisSeverity.warning, message: message),
+    for (final MapEntry(key: String ignorePath, value: List<IgnoreProblem> problems)
+        in _ignores.loadProblems.entries)
+      for (final IgnoreProblem problem in problems)
+        ConfigNotification(
+          severity: AnalysisSeverity.warning,
+          message: problem.message,
+          file: ignorePath,
+        ),
+  ];
 
   /// Formats all accumulated validation results according to [format].
   String formatOutput({bool pretty = true}) {
@@ -825,6 +860,7 @@ class ValidationSession {
       encodeSarifResults(
         _results,
         customRules: customRules,
+        configNotifications: _configNotifications,
         pretty: pretty,
         toolVersion: toolVersion,
         rootDirectory: rootDirectory,

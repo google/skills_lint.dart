@@ -26,6 +26,9 @@
 ///           ]
 ///         }
 ///       },
+///       "invocations": [
+///         { "executionSuccessful": true }
+///       ],
 ///       "results": [
 ///         {
 ///           "ruleId": "description-too-long",
@@ -50,9 +53,11 @@ library;
 
 export 'sarif_artifact_location.dart';
 export 'sarif_driver.dart';
+export 'sarif_invocation.dart';
 export 'sarif_location.dart';
 export 'sarif_log.dart';
 export 'sarif_message.dart';
+export 'sarif_notification.dart';
 export 'sarif_physical_location.dart';
 export 'sarif_reporting_configuration.dart';
 export 'sarif_result.dart';
