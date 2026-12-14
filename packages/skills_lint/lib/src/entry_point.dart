@@ -266,47 +266,32 @@ void _writeConfigErrorsJson(List<ConfigProblem> problems, {required String fallb
 /// It names no rule, so it can't be disabled or ignored.
 const String _invalidConfigurationRuleId = 'invalid-configuration';
 
-/// Validates skills based on the provided configuration.
+/// Validates skills and writes diagnostics to standard output and error in
+/// [format] ([OutputFormat.text], [OutputFormat.json], or [OutputFormat.sarif]).
 ///
-/// This is the public entrypoint for executing skill validation and emitting
-/// formatted diagnostic output. When [format] is set to [OutputFormat.sarif] or
-/// [OutputFormat.json], structured output is written directly to standard output.
+/// Use [ValidationSession] directly ([ValidationSession.results],
+/// [ValidationSession.toJsonOutput], [ValidationSession.toSarifJson]) to read
+/// results without console output.
 ///
-/// Callers who need access to validation output without console emission should
-/// instantiate [ValidationSession] directly and query [ValidationSession.results]
-/// for the structured [ValidationResult]s, or [ValidationSession.toSarifJson] and
-/// [ValidationSession.toJsonOutput] for the serialized forms.
+/// * Targets and rules: [skillDirPaths] (multi-skill roots),
+///   [individualSkillPaths] (single skills), [config], [resolvedRuleConfigs]
+///   (and deprecated [resolvedRules]), and [customRules].
+/// * Output and execution: [format], [printWarnings], [quiet], and [fastFail]
+///   (stops on the first failing skill; cannot be combined with
+///   [generateBaseline]).
+/// * Baselines and writes: [generateBaseline] writes current errors to the
+///   ignore file, [ignoreFileOverride] overrides the ignore-file path, and
+///   [allowWrite] lists extra directories permitted for baseline writes beyond
+///   the scanned directories.
 ///
-/// [skillDirPaths] is a list of directories containing multiple skills.
-/// [individualSkillPaths] is a list of paths to individual skill directories.
-/// [resolvedRules] is a map of rule names to their severity overrides.
-/// [resolvedRuleConfigs] maps rule names to severity and parameter overrides.
-/// Each key that names no built-in rule is printed to standard error as a
-/// `Configuration warning:` line.
-/// [printWarnings] controls whether to print validation warnings.
-/// [fastFail] causes validation to stop after the first failing skill.
-/// Cannot be combined with [generateBaseline].
-/// [quiet] suppresses non-error/warning output.
-/// [generateBaseline] writes current errors to a baseline file instead of reporting them.
-/// [ignoreFileOverride] is an optional path to a baseline file to use.
-/// [allowWrite] lists directories that `--fix` and baseline writes may also
-/// land in beyond the scanned directories.
-/// [config] is the loaded configuration. Each entry in its
-/// [Configuration.parsingErrors], and each rule name in a [Configuration]
-/// built in code that names no built-in rule, is printed to standard error as
-/// a `Configuration warning:` line and does not make validation fail. The
-/// `skills_lint` command fails on [Configuration.parsingErrors], so a caller
-/// that must fail on a broken configuration checks that
-/// [Configuration.parsingErrors] is empty.
-/// [customRules] contains programmatically injected custom skill rule checks.
-/// [format] specifies the output format for diagnostics (`text`, `json`, `sarif`).
+/// Entries in [Configuration.parsingErrors] and unknown rule names in
+/// [resolvedRuleConfigs] or [config] print `Configuration warning:` lines to
+/// standard error without failing validation; callers that need the CLI's
+/// strict behavior should check that [Configuration.parsingErrors] is empty.
 ///
-/// Throws an [ArgumentError] if flags that are incompatible are used.
-///
-/// Returns a [Future] that resolves to `true` if all skills validated successfully
-/// (or if [generateBaseline] is `true`), and `false` if any validation failures
-/// were encountered. Is `false` whenever writing an ignore file fails or a
-/// write is refused because the target is outside the scanned directories.
+/// Throws an [ArgumentError] on incompatible flags. Returns `true` if all
+/// validations passed or if a baseline file was generated and written, `false`
+/// otherwise.
 Future<bool> validateSkills({
   List<String> skillDirPaths = const [],
   List<String> individualSkillPaths = const [],
@@ -348,8 +333,8 @@ Future<bool> validateSkills({
 /// [ValidationSession.reportConfigurationWarnings] reports configuration and
 /// unknown-rule warnings.
 ///
-/// Returns `true` if all validations passed (or if generating a baseline
-/// without a failed or refused write), `false` otherwise.
+/// Returns `true` if all validations passed or if a baseline file was
+/// generated and written, `false` otherwise.
 @visibleForTesting
 Future<bool> validateSkillsInternal({
   List<String> skillDirPaths = const [],
@@ -471,9 +456,9 @@ Future<bool> validateSkillsInternal({
   }
 
   if (generateBaseline) {
-    // A baseline run passes even with findings, unless a write failed or was
-    // refused.
-    return !writeFailedInSession(session);
+    // A baseline run passes even with findings, as long as every write
+    // succeeded.
+    return allWritesSucceededInSession(session);
   }
   return !session.anyFailed;
 }

@@ -156,15 +156,15 @@ void main() {
     });
 
     test(
-      'reports save failures via onBaselineFailed and sets saveFailed without throwing',
+      'reports save failures via onBaselineFailed and marks ignoreFileSavesSucceeded false without throwing',
       () async {
         final String unwritablePath = p.join(tempDir.path, 'missing-dir', 'baseline.json');
         final SessionIgnores store = createStore();
-        expect(store.saveFailed, isFalse);
+        expect(store.ignoreFileSavesSucceeded, isTrue);
 
         await store.save(unwritablePath, SkillsIgnores(skills: {}));
 
-        expect(store.saveFailed, isTrue);
+        expect(store.ignoreFileSavesSucceeded, isFalse);
         expect(reporter.baselineFailures, hasLength(1));
         expect(reporter.baselineFailures.single.path, equals(unwritablePath));
         expect(reporter.baselineFailures.single.error, isA<FileSystemException>());
@@ -426,7 +426,7 @@ void main() {
       await store.finishSkill(ignorePath: ignorePath, ignores: ignores);
 
       expect(store.writeRefused, isFalse);
-      expect(store.saveFailed, isFalse);
+      expect(store.ignoreFileSavesSucceeded, isTrue);
       expect(reporter.writeRefusals, isEmpty);
       final IgnoresLoad reloaded = await SkillsIgnoresStorage().load(ignorePath);
       expect(reloaded.ignores.skills.keys, ['foo']);
