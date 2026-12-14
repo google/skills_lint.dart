@@ -10,8 +10,8 @@ import 'models/validation_error.dart';
 ///
 /// Kept internal to the package.
 abstract class FixableRule extends SkillRule {
-  /// Returns [SkillContext.rawContent] of [context] with this rule's
-  /// diagnostics fixed, or unchanged when there is nothing to fix.
+  /// Rewrites [SkillContext.rawContent] of [context] to clear this rule's
+  /// diagnostics, or leaves it unchanged when there is nothing to fix.
   ///
   /// Findings whose [ValidationError.subject] is in [ignoredSubjects] stay
   /// unchanged.
