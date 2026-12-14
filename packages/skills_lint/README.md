@@ -166,9 +166,8 @@ If no directory is specified, it automatically checks `.claude/skills` and `.age
   - `text` (default): human-readable terminal output.
   - `json`: a machine-readable JSON array of validation results.
   - `sarif`: a SARIF 2.1.0 document for CI and GitHub Code Scanning, including
-    configuration and ignore file errors (see the
-    [SARIF primer](documentation/knowledge/sarif_primer.md#configuration-notifications)
-    and [Recipe: GitHub Code Scanning](#recipe-github-code-scanning-sarif)).
+    configuration and ignore file errors. See
+    [Recipe: GitHub Code Scanning](#recipe-github-code-scanning-sarif).
 
   Diagnostics go to standard output in every format, so redirect them to a
   file to capture a report: `skills_lint --format=sarif > skills-lint.sarif`.
