@@ -44,9 +44,11 @@ class SarifRun {
 
   /// Converts this run to a JSON map.
   Map<String, Object?> toJson() => {
-    keyTool: tool.toJson(),
+    // Emit run status and findings before the static rule catalog so a reader
+    // inspecting the SARIF file sees configuration errors and results first.
     if (invocations.isNotEmpty) keyInvocations: invocations.map((i) => i.toJson()).toList(),
-    if (originalUriBaseIds != null) keyOriginalUriBaseIds: originalUriBaseIds,
     keyResults: results.map((r) => r.toJson()).toList(),
+    if (originalUriBaseIds != null) keyOriginalUriBaseIds: originalUriBaseIds,
+    keyTool: tool.toJson(),
   };
 }

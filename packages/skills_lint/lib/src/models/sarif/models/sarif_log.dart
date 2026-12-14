@@ -15,14 +15,14 @@ import 'sarif_run.dart';
 ///   "version": "2.1.0",
 ///   "runs": [
 ///     {
+///       "results": [],
 ///       "tool": {
 ///         "driver": {
 ///           "name": "skills_lint",
 ///           "informationUri": "https://github.com/google/skills_lint.dart",
 ///           "rules": []
 ///         }
-///       },
-///       "results": []
+///       }
 ///     }
 ///   ]
 /// }

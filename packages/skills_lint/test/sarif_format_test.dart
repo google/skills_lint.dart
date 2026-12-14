@@ -116,6 +116,22 @@ void main() {
       expect(region[SourceRegion.keyEndColumn], equals(5));
     });
 
+    test('SarifRun serializes invocations and results before tool metadata', () {
+      const run = SarifRun(
+        tool: SarifTool(driver: SarifDriver()),
+        invocations: [SarifInvocation(executionSuccessful: false)],
+        originalUriBaseIds: {'%SRCROOT%': <String, Object?>{}},
+      );
+
+      final decoded = jsonDecode(jsonEncode(run.toJson())) as Map<String, Object?>;
+      expect(decoded.keys.toList(), [
+        SarifRun.keyInvocations,
+        SarifRun.keyResults,
+        SarifRun.keyOriginalUriBaseIds,
+        SarifRun.keyTool,
+      ]);
+    });
+
     test('SarifDriver serializes optional fields and omits null or empty fields', () {
       const full = SarifDriver(
         name: 'custom_linter',
