@@ -1,0 +1,47 @@
+# Released CHANGELOG sections stay as published unless the pull request carries
+# the `skip-changelog-check` label. Kept in its own workflow so adding or
+# removing a label re-runs only this check instead of the full test matrix.
+
+name: Released changelog
+
+permissions: {}
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: released-changelog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  released_changelog:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Override label active
+        if: contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')
+        run: >-
+          echo "Skipping released CHANGELOG check: pull request carries the
+          'skip-changelog-check' label."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
+        with:
+          sdk: stable
+      - if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
+        working-directory: packages/skills_lint
+        run: dart pub get
+      - name: Check that released CHANGELOG sections are unchanged
+        if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
+        working-directory: packages/skills_lint
+        env:
+          CHANGELOG_BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$CHANGELOG_BASE_REF"
+          dart test repo_test/changelog_convention_test.dart

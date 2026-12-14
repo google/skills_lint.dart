@@ -666,6 +666,8 @@ void defineCliTests() {
       );
     });
 
+    _defineFailedIgnoreSaveTests(() => tempDir);
+
     test('exits with 0 and suppresses success messages if --quiet is passed', () async {
       final Directory skillDir = await Directory('${tempDir.path}/valid-skill').create();
       await File(
@@ -2274,6 +2276,95 @@ skills_lint:
       await process.shouldExit(64);
 
       expect(stdoutString, isEmpty);
+    });
+  });
+}
+
+/// Defines CLI tests for exit codes and output when saving an ignore or
+/// baseline file fails.
+void _defineFailedIgnoreSaveTests(Directory Function() getTempDir) {
+  group('failed ignore and baseline saves', () {
+    test(
+      '--generate-baseline exits 1 and keeps machine output valid when saving the baseline fails',
+      () async {
+        final Directory skillDir = await createDummySkill(
+          getTempDir(),
+          name: 'my-skill',
+          skillContent: '${buildFrontmatter(name: 'Wrong_Name', description: 'A skill.')}\nBody\n',
+        );
+        // A directory at the target path causes File.writeAsString to throw
+        // FileSystemException on POSIX and Windows.
+        final String blockedIgnorePath = p.join(skillDir.path, defaultIgnoreFileName);
+        Directory(blockedIgnorePath).createSync();
+
+        for (final format in const ['text', 'json', 'sarif']) {
+          final TestProcess process = await startCli([
+            '--ignore-config',
+            '-s',
+            skillDir.path,
+            '--generate-baseline',
+            '--format=$format',
+          ]);
+          final Future<String> stdoutFuture = process.stdoutStream().join('\n');
+          final Future<String> stderrFuture = process.stderrStream().join('\n');
+          final String stdout = await stdoutFuture;
+          final String stderr = await stderrFuture;
+          printOnFailure('format=$format\nstdout:\n$stdout\nstderr:\n$stderr');
+
+          await process.shouldExit(1);
+          expect(
+            stderr,
+            contains("failed to generate baseline file at '$blockedIgnorePath'"),
+            reason: 'stderr for --format=$format should report the failed baseline save.',
+          );
+          if (format == 'json') {
+            expect(jsonDecode(stdout), isA<List<Object?>>(), reason: 'stdout:\n$stdout');
+          } else if (format == 'sarif') {
+            expect(sarifInvocation(stdout), isA<Map<String, Object?>>());
+          }
+        }
+      },
+    );
+
+    test('--fix exits 1 when saving the ignore file after a skill rename fails', () async {
+      final pkgDir = Directory(p.join(getTempDir().path, 'test_pkg'))..createSync(recursive: true);
+      File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
+      final skillsDir = Directory(p.join(pkgDir.path, 'skills'))..createSync(recursive: true);
+      await createDummySkill(
+        skillsDir,
+        name: 'dart-test-pkg-setup',
+        skillContent:
+            '${buildFrontmatter(name: 'dart-test-pkg-setup', description: 'Setup skill.')}\nBody\n',
+      );
+      final ignoreFile = File(p.join(skillsDir.path, defaultIgnoreFileName));
+      final String originalIgnores = jsonEncode({
+        SkillsIgnores.skillsKey: {
+          'dart-test-pkg-setup': [
+            {IgnoreEntry.ruleIdKey: 'check-relative-paths', IgnoreEntry.fileNameKey: 'SKILL.md'},
+          ],
+        },
+      });
+      ignoreFile.writeAsStringSync(originalIgnores);
+      makeFileReadOnly(ignoreFile.path);
+
+      final TestProcess process = await startCli([
+        '--ignore-config',
+        '-d',
+        skillsDir.path,
+        '--published-skill-name',
+        '--fix',
+      ]);
+      final Future<String> stdoutFuture = process.stdoutStream().join('\n');
+      final Future<String> stderrFuture = process.stderrStream().join('\n');
+      final String stdout = await stdoutFuture;
+      final String stderr = await stderrFuture;
+      printOnFailure('stdout:\n$stdout\nstderr:\n$stderr');
+
+      await process.shouldExit(1);
+      expect(stdout, contains('Renamed skill directory: dart-test-pkg-setup -> test-pkg-setup'));
+      expect(stdout, contains(TextReporter.skillIsValidMsg));
+      expect(stderr, contains("failed to generate baseline file at '${ignoreFile.path}'"));
+      expect(ignoreFile.readAsStringSync(), equals(originalIgnores));
     });
   });
 }

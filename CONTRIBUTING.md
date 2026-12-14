@@ -251,6 +251,6 @@ Change only the `-wip` section. Released sections stay as published,
 including the flat sections that have no headings.
 `packages/skills_lint/repo_test/changelog_convention_test.dart` checks the
 headings. The `released_changelog` job in
-`.github/workflows/skills_lint_workflow.yaml` runs it with
-`CHANGELOG_BASE_REF` set, so that it also checks that no released section
-changes.
+`.github/workflows/released_changelog.yaml` runs it with `CHANGELOG_BASE_REF`
+set so that no released section changes unless the pull request carries the
+`skip-changelog-check` label.

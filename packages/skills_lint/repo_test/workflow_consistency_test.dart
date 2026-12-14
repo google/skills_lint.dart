@@ -60,8 +60,6 @@ const Map<String, String> _ciOnlyCommands = {
   'dart pub downgrade': 'CI lower-bound dependency resolution.',
   'dart run example/main.dart': 'CI example smoke run.',
   'dart run example/api_boundary_runner/bin/main.dart': 'CI public API boundary smoke run.',
-  'dart test repo_test/changelog_convention_test.dart':
-      'CI PR-base changelog check (covered locally by `dart test repo_test`).',
   'dart test --coverage=coverage': 'CI coverage collection.',
   'dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib':
       'CI LCOV coverage formatting.',
