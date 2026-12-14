@@ -4,6 +4,10 @@
 
 - `--format=sarif` lists configuration and ignore file errors in `runs[].invocations[].toolConfigurationNotifications`, with file and line/column when known. On a fatal configuration error, stdout holds a SARIF log with `executionSuccessful: false` and no results instead of being empty.
 
+### Bug fixes
+
+- Malformed `rules`, `directories`, and `individual_skills` sections in `skills_lint.yaml` (empty values, wrong types, or entries that are not maps with `path`) now report configuration errors instead of being ignored. [#256](https://github.com/google/skills_lint.dart/issues/256)
+
 ## 0.5.5
 
 ### New rules
