@@ -71,6 +71,60 @@ void main() {
     },
   );
 
+  test('validateSkills returns false when generateBaseline fails to save', () async {
+    await withTempDir((tempDir) async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'a-skill',
+        skillContent: '${buildFrontmatter(name: 'Bad_A', description: 'Invalid name.')}\n# A\n',
+      );
+      // Placing a directory at the target ignore-file path fails
+      // File.writeAsString with FileSystemException on POSIX and Windows.
+      final String blockedIgnorePath = p.join(skillDir.path, defaultIgnoreFileName);
+      Directory(blockedIgnorePath).createSync();
+
+      final err = CapturedOutput();
+      final bool individualSuccess = await IOOverrides.runZoned(
+        () => validateSkills(
+          individualSkillPaths: [skillDir.path],
+          generateBaseline: true,
+          quiet: true,
+        ),
+        stderr: () => err,
+      );
+      expect(
+        individualSuccess,
+        isFalse,
+        reason: 'validateSkills must return false when saving the baseline file fails.',
+      );
+      expect(
+        err.buffer.toString(),
+        contains("failed to generate baseline file at '$blockedIgnorePath'"),
+      );
+
+      final String missingParentIgnorePath = p.join(tempDir.path, 'missing-dir', 'baseline.json');
+      final rootErr = CapturedOutput();
+      final bool rootSuccess = await IOOverrides.runZoned(
+        () => validateSkills(
+          skillDirPaths: [tempDir.path],
+          ignoreFileOverride: missingParentIgnorePath,
+          generateBaseline: true,
+          quiet: true,
+        ),
+        stderr: () => rootErr,
+      );
+      expect(
+        rootSuccess,
+        isFalse,
+        reason: 'validateSkills must return false when a root baseline file cannot be saved.',
+      );
+      expect(
+        rootErr.buffer.toString(),
+        contains("failed to generate baseline file at '$missingParentIgnorePath'"),
+      );
+    });
+  });
+
   test('Validator skips disabled rules', () async {
     await withTempDir((tempDir) async {
       final Directory skillDir = await createDummySkill(

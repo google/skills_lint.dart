@@ -54,9 +54,15 @@ class SessionIgnores {
   /// Ignore files that [save] refused to write.
   final Set<String> _refusedPaths = {};
 
+  bool _saveFailed = false;
+
   /// Whether [save] refused to write an ignore file because the file is
   /// outside a [WriteBoundary] recorded for it.
   bool get writeRefused => _refusedPaths.isNotEmpty;
+
+  /// Whether [save] failed to write an ignore file because of a
+  /// [FileSystemException].
+  bool get saveFailed => _saveFailed;
 
   /// Problems found when loading ignore files, keyed by the path each file
   /// was loaded from.
@@ -153,7 +159,7 @@ class SessionIgnores {
   ///
   /// Writes the file regardless of earlier load problems so regenerating a
   /// baseline always works. Reports write failures via
-  /// [Reporter.onBaselineFailed] without rethrowing.
+  /// [Reporter.onBaselineFailed] and sets [saveFailed] without rethrowing.
   ///
   /// Refuses to write, and reports only the refusal, when [ignorePath] is
   /// outside any [WriteBoundary] recorded for it by [loadForTarget].
@@ -177,6 +183,7 @@ class SessionIgnores {
       await SkillsIgnoresStorage().save(ignorePath, ignores);
       _ignoreFiles.recordOnDisk(ignorePath);
     } on FileSystemException catch (e) {
+      _saveFailed = true;
       reporter.onBaselineFailed(ignorePath, e);
     }
   }

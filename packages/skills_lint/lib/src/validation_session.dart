@@ -215,16 +215,19 @@ class ValidationSession {
   /// [WriteBoundary].
   bool _fixWriteRefused = false;
 
-  bool get _writeRefused => _fixWriteRefused || _ignores.writeRefused;
+  /// Whether any `--fix` or ignore-file write failed or was refused by a
+  /// [WriteBoundary].
+  bool get _writeFailed =>
+      _fixWriteFailed || _fixWriteRefused || _ignores.writeRefused || _ignores.saveFailed;
 
   /// Whether any recorded result has an unignored error.
   ///
   /// Every failure path records a result with an unignored error, except a
-  /// `--fix` write failure, which [_fixWriteFailed] tracks separately, and a
-  /// refused write, which [_writeRefused] tracks.
+  /// `--fix` or ignore-file write failure or refusal, which [_writeFailed]
+  /// tracks.
   bool get _hasInvalidResult => _results.any((ValidationResult result) => !result.isValid);
 
-  bool get anyFailed => _hasInvalidResult || _fixWriteFailed || _writeRefused;
+  bool get anyFailed => _hasInvalidResult || _writeFailed;
   bool get anySkillsValidated => _validatedSkills.isNotEmpty;
 
   /// Records a synthetic [Validator.pathDoesNotExist] error result in
@@ -936,10 +939,10 @@ class ValidationSession {
   }
 }
 
-/// Whether [session] refused a write or rename because it fell outside a
-/// [WriteBoundary].
+/// Whether [session] failed or refused to write a file during `--fix` or an
+/// ignore-file save.
 @internal
-bool writeRefusedInSession(ValidationSession session) => session._writeRefused;
+bool writeFailedInSession(ValidationSession session) => session._writeFailed;
 
 class _ValidatedSkill {
   const _ValidatedSkill({

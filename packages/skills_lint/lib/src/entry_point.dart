@@ -304,9 +304,9 @@ const String _invalidConfigurationRuleId = 'invalid-configuration';
 /// Throws an [ArgumentError] if flags that are incompatible are used.
 ///
 /// Returns a [Future] that resolves to `true` if all skills validated successfully
-/// (or if [generateBaseline] is true), and `false` if any validation failures
-/// were encountered. Is `false` whenever a write was refused because it would
-/// land outside the directories being scanned.
+/// (or if [generateBaseline] is `true`), and `false` if any validation failures
+/// were encountered. Is `false` whenever writing an ignore file fails or a
+/// write is refused because the target is outside the scanned directories.
 Future<bool> validateSkills({
   List<String> skillDirPaths = const [],
   List<String> individualSkillPaths = const [],
@@ -349,7 +349,7 @@ Future<bool> validateSkills({
 /// unknown-rule warnings.
 ///
 /// Returns `true` if all validations passed (or if generating a baseline
-/// without a refused write), `false` otherwise.
+/// without a failed or refused write), `false` otherwise.
 @visibleForTesting
 Future<bool> validateSkillsInternal({
   List<String> skillDirPaths = const [],
@@ -471,8 +471,9 @@ Future<bool> validateSkillsInternal({
   }
 
   if (generateBaseline) {
-    // A baseline run passes even with findings, unless a write was refused.
-    return !writeRefusedInSession(session);
+    // A baseline run passes even with findings, unless a write failed or was
+    // refused.
+    return !writeFailedInSession(session);
   }
   return !session.anyFailed;
 }
