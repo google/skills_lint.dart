@@ -505,7 +505,11 @@ void _defineWithinSkillTests() {
     late Directory skillDir;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('within_skill_test.');
+      // Resolve tempDir once so Windows 8.3 short names (RUNNER~1) and macOS
+      // /var -> /private/var symlinks match resolved target paths across OSes.
+      tempDir = Directory(
+        (await Directory.systemTemp.createTemp('within_skill_test.')).resolveSymbolicLinksSync(),
+      );
       skillDir = await _createPackage(tempDir);
     });
 
@@ -677,9 +681,7 @@ void _defineWithinSkillTests() {
       test('reports a file symlink whose target resolves outside the skill', () async {
         final String linkPath = p.join(skillDir.path, 'references', 'escape.md');
         Link(linkPath).createSync(p.join('..', '..', '..', 'RULES.md'));
-        final String realRulesPath = File(
-          p.join(tempDir.path, 'RULES.md'),
-        ).resolveSymbolicLinksSync();
+        final String rulesPath = p.join(tempDir.path, 'RULES.md');
 
         final List<ValidationError> errors = await lint('references/escape.md', withinSkill: true);
 
@@ -694,7 +696,7 @@ void _defineWithinSkillTests() {
           error.message,
           allOf(
             startsWith('$_outside: references/escape.md (resolves through a symlink to '),
-            contains(realRulesPath),
+            contains(rulesPath),
             endsWith('replace the symlink with a copy inside the skill directory.'),
           ),
         );
@@ -715,8 +717,6 @@ void _defineWithinSkillTests() {
         // Create the target directory before the link so Windows creates a
         // directory symlink.
         Link(p.join(skillDir.path, 'external-refs')).createSync(p.join('..', '..', 'shared'));
-        final String realDocPath = externalDoc.resolveSymbolicLinksSync();
-        final String realDirPath = externalDir.resolveSymbolicLinksSync();
 
         final List<ValidationError> fileErrors = await lint(
           'external-refs/doc.md',
@@ -727,7 +727,7 @@ void _defineWithinSkillTests() {
           fileErrors.single.message,
           allOf(
             startsWith('$_outside: external-refs/doc.md (resolves through a symlink to '),
-            contains(realDocPath),
+            contains(externalDoc.path),
           ),
         );
 
@@ -737,7 +737,7 @@ void _defineWithinSkillTests() {
           dirErrors.single.message,
           allOf(
             startsWith('$_outside: external-refs/ (resolves through a symlink to '),
-            contains(realDirPath),
+            contains(externalDir.path),
           ),
         );
 
