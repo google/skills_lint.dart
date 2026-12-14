@@ -4,6 +4,10 @@
 
 - `--format=sarif` lists configuration and ignore file errors in `runs[].invocations[].toolConfigurationNotifications`, with file and line/column when known. On a fatal configuration error, stdout holds a SARIF log with `executionSuccessful: false` and no results instead of being empty.
 
+### Bug fixes
+
+- Failing to save an ignore or baseline file now fails the run (exits `1`, and `validateSkills` returns `false`) instead of exiting `0`, covering both `--generate-baseline` and ignore-file updates after a `--fix` directory rename. [#258](https://github.com/google/skills_lint.dart/issues/258)
+
 ## 0.5.5
 
 ### New rules
