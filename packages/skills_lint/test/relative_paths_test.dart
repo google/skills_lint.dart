@@ -749,6 +749,61 @@ void _defineWithinSkillTests() {
         );
       });
 
+      test('resolves a directory symlink before a following .. segment', () async {
+        final Directory outsideSub = await Directory(
+          p.join(tempDir.path, 'outside', 'sub'),
+        ).create(recursive: true);
+        final outsideSecret = File(p.join(tempDir.path, 'outside', 'secret.md'))
+          ..writeAsStringSync('Outside secret');
+        // Decoy file inside the skill at the lexically normalized path
+        // (`secret.md`), while the OS resolves `escape-dir/../secret.md` to
+        // `outside/secret.md`.
+        File(p.join(skillDir.path, 'secret.md')).writeAsStringSync('Decoy');
+        // Create outside/sub before the link so Windows creates a directory
+        // symlink.
+        Link(p.join(skillDir.path, 'escape-dir')).createSync(outsideSub.path);
+
+        final List<ValidationError> decoyErrors = await lint(
+          'escape-dir/../secret.md',
+          withinSkill: true,
+        );
+        expect(decoyErrors, hasLength(1));
+        expect(
+          decoyErrors.single.message,
+          allOf(
+            startsWith('$_outside: escape-dir/../secret.md (resolves through a symlink to '),
+            contains(outsideSecret.path),
+          ),
+        );
+
+        final List<ValidationError> encodedErrors = await lint(
+          'escape-dir%2F..%2Fsecret.md',
+          withinSkill: true,
+        );
+        expect(encodedErrors, hasLength(1));
+        expect(
+          encodedErrors.single.message,
+          allOf(
+            startsWith('$_outside: escape-dir%2F..%2Fsecret.md (resolves through a symlink to '),
+            contains(outsideSecret.path),
+          ),
+        );
+
+        // Without a decoy file, report as outside rather than missing.
+        final List<ValidationError> noDecoyErrors = await lint(
+          'escape-dir/../other.md',
+          withinSkill: true,
+        );
+        expect(noDecoyErrors, hasLength(1));
+        expect(
+          noDecoyErrors.single.message,
+          allOf(
+            startsWith('$_outside: escape-dir/../other.md (resolves through a symlink to '),
+            contains(p.join(tempDir.path, 'outside', 'other.md')),
+          ),
+        );
+      });
+
       test('reports a chain of symlinks that ends outside the skill', () async {
         Link(
           p.join(skillDir.path, 'references', 'escape.md'),

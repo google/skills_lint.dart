@@ -71,14 +71,23 @@ class RelativePathsRule extends SkillRule {
 
     final String skillPath = absolute(normalize(context.directory.path));
     final String skillDirName = basename(context.directory.path);
-    final _SymlinkResolution? realSkill = withinSkill ? _resolveRealPath(skillPath) : null;
+    String? realSkillPath;
+    String? skillResolutionError;
+    if (withinSkill) {
+      try {
+        realSkillPath = resolveSymlinks(skillPath);
+      } on FileSystemException catch (e) {
+        skillResolutionError = _fileSystemErrorReason(e);
+      }
+    }
 
     for (final link in links) {
       final ValidationError? error = _validateLink(
         link,
         skillDirName: skillDirName,
         skillPath: skillPath,
-        realSkill: realSkill,
+        realSkillPath: realSkillPath,
+        skillResolutionError: skillResolutionError,
       );
       if (error != null) {
         errors.add(error);
@@ -92,16 +101,19 @@ class RelativePathsRule extends SkillRule {
     RelativeSkillLink link, {
     required String skillDirName,
     required String skillPath,
-    required _SymlinkResolution? realSkill,
+    required String? realSkillPath,
+    required String? skillResolutionError,
   }) {
     final String path = link.written;
     final String resolvedPath = absolute(normalize(join(skillPath, link.filePath)));
-    if (realSkill != null) {
+    if (withinSkill) {
       final ValidationError? boundaryError = _checkWithinSkill(
         path: path,
         resolvedPath: resolvedPath,
+        rawTargetPath: join(skillPath, link.decodedFilePath),
         skillPath: skillPath,
-        realSkill: realSkill,
+        realSkillPath: realSkillPath,
+        skillResolutionError: skillResolutionError,
         region: link.region,
       );
       if (boundaryError != null) {
@@ -124,43 +136,37 @@ class RelativePathsRule extends SkillRule {
   ValidationError? _checkWithinSkill({
     required String path,
     required String resolvedPath,
+    required String rawTargetPath,
     required String skillPath,
-    required _SymlinkResolution realSkill,
+    required String? realSkillPath,
+    required String? skillResolutionError,
     required SourceRegion region,
   }) {
     if (!isAtOrWithin(skillPath, resolvedPath)) {
       return _outsideSkillError(path: path, resolvedPath: resolvedPath, region: region);
     }
-    return switch (realSkill) {
-      _UnresolvableSymlink(:final String reason) => _unresolvableSymlinkError(
+    if (skillResolutionError != null) {
+      return _unresolvableSymlinkError(path: path, reason: skillResolutionError, region: region);
+    }
+    final String realTarget;
+    try {
+      realTarget = resolveSymlinks(rawTargetPath);
+    } on FileSystemException catch (e) {
+      return _unresolvableSymlinkError(
         path: path,
-        reason: reason,
+        reason: _fileSystemErrorReason(e),
         region: region,
-      ),
-      _ResolvedSymlinkPath(path: final String realSkillPath) => switch (_resolveRealPath(
-        resolvedPath,
-      )) {
-        _UnresolvableSymlink(:final String reason) => _unresolvableSymlinkError(
-          path: path,
-          reason: reason,
-          region: region,
-        ),
-        _ResolvedSymlinkPath(path: final String realTarget)
-            when !isAtOrWithin(realSkillPath, realTarget) =>
-          _symlinkOutsideSkillError(path: path, resolvedPath: realTarget, region: region),
-        _ResolvedSymlinkPath() => null,
-      },
-    };
+      );
+    }
+    if (!isAtOrWithin(realSkillPath!, realTarget)) {
+      return _symlinkOutsideSkillError(path: path, resolvedPath: realTarget, region: region);
+    }
+    return null;
   }
 
-  static _SymlinkResolution _resolveRealPath(String path) {
-    try {
-      return _ResolvedSymlinkPath(resolveSymlinks(path));
-    } on FileSystemException catch (e) {
-      final String? osMessage = e.osError?.message;
-      final String reason = osMessage != null && osMessage.isNotEmpty ? osMessage : e.message;
-      return _UnresolvableSymlink(reason);
-    }
+  static String _fileSystemErrorReason(FileSystemException error) {
+    final String? osMessage = error.osError?.message;
+    return osMessage != null && osMessage.isNotEmpty ? osMessage : error.message;
   }
 
   ValidationError _missingFileError({
@@ -276,23 +282,6 @@ class RelativePathsRule extends SkillRule {
       region: region,
     );
   }
-}
-
-@immutable
-sealed class _SymlinkResolution {
-  const _SymlinkResolution();
-}
-
-final class _ResolvedSymlinkPath extends _SymlinkResolution {
-  const _ResolvedSymlinkPath(this.path);
-
-  final String path;
-}
-
-final class _UnresolvableSymlink extends _SymlinkResolution {
-  const _UnresolvableSymlink(this.reason);
-
-  final String reason;
 }
 
 /// Looks for a near-miss sibling **file** next to the missing

@@ -79,6 +79,20 @@ void _defineRewriteAndHelperTests() {
       );
     });
 
+    test('keeps dot segments intact in decodedFilePath for segment-by-segment resolution', () {
+      for (final destination in [
+        'escape_dir/../secret.md#top',
+        'escape_dir/../secret.md?v=1',
+        // CommonMark unescapes `\.` to `.`, so `\\` is needed for a literal `\`.
+        r'escape_dir\\..\secret.md',
+        'escape_dir%2F..%2Fsecret.md#top',
+      ]) {
+        final link = classify(destination) as RelativeSkillLink;
+        expect(link.filePath, 'secret.md', reason: destination);
+        expect(link.decodedFilePath, 'escape_dir/../secret.md', reason: destination);
+      }
+    });
+
     test('classifies URLs, anchors and empty links as external', () {
       for (final destination in ['https://dart.dev', '#steps', '']) {
         expect(classify(destination), isA<ExternalSkillLink>(), reason: destination);
