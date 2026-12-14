@@ -95,8 +95,8 @@ void main() {
       reason:
           'A released section of CHANGELOG.md differs from the one at $ref. '
           'Change only the -wip section. Released sections stay as published, '
-          'whitespace included. Add the "override: released changelog" label to '
-          'the pull request if the edit is intentional.',
+          'whitespace included. Add the "skip-changelog-check" label to the '
+          'pull request if the edit is intentional.',
     );
   });
 }

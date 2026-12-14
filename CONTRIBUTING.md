@@ -253,4 +253,4 @@ including the flat sections that have no headings.
 headings. The `released_changelog` job in
 `.github/workflows/released_changelog.yaml` runs it with `CHANGELOG_BASE_REF`
 set so that no released section changes unless the pull request carries the
-`override: released changelog` label.
+`skip-changelog-check` label.

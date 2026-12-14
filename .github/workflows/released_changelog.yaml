@@ -1,6 +1,6 @@
 # Released CHANGELOG sections stay as published unless the pull request carries
-# the `override: released changelog` label. Kept in its own workflow so adding
-# or removing a label re-runs only this check instead of the full test matrix.
+# the `skip-changelog-check` label. Kept in its own workflow so adding or
+# removing a label re-runs only this check instead of the full test matrix.
 
 name: Released changelog
 
@@ -25,22 +25,22 @@ jobs:
         working-directory: packages/skills_lint
     steps:
       - name: Override label active
-        if: "contains(github.event.pull_request.labels.*.name, 'override: released changelog')"
+        if: contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')
         run: >-
           echo "Skipping released CHANGELOG check: pull request carries the
-          'override: released changelog' label."
+          'skip-changelog-check' label."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: "!contains(github.event.pull_request.labels.*.name, 'override: released changelog')"
+        if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
         with:
           persist-credentials: false
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        if: "!contains(github.event.pull_request.labels.*.name, 'override: released changelog')"
+        if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
         with:
           sdk: stable
-      - if: "!contains(github.event.pull_request.labels.*.name, 'override: released changelog')"
+      - if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
         run: dart pub get
       - name: Check that released CHANGELOG sections are unchanged
-        if: "!contains(github.event.pull_request.labels.*.name, 'override: released changelog')"
+        if: "!contains(github.event.pull_request.labels.*.name, 'skip-changelog-check')"
         env:
           CHANGELOG_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
