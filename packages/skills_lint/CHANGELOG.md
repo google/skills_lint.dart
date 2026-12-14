@@ -6,6 +6,7 @@
 
 ### Bug fixes
 
+- Failing to save an ignore or baseline file now fails the run (exits `1`, and `validateSkills` returns `false`) instead of exiting `0`, covering both `--generate-baseline` and ignore-file updates after a `--fix` directory rename. [#258](https://github.com/google/skills_lint.dart/issues/258)
 - Malformed `rules`, `directories`, and `individual_skills` sections in `skills_lint.yaml` (empty values, wrong types, or entries that are not maps with `path`) now report configuration errors instead of being ignored. [#256](https://github.com/google/skills_lint.dart/issues/256)
 
 ## 0.5.5

@@ -389,3 +389,22 @@ Map<String, Object?> sarifInvocation(String sarifJson) {
   }
   fail('Expected one SARIF run with one invocation, got: $sarifJson');
 }
+
+/// Marks the file at [path] read-only on POSIX and Windows and restores write
+/// permission in [addTearDown].
+void makeFileReadOnly(String path) {
+  final ProcessResult setResult = Platform.isWindows
+      ? Process.runSync('attrib', ['+R', path])
+      : Process.runSync('chmod', ['444', path]);
+  if (setResult.exitCode != 0) {
+    throw StateError('Failed to make $path read-only: ${setResult.stderr}');
+  }
+  addTearDown(() {
+    final ProcessResult clearResult = Platform.isWindows
+        ? Process.runSync('attrib', ['-R', path])
+        : Process.runSync('chmod', ['644', path]);
+    if (clearResult.exitCode != 0) {
+      throw StateError('Failed to restore write permission on $path: ${clearResult.stderr}');
+    }
+  });
+}

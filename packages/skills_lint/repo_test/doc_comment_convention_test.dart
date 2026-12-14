@@ -35,44 +35,13 @@ void main() {
 
   test('no doc comment starts with "Returns"', () {
     final List<ConventionViolation> violations = [
-      for (final Source source in sources)
-        if (!_shouldBeFixed.containsKey(source.path)) ...findLeadingReturns(source),
+      for (final Source source in sources) ...findLeadingReturns(source),
     ];
     expectNoViolations(violations, fix: _fix);
-  });
-
-  test('each file in the allowlist has exactly its listed count', () {
-    final Map<String, int> counts = {
-      for (final Source source in sources) source.path: findLeadingReturns(source).length,
-    };
-    final List<String> mismatches = [
-      for (final MapEntry(key: path, value: listed) in _shouldBeFixed.entries)
-        if ((counts[path] ?? 0) != listed) '$path: listed $listed, found ${counts[path] ?? 0}',
-    ];
-    expect(
-      mismatches,
-      isEmpty,
-      reason:
-          'Fix new violations in these files. When the count drops, lower it, '
-          'and once it reaches 0, remove it from the allowlist.',
-    );
   });
 }
 
 const List<String> _scannedDirectories = ['lib', '../../release/lib', 'repo_test'];
-
-/// The number of leading "Returns" in each file that still has some.
-/// Shrink-only.
-///
-/// The multi-pass `--fix` work is rewriting these files, so they are left
-/// alone to avoid merge conflicts.
-// TODO(reidbaker): https://github.com/google/skills_lint.dart/issues/146
-// remove once the multi-pass --fix stack lands.
-const Map<String, int> _shouldBeFixed = {
-  'lib/src/fixable_rule.dart': 1,
-  'lib/src/rules/trailing_whitespace_rule.dart': 1,
-  'lib/src/validator.dart': 1,
-};
 
 const String _fix =
     'Start the doc comment with a noun phrase that names the result, or with a '

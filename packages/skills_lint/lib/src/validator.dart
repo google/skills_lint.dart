@@ -111,7 +111,7 @@ class Validator {
   final Map<String, RuleConfig> _ruleConfigs;
   final List<SkillRule> _rules;
 
-  /// Returns the rules used by this validator.
+  /// The rules used by this validator.
   List<SkillRule> get rules => _rules;
 
   /// Whether the configuration lets `--fix` run the fix of the rule named

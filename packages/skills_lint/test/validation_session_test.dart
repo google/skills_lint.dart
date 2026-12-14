@@ -440,6 +440,91 @@ void main() {
       expect(File(ignorePath).existsSync(), isFalse);
     });
 
+    test('marks the session failed when saving a baseline fails for a valid skill', () async {
+      final Directory skillDir = await createDummySkill(
+        tempDir,
+        name: 'baseline-skill',
+        skillContent: '${buildFrontmatter(name: 'baseline-skill')}\n# Skill\n',
+      );
+      // Placing a directory at the target ignore-file path fails
+      // File.writeAsString with FileSystemException on POSIX and Windows.
+      final String ignorePath = p.join(skillDir.path, defaultIgnoreFileName);
+      Directory(ignorePath).createSync();
+
+      final err = CapturedOutput();
+      late final ValidationSession session;
+      late final bool shouldContinue;
+      await IOOverrides.runZoned(() async {
+        session = createTestSession(generateBaseline: true);
+        shouldContinue = await session.processIndividualSkill(skillDir.path);
+      }, stderr: () => err);
+
+      expect(shouldContinue, isTrue);
+      expect(session.anySkillsValidated, isTrue);
+      expect(session.results.single.isValid, isTrue);
+      expect(
+        session.anyFailed,
+        isTrue,
+        reason: 'Failed baseline save must mark the session failed.',
+      );
+      expect(err.buffer.toString(), contains("failed to generate baseline file at '$ignorePath'"));
+    });
+
+    test('marks the session failed when saving a rename-updated ignore file fails', () async {
+      final pkgDir = Directory(p.join(tempDir.path, 'test_pkg'))..createSync(recursive: true);
+      File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');
+      final skillsDir = Directory(p.join(pkgDir.path, 'skills'))..createSync(recursive: true);
+      await createDummySkill(
+        skillsDir,
+        name: 'dart-test-pkg-setup',
+        skillContent:
+            '${buildFrontmatter(name: 'dart-test-pkg-setup', description: 'Setup skill.')}\n# Setup\n',
+      );
+      final String ignorePath = p.join(skillsDir.path, defaultIgnoreFileName);
+      final String originalIgnores = jsonEncode({
+        SkillsIgnores.skillsKey: {
+          'dart-test-pkg-setup': [
+            {IgnoreEntry.ruleIdKey: 'check-relative-paths', IgnoreEntry.fileNameKey: 'SKILL.md'},
+          ],
+        },
+      });
+      File(ignorePath).writeAsStringSync(originalIgnores);
+      makeFileReadOnly(ignorePath);
+
+      final out = CapturedOutput();
+      final err = CapturedOutput();
+      late final ValidationSession session;
+      await IOOverrides.runZoned(
+        () async {
+          session = createTestSession(
+            fix: true,
+            fixApply: true,
+            resolvedRuleConfigs: {
+              PublishedSkillNameRule.ruleName: const RuleConfigPatch(
+                severity: AnalysisSeverity.error,
+              ),
+            },
+          );
+          await session.processSkillRoot(skillsDir.path);
+        },
+        stdout: () => out,
+        stderr: () => err,
+      );
+
+      expect(
+        session.results.single.isValid,
+        isTrue,
+        reason: 'Renamed skill should validate cleanly so only the ignore-file save fails.',
+      );
+      expect(
+        session.anyFailed,
+        isTrue,
+        reason: 'Failed ignore-file save after rename must mark the session failed.',
+      );
+      expect(err.buffer.toString(), contains("failed to generate baseline file at '$ignorePath'"));
+      expect(File(ignorePath).readAsStringSync(), equals(originalIgnores));
+    });
+
     test('leaves the skill directory in place when the rename fails', () async {
       final pkgDir = Directory(p.join(tempDir.path, 'test_pkg'))..createSync(recursive: true);
       File(p.join(pkgDir.path, 'pubspec.yaml')).writeAsStringSync('name: test_pkg\n');

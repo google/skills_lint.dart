@@ -169,8 +169,8 @@ class TrailingWhitespaceRule extends SkillRule implements FixableRule {
     return line.substring(0, whitespaceStart);
   }
 
-  /// Returns the index where the run of spaces and tabs at the end of [line]
-  /// starts, or `line.length` if [line] doesn't end in a space or tab.
+  /// Index where the run of spaces and tabs at the end of [line] starts, or
+  /// `line.length` if [line] doesn't end in a space or tab.
   @visibleForTesting
   static int trailingWhitespaceStart(String line) {
     int start = line.length;
