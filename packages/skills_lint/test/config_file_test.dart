@@ -79,39 +79,6 @@ Object? serializedRules(Configuration configuration) {
   return yaml['rules'];
 }
 
-/// The `(level, uri, startLine, startColumn)` tuples of every
-/// `toolConfigurationNotifications` entry in [sarifJson], after verifying the
-/// invocation failed with no skill results.
-List<(String, String, int, int)> _fatalSarifConfigNotifications(String sarifJson) {
-  final Object? document = jsonDecode(sarifJson);
-  if (document case {'runs': [{'results': final List<Object?> results}]}) {
-    expect(results, isEmpty, reason: sarifJson);
-  } else {
-    fail('Expected one SARIF run with a results list, got: $sarifJson');
-  }
-  final Map<String, Object?> invocation = sarifInvocation(sarifJson);
-  expect(invocation['executionSuccessful'], isFalse, reason: sarifJson);
-  final notifications = invocation['toolConfigurationNotifications']! as List<Object?>;
-  return [
-    for (final Object? raw in notifications)
-      switch (raw) {
-        {
-          'level': final String level,
-          'locations': [
-            {
-              'physicalLocation': {
-                'artifactLocation': {'uri': final String uri},
-                'region': {'startLine': final int line, 'startColumn': final int column},
-              },
-            },
-          ],
-        } =>
-          (level, uri, line, column),
-        _ => fail('Unexpected SARIF notification shape: $raw'),
-      },
-  ];
-}
-
 /// Defines the tests that start the CLI. [main] calls this, and
 /// `compiled_test/cli_test.dart` calls it again to run the same tests
 /// against the compiled binary.
@@ -676,7 +643,27 @@ skills_lint:
           ),
         );
 
-        const expectedLocations = <(int, int)>[(2, 10), (4, 5), (6, 7), (7, 7)];
+        final expectedProblems = <({int line, int column, Matcher message})>[
+          (line: 2, column: 10, message: allOf(contains('"rules"'), contains('a list'))),
+          (
+            line: 4,
+            column: 5,
+            message: allOf(contains('"directories"'), contains('Prefix each entry with "- ".')),
+          ),
+          (
+            line: 6,
+            column: 7,
+            message: allOf(contains('Individual skill entry'), contains('a string')),
+          ),
+          (
+            line: 7,
+            column: 7,
+            message: allOf(
+              contains('Individual skill entry'),
+              contains('missing required "path" key'),
+            ),
+          ),
+        ];
 
         // Text output: reports all four errors with excerpts and does not run.
         final TestProcess textProcess = await startCli([], workingDirectory: tempDir.path);
@@ -685,10 +672,16 @@ skills_lint:
         await textProcess.shouldExit(ExitCode.config.code);
         expect(textOut, isEmpty, reason: 'Malformed config must not fall back to default scan.');
         final List<ReportedConfigProblem> textProblems = configProblemsIn(textErr);
-        expect(textProblems.map((ReportedConfigProblem p) => (p.level, p.file, p.line)), [
-          for (final (int line, int _) in expectedLocations)
-            (ConfigProblemLevel.error, 'skills_lint.yaml', line),
-        ], reason: textErr);
+        expect(
+          textProblems.map(
+            (ReportedConfigProblem p) => (level: p.level, file: p.file, line: p.line),
+          ),
+          [
+            for (final expected in expectedProblems)
+              (level: ConfigProblemLevel.error, file: 'skills_lint.yaml', line: expected.line),
+          ],
+          reason: textErr,
+        );
         expect(textErr, contains('rules: []'));
         expect(textErr, contains('Prefix each entry with "- ".'));
         expect(textErr, contains('- .agents/skills/demo-skill'));
@@ -714,8 +707,10 @@ skills_lint:
           everyElement('skills_lint.yaml'),
         );
         expect(
-          jsonErrors.map((ValidationError e) => (e.region?.startLine, e.region?.startColumn)),
-          expectedLocations,
+          jsonErrors.map(
+            (ValidationError e) => (line: e.region?.startLine, column: e.region?.startColumn),
+          ),
+          [for (final expected in expectedProblems) (line: expected.line, column: expected.column)],
           reason: jsonOut,
         );
 
@@ -727,10 +722,27 @@ skills_lint:
         final String sarifErr = (await sarifProcess.stderr.rest.toList()).join('\n');
         await sarifProcess.shouldExit(ExitCode.config.code);
         expect(configProblemsIn(sarifErr), hasLength(4), reason: sarifErr);
-        expect(_fatalSarifConfigNotifications(sarifOut), [
-          for (final (int line, int column) in expectedLocations)
-            ('error', 'skills_lint.yaml', line, column),
-        ]);
+        final sarifDocument = jsonDecode(sarifOut) as Map<String, Object?>;
+        final sarifRun = (sarifDocument['runs']! as List<Object?>).single! as Map<String, Object?>;
+        expect(sarifRun['results'], isEmpty, reason: sarifOut);
+        final invocation =
+            (sarifRun['invocations']! as List<Object?>).single! as Map<String, Object?>;
+        expect(invocation['executionSuccessful'], isFalse, reason: sarifOut);
+        expect(invocation['toolConfigurationNotifications'], [
+          for (final expected in expectedProblems)
+            {
+              'level': 'error',
+              'message': {'text': expected.message},
+              'locations': [
+                {
+                  'physicalLocation': {
+                    'artifactLocation': {'uri': 'skills_lint.yaml', 'uriBaseId': '%SRCROOT%'},
+                    'region': {'startLine': expected.line, 'startColumn': expected.column},
+                  },
+                },
+              ],
+            },
+        ], reason: sarifOut);
       },
     );
 
