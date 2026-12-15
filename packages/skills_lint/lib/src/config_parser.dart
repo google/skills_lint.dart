@@ -293,18 +293,23 @@ class ConfigParser {
   /// validated skills in the project. Any target-specific settings defined
   /// under `directories` or `individual_skills` will override these global defaults.
   ///
-  /// Extracts both default severities and parameters, appending any parameter type or key
-  /// validation errors to [parsingErrors].
+  /// Extracts both default severities and parameters, appending any type, key,
+  /// or parameter validation errors to [parsingErrors].
   static Map<String, RuleConfigPatch> _parseDefaultRules(
     YamlMap toolConfig,
     _ParsingErrors parsingErrors,
   ) {
-    if (toolConfig.containsKey(rulesKey)) {
-      final Object? rules = toolConfig[rulesKey];
-      if (rules is YamlMap) {
-        return _parseRulesMap(rules, parsingErrors, 'Global rules');
-      }
+    if (!toolConfig.containsKey(rulesKey)) {
+      return const <String, RuleConfigPatch>{};
     }
+    final Object? rules = toolConfig[rulesKey];
+    if (rules is YamlMap) {
+      return _parseRulesMap(rules, parsingErrors, 'Global rules');
+    }
+    parsingErrors.add(
+      toolConfig.nodes[rulesKey],
+      '"$rulesKey" must be a map of rule names to settings; got ${_yamlValueKind(rules)}.',
+    );
     return const <String, RuleConfigPatch>{};
   }
 
@@ -445,8 +450,10 @@ class ConfigParser {
   ///
   /// Delegates validation of an individual list element to [_parseTargetEntry].
   /// Every parsed path is anchored to [anchorDirectory] and records that it
-  /// was declared in [sourceFile].
-  /// Returns an empty list if [configKey] is omitted or not a list.
+  /// was declared in [sourceFile]. Records a parsing error and returns an empty
+  /// list when [configKey] is present and not a list, and records a parsing
+  /// error while skipping any list element that is not a map or lacks a valid
+  /// `path`.
   static List<LintTargetConfig> _parseConfigList(
     YamlMap toolConfig,
     String configKey,
@@ -459,6 +466,13 @@ class ConfigParser {
     }
     final Object? items = toolConfig[configKey];
     if (items is! YamlList) {
+      final hint = items is Map
+          ? 'Prefix each entry with "- ".'
+          : 'Use "- $pathKey: <path>" entries.';
+      parsingErrors.add(
+        toolConfig.nodes[configKey],
+        '"$configKey" must be a list of entries; got ${_yamlValueKind(items)}. $hint',
+      );
       return const <LintTargetConfig>[];
     }
 
@@ -470,12 +484,17 @@ class ConfigParser {
         : 'an individual skill entry';
 
     final configs = <LintTargetConfig>[];
-    for (final Object? dir in items) {
-      if (dir is! YamlMap || !dir.containsKey(pathKey)) {
+    for (final YamlNode entryNode in items.nodes) {
+      if (entryNode is! YamlMap) {
+        parsingErrors.add(
+          entryNode,
+          '$entryLabelCap must be a map with a "$pathKey" key; '
+          'got ${_yamlValueKind(entryNode.value)}. Write "- $pathKey: <path>".',
+        );
         continue;
       }
       final LintTargetConfig? config = _parseTargetEntry(
-        dir,
+        entryNode,
         entryLabelCap,
         entryLabelLower,
         parsingErrors,
@@ -507,6 +526,13 @@ class ConfigParser {
     String anchorDirectory,
     String? sourceFile,
   ) {
+    if (!dir.containsKey(pathKey)) {
+      parsingErrors.add(
+        dir,
+        '$entryLabelCap is missing required "$pathKey" key. Add "$pathKey: <path>".',
+      );
+      return null;
+    }
     final Object? pathValue = dir[pathKey];
     if (pathValue is! String) {
       parsingErrors.add(
@@ -590,6 +616,17 @@ class ConfigParser {
   ///
   /// Is `null` if [key] is not a [YamlNode].
   static YamlNode? _keyNode(Object? key) => key is YamlNode ? key : null;
+
+  /// Plain-language YAML kind of [value] for configuration error messages.
+  static String _yamlValueKind(Object? value) => switch (value) {
+    null => 'null',
+    Map() => 'a map',
+    List() => 'a list',
+    String() => 'a string',
+    bool() => 'a boolean',
+    num() => 'a number',
+    _ => '${value.runtimeType}',
+  };
 
   /// Parses path-specific rule overrides under a target entry's `rules` key.
   ///
