@@ -617,7 +617,7 @@ skills_lint:
     });
 
     test(
-      'fails with exit 78 on malformed rules, directories, and target entries across text, JSON, and SARIF',
+      'fails with exit 78 on malformed rules, directories, and target entries without falling back to default discovery',
       () async {
         // Place a valid skill in a default discovery directory so a silent
         // fallback would validate it and exit 0 instead of failing with 78.
@@ -630,7 +630,7 @@ skills_lint:
           rawConfigYaml(
             '''
 skills_lint:
-  rules: []
+  rules:
   directories:
     path: .agents/skills
   individual_skills:
@@ -639,142 +639,32 @@ skills_lint:
         check-relative-paths: error
 ''',
             reason:
-                'Tests malformed rules, directories, and individual_skills shapes in all CLI formats.',
+                'Tests empty rules, map directories, and non-map or pathless target entries in the CLI.',
           ),
         );
 
-        final expectedProblems = <({int line, int column, Matcher message})>[
-          (line: 2, column: 10, message: allOf(contains('"rules"'), contains('a list'))),
-          (
-            line: 4,
-            column: 5,
-            message: allOf(contains('"directories"'), contains('Prefix each entry with "- ".')),
-          ),
-          (
-            line: 6,
-            column: 7,
-            message: allOf(contains('Individual skill entry'), contains('a string')),
-          ),
-          (
-            line: 7,
-            column: 7,
-            message: allOf(
-              contains('Individual skill entry'),
-              contains('missing required "path" key'),
-            ),
-          ),
-        ];
+        final TestProcess process = await startCli([], workingDirectory: tempDir.path);
+        final String stdout = (await process.stdout.rest.toList()).join('\n');
+        final String stderr = (await process.stderr.rest.toList()).join('\n');
+        await process.shouldExit(ExitCode.config.code);
 
-        // Text output: reports all four errors with excerpts and does not run.
-        final TestProcess textProcess = await startCli([], workingDirectory: tempDir.path);
-        final String textOut = (await textProcess.stdout.rest.toList()).join('\n');
-        final String textErr = (await textProcess.stderr.rest.toList()).join('\n');
-        await textProcess.shouldExit(ExitCode.config.code);
-        expect(textOut, isEmpty, reason: 'Malformed config must not fall back to default scan.');
-        final List<ReportedConfigProblem> textProblems = configProblemsIn(textErr);
+        expect(stdout, isEmpty, reason: 'Malformed config must not fall back to default scan.');
         expect(
-          textProblems.map(
-            (ReportedConfigProblem p) => (level: p.level, file: p.file, line: p.line),
-          ),
+          configProblemsIn(
+            stderr,
+          ).map((ReportedConfigProblem p) => (level: p.level, file: p.file, line: p.line)),
           [
-            for (final expected in expectedProblems)
-              (level: ConfigProblemLevel.error, file: 'skills_lint.yaml', line: expected.line),
+            for (final int line in [2, 4, 6, 7])
+              (level: ConfigProblemLevel.error, file: 'skills_lint.yaml', line: line),
           ],
-          reason: textErr,
+          reason: stderr,
         );
-        expect(textErr, contains('rules: []'));
-        expect(textErr, contains('Prefix each entry with "- ".'));
-        expect(textErr, contains('- .agents/skills/demo-skill'));
-        expect(textErr, contains('missing required "path" key'));
-
-        // JSON output: writes four invalid-configuration results with line/column.
-        final TestProcess jsonProcess = await startCli([
-          '--format=json',
-        ], workingDirectory: tempDir.path);
-        final String jsonOut = (await jsonProcess.stdout.rest.toList()).join('\n');
-        final List<String> jsonErr = await jsonProcess.stderr.rest.toList();
-        await jsonProcess.shouldExit(ExitCode.config.code);
-        expect(jsonErr, isEmpty);
-        final List<ValidationError> jsonErrors = ValidationResult.fromJson(
-          (jsonDecode(jsonOut) as List<Object?>).single! as Map<String, Object?>,
-        ).validationErrors;
-        expect(
-          jsonErrors.map((ValidationError e) => e.ruleId),
-          everyElement('invalid-configuration'),
-        );
-        expect(
-          jsonErrors.map((ValidationError e) => p.basename(e.file)),
-          everyElement('skills_lint.yaml'),
-        );
-        expect(
-          jsonErrors.map(
-            (ValidationError e) => (line: e.region?.startLine, column: e.region?.startColumn),
-          ),
-          [for (final expected in expectedProblems) (line: expected.line, column: expected.column)],
-          reason: jsonOut,
-        );
-
-        // SARIF output: marks executionSuccessful false with four notifications.
-        final TestProcess sarifProcess = await startCli([
-          '--format=sarif',
-        ], workingDirectory: tempDir.path);
-        final String sarifOut = (await sarifProcess.stdout.rest.toList()).join('\n');
-        final String sarifErr = (await sarifProcess.stderr.rest.toList()).join('\n');
-        await sarifProcess.shouldExit(ExitCode.config.code);
-        expect(configProblemsIn(sarifErr), hasLength(4), reason: sarifErr);
-        final sarifDocument = jsonDecode(sarifOut) as Map<String, Object?>;
-        final sarifRun = (sarifDocument['runs']! as List<Object?>).single! as Map<String, Object?>;
-        expect(sarifRun['results'], isEmpty, reason: sarifOut);
-        final invocation =
-            (sarifRun['invocations']! as List<Object?>).single! as Map<String, Object?>;
-        expect(invocation['executionSuccessful'], isFalse, reason: sarifOut);
-        expect(invocation['toolConfigurationNotifications'], [
-          for (final expected in expectedProblems)
-            {
-              'level': 'error',
-              'message': {'text': expected.message},
-              'locations': [
-                {
-                  'physicalLocation': {
-                    'artifactLocation': {'uri': 'skills_lint.yaml', 'uriBaseId': '%SRCROOT%'},
-                    'region': {'startLine': expected.line, 'startColumn': expected.column},
-                  },
-                },
-              ],
-            },
-        ], reason: sarifOut);
+        expect(stderr, contains('"rules" must be a map of rule names to settings; got null.'));
+        expect(stderr, contains('Prefix each entry with "- ".'));
+        expect(stderr, contains('- .agents/skills/demo-skill'));
+        expect(stderr, contains('missing required "path" key'));
       },
     );
-
-    test('fails with exit 78 on empty rules, directories, and individual_skills keys', () async {
-      // Place a valid skill in a default discovery directory so a silent
-      // fallback would validate it and exit 0 instead of failing with 78.
-      await createDummySkill(
-        await Directory(p.join(tempDir.path, '.agents', 'skills')).create(recursive: true),
-        name: 'demo-skill',
-        skillContent: '${buildFrontmatter(name: 'demo-skill', description: 'A demo skill')}Body',
-      );
-      await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(
-        rawConfigYaml('''
-skills_lint:
-  rules:
-  directories:
-  individual_skills:
-''', reason: 'Tests empty/null top-level rules, directories, and individual_skills sections.'),
-      );
-
-      final TestProcess process = await startCli([], workingDirectory: tempDir.path);
-      final String stdout = (await process.stdout.rest.toList()).join('\n');
-      final String stderr = (await process.stderr.rest.toList()).join('\n');
-      await process.shouldExit(ExitCode.config.code);
-
-      expect(stdout, isEmpty);
-      expect(configProblemsIn(stderr).map((ReportedConfigProblem p) => (p.level, p.line)), [
-        (ConfigProblemLevel.error, 2),
-        (ConfigProblemLevel.error, 3),
-        (ConfigProblemLevel.error, 4),
-      ], reason: stderr);
-    });
 
     test(
       'skips malformed target entries and validates valid siblings under --allow-misconfigured-keys',
@@ -803,10 +693,14 @@ skills_lint:
         await process.shouldExit(0);
 
         expect(stdout, contains('Validating skill: good-skill'));
-        expect(configProblemsIn(stderr).map((ReportedConfigProblem p) => (p.level, p.line)), [
-          (ConfigProblemLevel.warning, 3),
-          (ConfigProblemLevel.warning, 4),
-        ], reason: stderr);
+        expect(
+          configProblemsIn(stderr).map((ReportedConfigProblem p) => (level: p.level, line: p.line)),
+          [
+            (level: ConfigProblemLevel.warning, line: 3),
+            (level: ConfigProblemLevel.warning, line: 4),
+          ],
+          reason: stderr,
+        );
       },
     );
 
@@ -2092,12 +1986,13 @@ skills_lint:
     test(
       'point malformed top-level rules, directories, and individual_skills sections at their values',
       () async {
-        final cases = <({String yaml, Matcher text, Matcher message})>[
+        final cases = <({String yaml, int line, Matcher text, Matcher message})>[
           (
             yaml: rawConfigYaml(
               'skills_lint:\n  rules: []\n',
               reason: 'Tests list value for top-level rules.',
             ),
+            line: 2,
             text: startsWith('[]'),
             message: allOf(contains('"rules"'), contains('a list')),
           ),
@@ -2106,6 +2001,7 @@ skills_lint:
               'skills_lint:\n  rules: error\n',
               reason: 'Tests scalar string value for top-level rules.',
             ),
+            line: 2,
             text: startsWith('error'),
             message: allOf(contains('"rules"'), contains('a string')),
           ),
@@ -2114,6 +2010,7 @@ skills_lint:
               'skills_lint:\n  rules:\n',
               reason: 'Tests empty/null value for top-level rules.',
             ),
+            line: 2,
             text: startsWith(':'),
             message: allOf(contains('"rules"'), contains('null')),
           ),
@@ -2122,14 +2019,20 @@ skills_lint:
               'skills_lint:\n  directories: skills\n',
               reason: 'Tests scalar string value for top-level directories.',
             ),
+            line: 2,
             text: startsWith('skills'),
-            message: allOf(contains('"directories"'), contains('a string')),
+            message: allOf(
+              contains('"directories"'),
+              contains('a string'),
+              contains('Use "- path: <path>" entries.'),
+            ),
           ),
           (
             yaml: rawConfigYaml(
               'skills_lint:\n  directories:\n    path: skills\n',
               reason: 'Tests map value for top-level directories when leading dash is omitted.',
             ),
+            line: 3,
             text: startsWith('path: skills'),
             message: allOf(
               contains('"directories"'),
@@ -2142,14 +2045,20 @@ skills_lint:
               'skills_lint:\n  directories:\n',
               reason: 'Tests empty/null value for top-level directories.',
             ),
+            line: 2,
             text: startsWith(':'),
-            message: allOf(contains('"directories"'), contains('null')),
+            message: allOf(
+              contains('"directories"'),
+              contains('null'),
+              contains('Use "- path: <path>" entries.'),
+            ),
           ),
           (
             yaml: rawConfigYaml(
               'skills_lint:\n  individual_skills: 42\n',
               reason: 'Tests numeric value for top-level individual_skills.',
             ),
+            line: 2,
             text: startsWith('42'),
             message: allOf(contains('"individual_skills"'), contains('a number')),
           ),
@@ -2158,6 +2067,7 @@ skills_lint:
               'skills_lint:\n  individual_skills: true\n',
               reason: 'Tests boolean value for top-level individual_skills.',
             ),
+            line: 2,
             text: startsWith('true'),
             message: allOf(contains('"individual_skills"'), contains('a boolean')),
           ),
@@ -2166,6 +2076,7 @@ skills_lint:
               'skills_lint:\n  individual_skills: {path: my-skill}\n',
               reason: 'Tests flow map value for top-level individual_skills.',
             ),
+            line: 2,
             text: startsWith('{path: my-skill}'),
             message: allOf(
               contains('"individual_skills"'),
@@ -2178,8 +2089,13 @@ skills_lint:
               'skills_lint:\n  individual_skills:\n',
               reason: 'Tests empty/null value for top-level individual_skills.',
             ),
+            line: 2,
             text: startsWith(':'),
-            message: allOf(contains('"individual_skills"'), contains('null')),
+            message: allOf(
+              contains('"individual_skills"'),
+              contains('null'),
+              contains('Use "- path: <path>" entries.'),
+            ),
           ),
         ];
 
@@ -2187,6 +2103,11 @@ skills_lint:
           final Configuration config = await load(testCase.yaml);
           final List<ConfigProblem> problems = configProblemsOf(config);
           expect(problems, hasLength(1), reason: 'Input:\n${testCase.yaml}');
+          expect(
+            locationOf(problems.single).startLine,
+            testCase.line,
+            reason: 'Input:\n${testCase.yaml}',
+          );
           expect(textAt(problems.single), testCase.text, reason: 'Input:\n${testCase.yaml}');
           expect(problems.single.message, testCase.message, reason: 'Input:\n${testCase.yaml}');
         }
@@ -2216,6 +2137,15 @@ skills_lint:
         );
 
         final List<ConfigProblem> problems = configProblemsOf(config);
+        expect(problems.map((ConfigProblem p) => locationOf(p).startLine), [
+          3,
+          4,
+          5,
+          6,
+          8,
+          11,
+          12,
+        ], reason: config.parsingErrors.join('\n'));
         expect(problems.map(textAt), [
           startsWith('skills'),
           startsWith('-'),
@@ -2497,6 +2427,33 @@ skills_lint: "not a map"
       );
       expect(config.parsingErrors, isNotEmpty);
       expect(config.parsingErrors.first, contains('Expected "skills_lint" to be a YAML map'));
+    });
+
+    test('records self-contained unprefixed errors for malformed sections without a backing file', () {
+      final Configuration config = ConfigParser.parse(
+        rawConfigYaml(
+          '''
+skills_lint:
+  rules: []
+  directories: skills
+  individual_skills:
+    - my-skill
+    - {}
+''',
+          reason:
+              'Tests fileless parsing errors for malformed rules, directories, and target entries.',
+        ),
+      );
+
+      final List<ConfigProblem> problems = configProblemsOf(config);
+      expect(problems.map((ConfigProblem p) => p.file), everyElement(isNull));
+      expect(problems.map((ConfigProblem p) => p.region), everyElement(isNull));
+      expect(config.parsingErrors, [
+        '"rules" must be a map of rule names to settings; got a list.',
+        '"directories" must be a list of entries; got a string. Use "- path: <path>" entries.',
+        'Individual skill entry must be a map with a "path" key; got a string. Write "- path: <path>".',
+        'Individual skill entry is missing required "path" key. Add "path: <path>".',
+      ]);
     });
 
     test('returns empty configuration on content without skills_lint map', () {
