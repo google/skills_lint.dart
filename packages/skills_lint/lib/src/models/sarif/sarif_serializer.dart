@@ -2,6 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 
 import '../../path_utils.dart';
@@ -40,7 +42,8 @@ class SarifSerializer {
   ///
   /// [checkTypes] lists the built-in rules registered in the SARIF driver, and
   /// [customRules] adds caller-supplied rules. [rootDirectory] is the base
-  /// directory against which `%SRCROOT%` and relative artifact URIs resolve.
+  /// directory against which `%SRCROOT%` and relative artifact URIs resolve,
+  /// after resolving symlinks in both [rootDirectory] and each artifact path.
   /// [toolVersion] sets the SARIF driver version when provided.
   /// [configNotifications] become the invocation's
   /// `toolConfigurationNotifications`, and `executionSuccessful` is `false`
@@ -53,6 +56,7 @@ class SarifSerializer {
     List<SkillRule>? customRules,
     List<ConfigNotification> configNotifications = const [],
   }) {
+    final String resolvedRoot = _resolvePath(rootDirectory);
     final List<SarifRule> rules = _buildSarifRules(checkTypes, customRules ?? []);
     final ruleIndexMap = <String, int>{for (var i = 0; i < rules.length; i++) rules[i].id: i};
 
@@ -62,7 +66,7 @@ class SarifSerializer {
         if (error.isIgnored || error.severity == AnalysisSeverity.disabled) {
           continue;
         }
-        sarifResults.add(_buildSarifResult(error, result.context, ruleIndexMap, rootDirectory));
+        sarifResults.add(_buildSarifResult(error, result.context, ruleIndexMap, resolvedRoot));
       }
     }
 
@@ -79,14 +83,14 @@ class SarifSerializer {
               ),
               toolConfigurationNotifications: [
                 for (final ConfigNotification notification in configNotifications)
-                  _buildSarifNotification(notification, rootDirectory),
+                  _buildSarifNotification(notification, resolvedRoot),
               ],
             ),
           ],
           results: sarifResults,
           originalUriBaseIds: {
             _srcRootBaseId: {
-              SarifArtifactLocation.keyUri: Uri.directory(rootDirectory).toString(),
+              SarifArtifactLocation.keyUri: Uri.directory(resolvedRoot).toString(),
               SarifArtifactLocation.keyDescription: const {
                 SarifMessage.keyText: 'The root directory for all project files.',
               },
@@ -150,7 +154,7 @@ class SarifSerializer {
     ValidationError error,
     SkillContext? context,
     Map<String, int> ruleIndexMap,
-    String rootDirectory,
+    String resolvedRoot,
   ) {
     return SarifResult(
       ruleId: error.ruleId,
@@ -160,7 +164,7 @@ class SarifSerializer {
       locations: [
         SarifLocation(
           physicalLocation: SarifPhysicalLocation(
-            artifactLocation: _artifactLocation(_resultPath(error, context), rootDirectory),
+            artifactLocation: _artifactLocation(_resultPath(error, context), resolvedRoot),
             region: error.region ?? SourceRegion.wholeFile,
           ),
         ),
@@ -170,7 +174,7 @@ class SarifSerializer {
 
   static SarifNotification _buildSarifNotification(
     ConfigNotification notification,
-    String rootDirectory,
+    String resolvedRoot,
   ) {
     final String? file = notification.file;
     return SarifNotification(
@@ -180,7 +184,7 @@ class SarifSerializer {
         if (file != null)
           SarifLocation(
             physicalLocation: SarifPhysicalLocation(
-              artifactLocation: _artifactLocation(file, rootDirectory),
+              artifactLocation: _artifactLocation(file, resolvedRoot),
               region: notification.region,
             ),
           ),
@@ -203,17 +207,29 @@ class SarifSerializer {
     return p.join(dirPath, error.file);
   }
 
-  /// [path] relative to [rootDirectory] against `%SRCROOT%` when [path] is
-  /// inside [rootDirectory], and as an absolute file URI otherwise.
-  static SarifArtifactLocation _artifactLocation(String path, String rootDirectory) {
-    final String absolutePath = p.normalize(p.absolute(path));
-    final String normalizedRoot = p.normalize(p.absolute(rootDirectory));
+  /// [path] relative to [resolvedRoot] against `%SRCROOT%` when [path]
+  /// resolves inside [resolvedRoot], and as an absolute file URI otherwise.
+  static SarifArtifactLocation _artifactLocation(String path, String resolvedRoot) {
+    final String resolvedPath = _resolvePath(path);
 
-    if (isAtOrWithin(normalizedRoot, absolutePath)) {
-      final String relative = p.relative(absolutePath, from: normalizedRoot);
+    if (isAtOrWithin(resolvedRoot, resolvedPath)) {
+      final String relative = p.relative(resolvedPath, from: resolvedRoot);
       return SarifArtifactLocation(uri: p.toUri(relative).toString(), uriBaseId: _srcRootBaseId);
     }
 
-    return SarifArtifactLocation(uri: p.toUri(absolutePath).toString());
+    return SarifArtifactLocation(uri: p.toUri(resolvedPath).toString());
+  }
+
+  /// Normalized absolute form of [path] with symlinks resolved.
+  ///
+  /// Falls back to the normalized absolute path if symlink resolution fails
+  /// (for example, on a symlink loop).
+  static String _resolvePath(String path) {
+    final String absolute = p.absolute(path);
+    try {
+      return p.normalize(resolveSymlinks(absolute));
+    } on FileSystemException {
+      return p.normalize(absolute);
+    }
   }
 }

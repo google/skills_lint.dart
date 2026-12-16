@@ -610,6 +610,248 @@ void main() {
       });
     });
 
+    group('symlinked paths', () {
+      late Directory sandbox;
+      late Directory realRepo;
+      late String linkedRepo;
+      late Directory outsideDir;
+
+      setUp(() async {
+        sandbox = Directory(
+          (await Directory.systemTemp.createTemp('sarif_symlink_test.')).resolveSymbolicLinksSync(),
+        );
+        addTearDown(() => sandbox.delete(recursive: true));
+        realRepo = Directory(p.join(sandbox.path, 'real-repo'))..createSync();
+        outsideDir = Directory(p.join(sandbox.path, 'outside'))..createSync();
+        linkedRepo = p.join(sandbox.path, 'linked-repo');
+        Link(linkedRepo).createSync(realRepo.path);
+      });
+
+      ValidationResult skillErrorResult(String skillDirPath) => ValidationResult(
+        context: SkillContext(directory: Directory(skillDirPath), rawContent: 'No frontmatter'),
+        validationErrors: [
+          ValidationError(
+            ruleId: 'valid-yaml-metadata',
+            file: 'SKILL.md',
+            message: 'Missing YAML metadata',
+            severity: AnalysisSeverity.error,
+          ),
+        ],
+      );
+
+      test(
+        'relativizes skill, missing file, and config paths reached through a symlinked root',
+        () {
+          final realSkill = Directory(p.join(realRepo.path, 'skills', 'my-skill'))
+            ..createSync(recursive: true);
+          File(p.join(realSkill.path, 'SKILL.md')).writeAsStringSync('No frontmatter');
+          final configFile = File(p.join(realRepo.path, 'skills_lint.yaml'))..createSync();
+
+          final String linkedSkillPath = p.join(linkedRepo, 'skills', 'my-skill');
+          final String linkedMissingSkillPath = p.join(linkedRepo, 'skills', 'missing-skill');
+          final String linkedConfigPath = p.join(linkedRepo, 'skills_lint.yaml');
+          final String linkedMissingConfigPath = p.join(linkedRepo, 'missing.yaml');
+
+          final SarifLog fromRealRoot = SarifSerializer.toSarifLog(
+            [
+              skillErrorResult(linkedSkillPath),
+              ValidationResult(
+                validationErrors: [
+                  ValidationError(
+                    ruleId: 'path-does-not-exist',
+                    file: linkedMissingSkillPath,
+                    message: 'Missing skill',
+                    severity: AnalysisSeverity.error,
+                  ),
+                ],
+              ),
+            ],
+            checkTypes: RuleRegistry.allChecks,
+            rootDirectory: realRepo.path,
+            configNotifications: [
+              ConfigNotification(
+                severity: AnalysisSeverity.error,
+                message: 'bad config',
+                file: linkedConfigPath,
+              ),
+              ConfigNotification(
+                severity: AnalysisSeverity.error,
+                message: 'Configuration file not found',
+                file: linkedMissingConfigPath,
+              ),
+            ],
+          );
+
+          final SarifRun run = fromRealRoot.runs.single;
+          final srcRoot = run.originalUriBaseIds!['%SRCROOT%']! as Map<String, Object?>;
+          expect(
+            srcRoot[SarifArtifactLocation.keyUri],
+            equals(Uri.directory(realRepo.path).toString()),
+          );
+
+          final SarifArtifactLocation skillLoc =
+              run.results[0].locations.single.physicalLocation.artifactLocation;
+          expect(skillLoc.uri, equals('skills/my-skill/SKILL.md'));
+          expect(skillLoc.uriBaseId, equals('%SRCROOT%'));
+
+          final SarifArtifactLocation missingSkillLoc =
+              run.results[1].locations.single.physicalLocation.artifactLocation;
+          expect(missingSkillLoc.uri, equals('skills/missing-skill'));
+          expect(missingSkillLoc.uriBaseId, equals('%SRCROOT%'));
+
+          final List<SarifNotification> notifications =
+              run.invocations.single.toolConfigurationNotifications;
+          final SarifArtifactLocation configLoc =
+              notifications[0].locations.single.physicalLocation.artifactLocation;
+          expect(configLoc.uri, equals('skills_lint.yaml'));
+          expect(configLoc.uriBaseId, equals('%SRCROOT%'));
+
+          final SarifArtifactLocation missingConfigLoc =
+              notifications[1].locations.single.physicalLocation.artifactLocation;
+          expect(missingConfigLoc.uri, equals('missing.yaml'));
+          expect(missingConfigLoc.uriBaseId, equals('%SRCROOT%'));
+
+          // Symmetric direction: real paths against a symlinked rootDirectory.
+          final SarifLog fromLinkedRoot = SarifSerializer.toSarifLog(
+            [skillErrorResult(realSkill.path)],
+            checkTypes: RuleRegistry.allChecks,
+            rootDirectory: linkedRepo,
+            configNotifications: [
+              ConfigNotification(
+                severity: AnalysisSeverity.error,
+                message: 'bad config',
+                file: configFile.path,
+              ),
+            ],
+          );
+
+          final SarifRun linkedRun = fromLinkedRoot.runs.single;
+          final linkedSrcRoot = linkedRun.originalUriBaseIds!['%SRCROOT%']! as Map<String, Object?>;
+          expect(
+            linkedSrcRoot[SarifArtifactLocation.keyUri],
+            equals(Uri.directory(realRepo.path).toString()),
+          );
+          final SarifArtifactLocation realSkillLoc =
+              linkedRun.results.single.locations.single.physicalLocation.artifactLocation;
+          expect(realSkillLoc.uri, equals('skills/my-skill/SKILL.md'));
+          expect(realSkillLoc.uriBaseId, equals('%SRCROOT%'));
+
+          final SarifArtifactLocation realConfigLoc = linkedRun
+              .invocations
+              .single
+              .toolConfigurationNotifications
+              .single
+              .locations
+              .single
+              .physicalLocation
+              .artifactLocation;
+          expect(realConfigLoc.uri, equals('skills_lint.yaml'));
+          expect(realConfigLoc.uriBaseId, equals('%SRCROOT%'));
+        },
+      );
+
+      test('resolves an in-repository symlink to the target path under %SRCROOT%', () {
+        final realSkill = Directory(p.join(realRepo.path, 'packages', 'pkg', 'skills', 'my-skill'))
+          ..createSync(recursive: true);
+        File(p.join(realSkill.path, 'SKILL.md')).writeAsStringSync('No frontmatter');
+        final agentSkills = Directory(p.join(realRepo.path, '.agents', 'skills'))
+          ..createSync(recursive: true);
+        final String linkPath = p.join(agentSkills.path, 'my-skill');
+        Link(linkPath).createSync(realSkill.path);
+
+        final SarifLog sarif = SarifSerializer.toSarifLog(
+          [
+            skillErrorResult(linkPath),
+            skillErrorResult(p.join(linkedRepo, '.agents', 'skills', 'my-skill')),
+          ],
+          checkTypes: RuleRegistry.allChecks,
+          rootDirectory: realRepo.path,
+        );
+
+        for (final SarifResult result in sarif.runs.single.results) {
+          final SarifArtifactLocation loc =
+              result.locations.single.physicalLocation.artifactLocation;
+          expect(loc.uri, equals('packages/pkg/skills/my-skill/SKILL.md'));
+          expect(loc.uriBaseId, equals('%SRCROOT%'));
+        }
+      });
+
+      test(
+        'emits an external file URI without uriBaseId for a symlink pointing outside the root',
+        () {
+          final externalSkill = Directory(p.join(outsideDir.path, 'ext-skill'))..createSync();
+          final externalSkillFile = File(p.join(externalSkill.path, 'SKILL.md'))
+            ..writeAsStringSync('No frontmatter');
+          final skillsDir = Directory(p.join(realRepo.path, 'skills'))..createSync();
+          final String linkPath = p.join(skillsDir.path, 'ext-skill');
+          Link(linkPath).createSync(externalSkill.path);
+
+          final SarifLog sarif = SarifSerializer.toSarifLog(
+            [
+              skillErrorResult(linkPath),
+              skillErrorResult(p.join(linkedRepo, 'skills', 'ext-skill')),
+            ],
+            checkTypes: RuleRegistry.allChecks,
+            rootDirectory: realRepo.path,
+          );
+
+          final expectedUri = p.toUri(externalSkillFile.path).toString();
+          for (final SarifResult result in sarif.runs.single.results) {
+            final SarifArtifactLocation loc =
+                result.locations.single.physicalLocation.artifactLocation;
+            expect(loc.uri, equals(expectedUri));
+            expect(loc.uriBaseId, isNull);
+          }
+        },
+      );
+
+      test('falls back to the normalized path on a symlink loop without throwing', () {
+        final skillsDir = Directory(p.join(realRepo.path, 'skills'))..createSync();
+        final String loopPath = p.join(skillsDir.path, 'loop');
+        Link(loopPath).createSync('loop');
+
+        final SarifLog sarif = SarifSerializer.toSarifLog(
+          [
+            ValidationResult(
+              validationErrors: [
+                ValidationError(
+                  ruleId: 'skill-file-inaccessible',
+                  file: p.join(loopPath, 'SKILL.md'),
+                  message: 'Too many levels of symbolic links',
+                  severity: AnalysisSeverity.error,
+                ),
+              ],
+            ),
+            ValidationResult(
+              validationErrors: [
+                ValidationError(
+                  ruleId: 'skill-file-inaccessible',
+                  file: p.join(linkedRepo, 'skills', 'loop', 'SKILL.md'),
+                  message: 'Too many levels of symbolic links',
+                  severity: AnalysisSeverity.error,
+                ),
+              ],
+            ),
+          ],
+          checkTypes: RuleRegistry.allChecks,
+          rootDirectory: realRepo.path,
+        );
+
+        final SarifArtifactLocation realLoopLoc =
+            sarif.runs.single.results[0].locations.single.physicalLocation.artifactLocation;
+        expect(realLoopLoc.uri, equals('skills/loop/SKILL.md'));
+        expect(realLoopLoc.uriBaseId, equals('%SRCROOT%'));
+
+        final SarifArtifactLocation linkedLoopLoc =
+            sarif.runs.single.results[1].locations.single.physicalLocation.artifactLocation;
+        expect(
+          linkedLoopLoc.uri,
+          equals(p.toUri(p.join(linkedRepo, 'skills', 'loop', 'SKILL.md')).toString()),
+        );
+        expect(linkedLoopLoc.uriBaseId, isNull);
+      });
+    });
+
     group('SarifReporter stderr summary', () {
       /// A clean, a broken, a warned, a missing-target and an unreadable skill.
       List<ValidationResult> mixedResults() {
@@ -915,8 +1157,9 @@ Body content
     );
 
     test('ValidationSession uses explicit rootDirectory for %SRCROOT% in SARIF output', () async {
+      final String rootPath = tempDir.resolveSymbolicLinksSync();
       final Directory skillDir = await Directory(
-        p.join(tempDir.path, 'skills', 'invalid-skill'),
+        p.join(rootPath, 'skills', 'invalid-skill'),
       ).create(recursive: true);
       await File(
         p.join(skillDir.path, 'SKILL.md'),
@@ -925,12 +1168,12 @@ Body content
       final ValidationSession session = createTestSession(format: OutputFormat.sarif);
 
       await session.processIndividualSkill(skillDir.path);
-      final String sarifJson = session.toSarifJson(rootDirectory: tempDir.path);
+      final String sarifJson = session.toSarifJson(rootDirectory: rootPath);
       final jsonMap = jsonDecode(sarifJson) as Map<String, Object?>;
       final run = (jsonMap['runs']! as List<Object?>).first! as Map<String, Object?>;
       final baseIds = run['originalUriBaseIds']! as Map<String, Object?>;
       final srcRoot = baseIds['%SRCROOT%']! as Map<String, Object?>;
-      expect(srcRoot['uri'], equals(Uri.directory(tempDir.path).toString()));
+      expect(srcRoot['uri'], equals(Uri.directory(rootPath).toString()));
       final srcRootDescription = srcRoot['description']! as Map<String, Object?>;
       expect(srcRootDescription['text'], equals('The root directory for all project files.'));
 
