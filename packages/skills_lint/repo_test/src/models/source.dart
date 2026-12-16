@@ -2,17 +2,40 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/features.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 
+import '../pubspec_sdk.dart';
+import '../repo_paths.dart';
 import 'convention_violation.dart';
 
+// Matches the skills_lint package's declared SDK language version so
+// parseString does not default to FeatureSet.latestLanguageVersion().
+final FeatureSet _packageFeatureSet = _loadPackageFeatureSet();
+
+FeatureSet _loadPackageFeatureSet() {
+  final Version min = readSdkLowerBound(File(p.join(packageRoot, 'pubspec.yaml')));
+  return FeatureSet.fromEnableFlags2(
+    sdkLanguageVersion: Version(min.major, min.minor, 0),
+    flags: const [],
+  );
+}
+
 /// A parsed Dart file and every node in its syntax tree.
+///
+/// Parses files with the Dart language version from the `skills_lint`
+/// package's `environment.sdk` lower bound in `pubspec.yaml`.
 class Source {
-  Source(this.path, this.content) : _parsed = parseString(content: content, path: path);
+  Source(this.path, this.content)
+    : _parsed = parseString(content: content, path: path, featureSet: _packageFeatureSet);
 
   /// Wraps an inline [content] snippet for the detector tests.
   Source.snippet(String content, {String path = 'lib/snippet.dart'}) : this(path, content);
