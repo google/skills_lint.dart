@@ -14,6 +14,7 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import 'src/pubspec_sdk.dart';
 import 'src/repo_paths.dart';
 
 /// Workspace members whose lower bound CI doesn't test.
@@ -27,13 +28,14 @@ void main() {
   // A pubspec whose lower bound is above the tested SDK already fails
   // `dart pub get` in that CI entry, so only the lowest bound needs checking.
   test('CI tests the lowest SDK that a first-party pubspec allows', () {
+    final rootPubspec = Pubspec.parse(File(p.join(repoRoot, 'pubspec.yaml')).readAsStringSync());
     final List<String> pubspecs = [
       'pubspec.yaml',
-      for (final String member in _pubspec('pubspec.yaml').workspace ?? const <String>[])
+      for (final String member in rootPubspec.workspace ?? const <String>[])
         if (!_untestedMembers.contains(member)) '$member/pubspec.yaml',
     ];
     final Map<String, Version> bounds = {
-      for (final String path in pubspecs) path: _lowerBound(path),
+      for (final String path in pubspecs) path: readSdkLowerBound(File(p.join(repoRoot, path))),
     };
     final Version lowest = bounds.values.reduce((Version a, Version b) => a < b ? a : b);
     expect(
@@ -47,16 +49,6 @@ void main() {
     );
   });
 }
-
-Version _lowerBound(String relativePath) {
-  final VersionConstraint? constraint = _pubspec(relativePath).environment['sdk'];
-  final Version? min = constraint is VersionRange ? constraint.min : null;
-  expect(min, isNotNull, reason: '$relativePath: environment.sdk has no lower bound.');
-  return min!;
-}
-
-Pubspec _pubspec(String relativePath) =>
-    Pubspec.parse(File(p.join(repoRoot, relativePath)).readAsStringSync());
 
 /// Reads the `sdk` of the `lower_bound: true` entry in the analyze_and_test
 /// matrix.
