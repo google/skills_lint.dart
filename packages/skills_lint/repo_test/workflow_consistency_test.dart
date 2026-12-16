@@ -9,7 +9,21 @@ import 'package:test/test.dart';
 
 import 'src/package_directories.dart';
 import 'src/repo_paths.dart';
+import 'src/source_conventions.dart';
 import 'src/workflow_commands.dart';
+
+const String _workflowRelativePath = '.github/workflows/skills_lint_workflow.yaml';
+const String _aggregatorJobId = 'skills_lint_ci';
+
+const String _pullRequestTriggerFix =
+    'Keep `pull_request:` under `on:` in $_workflowRelativePath without `paths` '
+    'or `paths-ignore` filters so every pull request emits the required check '
+    'and cannot deadlock merging.';
+
+const String _aggregatorJobFix =
+    'Define job `$_aggregatorJobId` in $_workflowRelativePath with `if: always()`, '
+    'no `continue-on-error`, and every other job under `jobs` listed in `needs` '
+    'so one required status check covers the whole workflow.';
 
 const int _maxCognitiveComplexityThreshold = 20;
 
@@ -292,6 +306,26 @@ void main() {
             'repo_test/workflow_consistency_test.dart because '
             '.github/workflows/skills_lint_workflow.yaml runs them:\n'
             '  ${docOnlyRunInCi.join('\n  ')}',
+      );
+    });
+
+    test('CI workflow triggers on every pull request without path filters', () {
+      final String workflowYaml = _getWorkflowFile().readAsStringSync();
+      expectNoViolations(
+        findPullRequestTriggerViolations(workflowYaml, path: _workflowRelativePath),
+        fix: _pullRequestTriggerFix,
+      );
+    });
+
+    test('CI workflow aggregates every job into $_aggregatorJobId', () {
+      final String workflowYaml = _getWorkflowFile().readAsStringSync();
+      expectNoViolations(
+        findAggregatorJobViolations(
+          workflowYaml,
+          path: _workflowRelativePath,
+          jobId: _aggregatorJobId,
+        ),
+        fix: _aggregatorJobFix,
       );
     });
   });

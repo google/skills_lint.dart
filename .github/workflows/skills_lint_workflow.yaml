@@ -4,30 +4,8 @@ permissions:
 
 on:
   pull_request:
-    paths:
-      # Formula/, because repo_test/homebrew_formula_test.dart checks it.
-      - 'Formula/**'
-      - '.agents/**'
-      - 'skills_lint.yaml'
-      - 'skills/**'
-      - 'packages/skills_lint/**'
-      - 'release/**'
-      # All workflows and actions, because repo_test/action_pin_convention_test.dart checks the pins in each.
-      - '.github/workflows/**'
-      - '.github/actions/**'
   push:
     branches: [ main ]
-    paths:
-      # Formula/, because repo_test/homebrew_formula_test.dart checks it.
-      - 'Formula/**'
-      - '.agents/**'
-      - 'skills_lint.yaml'
-      - 'skills/**'
-      - 'packages/skills_lint/**'
-      - 'release/**'
-      # All workflows and actions, because repo_test/action_pin_convention_test.dart checks the pins in each.
-      - '.github/workflows/**'
-      - '.github/actions/**'
   schedule:
     - cron: '0 0 * * 0' # weekly
   workflow_call:
@@ -219,3 +197,25 @@ jobs:
       # current package score is 160/160 and we want to keep it there.
       - name: Pana score gate (160/160 required)
         run: dart pub global run pana --no-warning --exit-code-threshold 0 .
+
+  # Always runs, so it reports one result to require on main even if matrix
+  # entries or job names change.
+  skills_lint_ci:
+    name: skills_lint CI
+    needs: [analyze_and_test, release_tool, coverage, formatting, pana_score]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          [ -n "$RESULTS" ] || exit 1
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
