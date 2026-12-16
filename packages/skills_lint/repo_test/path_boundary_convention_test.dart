@@ -68,8 +68,8 @@ const Map<String, ({int calls, String owns})> _documentedInternalAnchors = {
         'in configuration diagnostics',
   ),
   'lib/src/models/sarif/sarif_serializer.dart': (
-    calls: 2,
-    owns: 'normalizes error and root paths to compute relative SARIF %SRCROOT% URIs',
+    calls: 1,
+    owns: 'resolves error and root paths to compute relative SARIF %SRCROOT% URIs',
   ),
   'lib/src/pub_archive_loader.dart': (
     calls: 1,

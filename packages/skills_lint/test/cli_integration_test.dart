@@ -1485,7 +1485,18 @@ Body with trailing space
         final firstResult = results.first as Map<String, dynamic>;
         expect(firstResult['ruleId'], equals('valid-yaml-metadata'));
         expect(firstResult['level'], equals('error'));
-        expect(firstResult['locations'], isNotEmpty);
+        final locations = firstResult['locations'] as List<dynamic>;
+        expect(locations, isNotEmpty);
+        final artifactLocation =
+            ((locations.first as Map<String, dynamic>)['physicalLocation']
+                    as Map<String, dynamic>)['artifactLocation']
+                as Map<String, dynamic>;
+        expect(
+          artifactLocation['uri'],
+          equals('${p.basename(tempDir.path)}/invalid-skill/SKILL.md'),
+          reason: output,
+        );
+        expect(artifactLocation['uriBaseId'], equals('%SRCROOT%'), reason: output);
         expect(output, isNot(contains('Evaluating directory:')));
         expect(output, isNot(contains('Validating skill:')));
         expect(output, isNot(contains('Skill is invalid:')));
@@ -1493,6 +1504,63 @@ Body with trailing space
         expect(stderrOutput, contains('--- Validating skill: invalid-skill ---'));
         expect(stderrOutput, contains('Skill is invalid:'));
         expect(stderrOutput, contains('Missing YAML metadata in SKILL.md'));
+      },
+    );
+
+    test(
+      '--format=sarif relativizes results and notifications passed via a symlinked directory',
+      () async {
+        final sandbox = Directory(tempDir.resolveSymbolicLinksSync());
+        final realRepo = Directory(p.join(sandbox.path, 'real-repo'))..createSync();
+        final Directory skillDir = await Directory(
+          p.join(realRepo.path, 'skills', 'bad-skill'),
+        ).create(recursive: true);
+        await File(p.join(skillDir.path, 'SKILL.md')).writeAsString('No frontmatter here');
+        final String linkedRepo = p.join(sandbox.path, 'linked-repo');
+        Link(linkedRepo).createSync(realRepo.path);
+
+        final TestProcess lintProcess = await startCli([
+          '-d',
+          p.join(linkedRepo, 'skills'),
+          '--format=sarif',
+        ], workingDirectory: realRepo.path);
+        final String lintStdout = await lintProcess.stdoutStream().join('\n');
+        await lintProcess.shouldExit(1);
+
+        final lintJson = jsonDecode(lintStdout) as Map<String, dynamic>;
+        final lintRun = (lintJson['runs'] as List<dynamic>).single as Map<String, dynamic>;
+        final lintResults = lintRun['results'] as List<dynamic>;
+        expect(lintResults, isNotEmpty, reason: lintStdout);
+        final resultLoc =
+            ((((lintResults.first as Map<String, dynamic>)['locations'] as List<dynamic>).single
+                        as Map<String, dynamic>)['physicalLocation']
+                    as Map<String, dynamic>)['artifactLocation']
+                as Map<String, dynamic>;
+        expect(resultLoc['uri'], equals('skills/bad-skill/SKILL.md'), reason: lintStdout);
+        expect(resultLoc['uriBaseId'], equals('%SRCROOT%'), reason: lintStdout);
+
+        final TestProcess configProcess = await startCli([
+          '--config',
+          p.join(linkedRepo, 'missing.yaml'),
+          '--format=sarif',
+        ], workingDirectory: realRepo.path);
+        final String configStdout = await configProcess.stdoutStream().join('\n');
+        await configProcess.shouldExit(ExitCode.config.code);
+
+        final Map<String, Object?> invocation = sarifInvocation(configStdout);
+        expect(invocation['toolConfigurationNotifications'], [
+          {
+            'level': 'error',
+            'message': {'text': 'Configuration file not found'},
+            'locations': [
+              {
+                'physicalLocation': {
+                  'artifactLocation': {'uri': 'missing.yaml', 'uriBaseId': '%SRCROOT%'},
+                },
+              },
+            ],
+          },
+        ], reason: configStdout);
       },
     );
 
@@ -1665,6 +1733,7 @@ Body with trailing space
           ((missing['locations'] as List).single as Map)['physicalLocation']
               as Map<String, dynamic>;
       expect((physical['artifactLocation'] as Map)['uri'], 'tool/skills_lint.yaml');
+      expect((physical['artifactLocation'] as Map)['uriBaseId'], '%SRCROOT%');
       expect((physical['region'] as Map)['startLine'], 3);
     });
 
