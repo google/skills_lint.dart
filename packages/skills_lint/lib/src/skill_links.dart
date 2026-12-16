@@ -43,7 +43,12 @@ sealed class SkillLink {
     if (isUrlOrAnchor(decoded)) {
       return ExternalSkillLink(link);
     }
-    return RelativeSkillLink(link, filePath: p.posix.normalize(linkFilePath(decoded)));
+    final String decodedFilePath = linkFilePath(decoded);
+    return RelativeSkillLink(
+      link,
+      filePath: p.posix.normalize(decodedFilePath),
+      decodedFilePath: decodedFilePath,
+    );
   }
 
   /// The Markdown link.
@@ -73,11 +78,15 @@ final class ExternalSkillLink extends SkillLink {
 
 /// A link to a path relative to `SKILL.md`.
 final class RelativeSkillLink extends SkillLink {
-  const RelativeSkillLink(super.link, {required this.filePath});
+  const RelativeSkillLink(super.link, {required this.filePath, required this.decodedFilePath});
 
   /// The relative file path, with `/` separators, escapes decoded, and `.`
   /// and `..` segments normalized.
   final String filePath;
+
+  /// The decoded relative file path with `.` and `..` segments intact, so
+  /// symlink resolution can evaluate each segment in order.
+  final String decodedFilePath;
 }
 
 /// Whether the link target [path] is an empty self-link, a URL with a scheme
@@ -94,21 +103,33 @@ bool isUrlOrAnchor(String path) {
 bool isAbsoluteLink(String path) => p.isAbsolute(path) || p.windows.isAbsolute(path);
 
 /// The file path that the link target [path] points to, with percent escapes
-/// decoded.
+/// decoded and `.` and `..` segments intact.
 ///
 /// A [path] that is not a valid URI, whose escapes are not valid UTF-8, such
 /// as `%E9`, or that decodes to an absolute path or to one with a NUL, is
 /// returned as written.
 String linkFilePath(String path) {
-  final Uri? uri = Uri.tryParse(path);
-  if (uri == null) {
+  if (Uri.tryParse(path) == null) {
     return path;
   }
+  // Uri.tryParse collapses `<dir>/..` in `uri.path` per RFC 3986, which would
+  // hide a symlink before `..`. Strip query/fragment and decode each segment
+  // through Uri(path:) so dot segments stay intact while invalid `%`
+  // sequences escape to `%25` as Uri.tryParse does.
+  final int end = path.indexOf(RegExp(r'[?#]'));
+  final String rawPath = end == -1 ? path : path.substring(0, end);
   final String decoded;
   try {
-    decoded = Uri.decodeComponent(uri.path);
+    decoded = rawPath
+        .split(RegExp(r'[/\\]'))
+        .map(
+          (String segment) => segment == '.' || segment == '..'
+              ? segment
+              : Uri.decodeComponent(Uri(path: segment).path),
+        )
+        .join('/');
   } on FormatException {
-    // Uri.tryParse turns a % that starts no escape into %25, so only invalid
+    // Uri(path:) turns a % that starts no escape into %25, so only invalid
     // UTF-8, such as %E9, makes decoding fail.
     return path;
   }
