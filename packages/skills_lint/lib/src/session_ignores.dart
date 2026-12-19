@@ -213,6 +213,9 @@ class SessionIgnores {
 
   Future<void> _saveIfNeeded(String ignorePath, SkillsIgnores ignores) async {
     if (generateBaseline) {
+      if (ignores.skills.isEmpty && !File(ignorePath).existsSync()) {
+        return;
+      }
       await save(ignorePath, ignores);
     } else if (_ignoreFiles[ignorePath]?.needsSave ?? false) {
       await save(ignorePath, ignores);

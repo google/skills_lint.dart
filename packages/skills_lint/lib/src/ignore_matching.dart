@@ -142,10 +142,8 @@ void updateBaselineForSkill(
   String skillName,
   Directory skillDir,
 ) {
-  final entries = List<IgnoreEntry>.of(ignores.skills[skillName] ?? const []);
-  final existing = <(String, String, String?)>{
-    for (final IgnoreEntry entry in entries) entry.identity,
-  };
+  final entries = <IgnoreEntry>[];
+  final existing = <(String, String, String?)>{};
   final Iterable<ValidationError> unsuppressed = result.validationErrors.where(
     (error) => !error.isIgnored && _belongsInBaseline(error),
   );
