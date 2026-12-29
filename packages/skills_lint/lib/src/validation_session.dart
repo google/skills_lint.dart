@@ -43,6 +43,9 @@ typedef IgnorePathFor = String Function(Directory skillDir);
 /// One session is constructed per CLI invocation (or embedded call). The
 /// session aggregates configuration parameters, custom rules, ignores, and CLI overrides,
 /// then orchestrates the validation of multiple target skill directories.
+/// Each normalized skill path is processed once. The first target supplies
+/// the default ignore location and write boundary; explicit configuration
+/// overrides apply regardless of which target discovers the skill.
 ///
 /// ## Path canonicalization contract
 ///
@@ -191,6 +194,7 @@ class ValidationSession {
 
   final List<ValidationResult> _results = [];
   final List<_ValidatedSkill> _validatedSkills = [];
+  final Set<String> _processedSkillPaths = {};
   bool _anySkillRenamed = false;
   bool _stoppedEarly = false;
 
@@ -297,6 +301,9 @@ class ValidationSession {
     String? cliText,
   }) async {
     final String normalizedSkillPath = _ingestPath(skillPath);
+    if (_processedSkillPaths.contains(normalizedSkillPath)) {
+      return !fastFail || !_hasInvalidResult;
+    }
     _reporter.onDirectoryEvaluating(normalizedSkillPath);
     final skillDir = Directory(normalizedSkillPath);
 
@@ -433,6 +440,9 @@ class ValidationSession {
   ) async {
     // The root directory is already anchored, so its children are absolute as well.
     final String normalizedSkillPath = p.normalize(entity.path);
+    if (_processedSkillPaths.contains(normalizedSkillPath)) {
+      return !fastFail || !_hasInvalidResult;
+    }
     final Validator validator = _buildValidatorForPath(normalizedSkillPath);
     final (:String? localIgnoreFile, boundary: WriteBoundary ignoreBoundary) = _ignoreFileFor(
       normalizedSkillPath,
@@ -646,6 +656,7 @@ class ValidationSession {
     final int resultIndex = _results.length;
     _results.add(finalResult);
     final Directory effectiveSkillDir = finalResult.context?.directory ?? skillDir;
+    _processedSkillPaths.addAll([skillDir.path, effectiveSkillDir.path]);
     final String effectiveName = p.basename(effectiveSkillDir.path);
     final String effectiveIgnorePath = ignorePathFor(effectiveSkillDir);
     _validatedSkills.add(
