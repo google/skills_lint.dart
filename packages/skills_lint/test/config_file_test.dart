@@ -264,6 +264,15 @@ Line with 1 space
       await process.shouldExit(1);
     });
 
+    for (final format in ['text', 'json', 'sarif']) {
+      for (final ignoreWhitespace in [false, true]) {
+        test(
+          'validates overlapping targets once ($format, ignore=$ignoreWhitespace)',
+          () => _checkOverlappingTargets(tempDir, format, ignoreWhitespace: ignoreWhitespace),
+        );
+      }
+    }
+
     test('succeeds on non-overlapping individual_skills and directories paths', () async {
       await Directory('${tempDir.path}/dir1').create();
       await File('${tempDir.path}/dir1/SKILL.md').writeAsString('''
@@ -2478,4 +2487,117 @@ skills_lint:
       expect(whitespaceConfig.parsingErrors, isEmpty);
     });
   });
+}
+
+Future<void> _checkOverlappingTargets(
+  Directory tempDir,
+  String format, {
+  required bool ignoreWhitespace,
+}) async {
+  final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+  await createDummySkill(
+    root,
+    name: 'my-skill',
+    skillContent: '${buildFrontmatter(name: 'my-skill')}[missing](missing.md) \n',
+  );
+  if (ignoreWhitespace) {
+    await File(p.join(tempDir.path, 'ignores.json')).writeAsString(
+      jsonEncode({
+        'skills': {
+          'my-skill': [
+            {'rule_id': TrailingWhitespaceRule.ruleName, 'file_name': 'SKILL.md'},
+          ],
+        },
+      }),
+    );
+  }
+  await File(p.join(tempDir.path, 'skills_lint.yaml')).writeAsString(
+    Configuration(
+      directoryConfigs: const [
+        LintTargetConfig(
+          path: 'skills',
+          ruleConfigs: {
+            RelativePathsRule.ruleName: RuleConfigPatch(severity: AnalysisSeverity.error),
+            TrailingWhitespaceRule.ruleName: RuleConfigPatch(severity: AnalysisSeverity.error),
+          },
+        ),
+      ],
+      individualSkillConfigs: [
+        LintTargetConfig(
+          path: p.join('skills', 'my-skill'),
+          ignoreFile: ignoreWhitespace ? 'ignores.json' : null,
+          ruleConfigs: const {
+            TrailingWhitespaceRule.ruleName: RuleConfigPatch(severity: AnalysisSeverity.warning),
+          },
+        ),
+      ],
+    ).toYamlString(),
+  );
+
+  final TestProcess process = await startCli(['--format=$format'], workingDirectory: tempDir.path);
+  final String output = (await process.stdout.rest.toList()).join('\n');
+  final String errorsOutput = (await process.stderr.rest.toList()).join('\n');
+  await process.shouldExit(1);
+
+  if (format == 'text') {
+    expect(
+      'Linked file does not exist: missing.md'.allMatches(errorsOutput),
+      hasLength(1),
+      reason: errorsOutput,
+    );
+    expect('--- Validating skill: my-skill ---'.allMatches(output), hasLength(1), reason: output);
+    expect(
+      'has 1 trailing space(s)'.allMatches(output),
+      hasLength(ignoreWhitespace ? 0 : 1),
+      reason: output,
+    );
+    if (!ignoreWhitespace) {
+      expect(output, contains('Warnings:'));
+    }
+  } else if (format == 'json') {
+    final List<Map<String, Object?>> results = (jsonDecode(output) as List<Object?>)
+        .cast<Map<String, Object?>>();
+    expect(results, hasLength(1), reason: output);
+    final result = ValidationResult.fromJson(results.single);
+    final List<ValidationError> errors = result.validationErrors
+        .where((error) => !error.isIgnored)
+        .toList();
+    expect(
+      errors.map((error) => error.ruleId),
+      unorderedEquals([
+        RelativePathsRule.ruleName,
+        if (!ignoreWhitespace) TrailingWhitespaceRule.ruleName,
+      ]),
+      reason: output,
+    );
+    if (!ignoreWhitespace) {
+      expect(
+        errors.singleWhere((error) => error.ruleId == TrailingWhitespaceRule.ruleName).severity,
+        AnalysisSeverity.warning,
+      );
+    }
+  } else {
+    final document = jsonDecode(output) as Map<String, Object?>;
+    final run = (document['runs']! as List<Object?>).single! as Map<String, Object?>;
+    final List<Map<String, Object?>> results = (run['results']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .where((result) => result['suppressions'] == null)
+        .toList();
+    expect(
+      results.map((result) => result['ruleId']),
+      unorderedEquals([
+        RelativePathsRule.ruleName,
+        if (!ignoreWhitespace) TrailingWhitespaceRule.ruleName,
+      ]),
+      reason: output,
+    );
+    if (!ignoreWhitespace) {
+      expect(
+        results.singleWhere(
+          (result) => result['ruleId'] == TrailingWhitespaceRule.ruleName,
+        )['level'],
+        'warning',
+      );
+    }
+  }
 }

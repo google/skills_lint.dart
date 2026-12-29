@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
+import 'package:skills_lint/src/config_parser.dart';
+import 'package:skills_lint/src/config_source.dart';
 import 'package:skills_lint/src/feature/yaml/yaml_limits.dart';
 import 'package:skills_lint/src/models/analysis_severity.dart';
 import 'package:skills_lint/src/models/ignore_entry.dart';
@@ -23,6 +25,7 @@ import 'package:skills_lint/src/reporters/result_encoders.dart';
 import 'package:skills_lint/src/rules/name_format_rule.dart';
 import 'package:skills_lint/src/rules/pub_archive_includes_skill_rule.dart';
 import 'package:skills_lint/src/rules/published_skill_name_rule.dart';
+import 'package:skills_lint/src/rules/relative_paths_rule.dart';
 import 'package:skills_lint/src/rules/trailing_whitespace_rule.dart';
 import 'package:skills_lint/src/validation_session.dart';
 import 'package:skills_lint/src/validator.dart';
@@ -33,6 +36,7 @@ import 'src/fake_skill_writers.dart';
 import 'test_utils.dart';
 
 void main() {
+  _defineOverlappingTargetTests();
   group('ValidationSession', () {
     late Directory tempDir;
 
@@ -123,6 +127,53 @@ void main() {
       expect(newDir.existsSync(), isTrue);
       final String content = File(p.join(newDir.path, 'SKILL.md')).readAsStringSync();
       expect(content, contains('name: test-pkg-setup'));
+
+      await session.processIndividualSkill(skillDir.path);
+      await session.processSkillRoot(skillsDir.path);
+      await session.processIndividualSkill(newDir.path);
+      expect(session.results, hasLength(1));
+      expect(session.anyFailed, isFalse);
+      final ValidationSession nextSession = createTestSession(
+        resolvedRuleConfigs: {
+          PublishedSkillNameRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+        },
+      );
+      await nextSession.processIndividualSkill(newDir.path);
+      expect(nextSession.anyFailed, isFalse);
+    });
+
+    test('rechecks sibling links after fixing an overlapping target rename', () async {
+      await File(p.join(tempDir.path, 'pubspec.yaml')).writeAsString('name: test_pkg\n');
+      final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+      final Directory reader = await createDummySkill(
+        root,
+        name: 'test-pkg-reader',
+        skillContent:
+            '${buildFrontmatter(name: 'test-pkg-reader')}[setup](../dart-test-pkg-setup/SKILL.md)\n',
+      );
+      final Directory setup = await createDummySkill(
+        root,
+        name: 'dart-test-pkg-setup',
+        skillContent: '${buildFrontmatter(name: 'dart-test-pkg-setup')}Body\n',
+      );
+      final ValidationSession session = createTestSession(
+        fix: true,
+        fixApply: true,
+        resolvedRuleConfigs: {
+          PublishedSkillNameRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+          RelativePathsRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+        },
+      );
+      await session.processIndividualSkill(reader.path);
+      expect(session.anyFailed, isFalse);
+      await session.processIndividualSkill(setup.path);
+      await session.processSkillRoot(root.path);
+      await session.processIndividualSkill(setup.path);
+
+      expect(session.results, hasLength(2));
+      expect(session.results.first.validationErrors.single.ruleId, RelativePathsRule.ruleName);
+      expect(session.results.last.isValid, isTrue);
+      expect(session.anyFailed, isTrue);
     });
 
     test('dry-run fix does not mutate SKILL.md or rename directory on disk', () async {
@@ -1372,6 +1423,29 @@ class _ThrowingRule extends SkillRule {
   }
 }
 
+class _CountingRule extends SkillRule {
+  int calls = 0;
+
+  @override
+  String get name => 'counting-rule';
+
+  @override
+  AnalysisSeverity get severity => AnalysisSeverity.error;
+
+  @override
+  Future<List<ValidationError>> validate(SkillContext context) async {
+    calls++;
+    return [
+      ValidationError(
+        ruleId: name,
+        severity: severity,
+        file: p.join(context.directory.path, SkillContext.skillFileName),
+        message: 'Counted skill validation.',
+      ),
+    ];
+  }
+}
+
 /// A rule that reports one error on every skill.
 class _ReportingRule extends SkillRule {
   static const String ruleName = 'reporting-rule';
@@ -1404,4 +1478,262 @@ class _DuplicateNameRule extends SkillRule {
 
   @override
   Future<List<ValidationError>> validate(SkillContext context) async => const [];
+}
+
+Future<void> _checkRepeatedTargets(
+  Directory tempDir, {
+  required bool rootFirst,
+  required bool fastFail,
+}) async {
+  final Directory skill = await createDummySkill(
+    tempDir,
+    name: 'sample-skill',
+    skillContent: '${buildFrontmatter(name: 'sample-skill')}Body\n',
+  );
+  final rule = _CountingRule();
+  final ValidationSession session = createTestSession(customRules: [rule], fastFail: fastFail);
+
+  final bool first = rootFirst
+      ? await session.processSkillRoot(tempDir.path)
+      : await session.processIndividualSkill(skill.path);
+  expect(first, !fastFail);
+  expect(
+    await session.processIndividualSkill(p.join(skill.path, '.', '..', 'sample-skill')),
+    !fastFail,
+  );
+  expect(await session.processSkillRoot(tempDir.path), !fastFail);
+  expect(await session.processSkillRoot(tempDir.path), !fastFail);
+  expect(rule.calls, 1);
+  expect(session.results, hasLength(1));
+  expect(session.anyFailed, isTrue);
+
+  final ValidationSession nextSession = createTestSession(customRules: [rule]);
+  await nextSession.processIndividualSkill(skill.path);
+  expect(rule.calls, 2);
+  expect(nextSession.results, hasLength(1));
+}
+
+Future<void> _checkDefaultIgnores(Directory tempDir, {required bool rootFirst}) async {
+  final Directory skill = await createDummySkill(
+    tempDir,
+    name: 'sample-skill',
+    skillContent: '${buildFrontmatter(name: 'sample-skill')}Body \n',
+  );
+  final String ignorePath = p.join(rootFirst ? tempDir.path : skill.path, defaultIgnoreFileName);
+  await File(ignorePath).writeAsString(
+    jsonEncode(
+      SkillsIgnores(
+        skills: {
+          'sample-skill': [
+            IgnoreEntry(ruleId: TrailingWhitespaceRule.ruleName, fileName: 'SKILL.md'),
+          ],
+        },
+      ).toJson(),
+    ),
+  );
+  final ValidationSession session = createTestSession(
+    resolvedRuleConfigs: {
+      TrailingWhitespaceRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+    },
+  );
+  if (rootFirst) {
+    await session.processSkillRoot(tempDir.path);
+    await session.processIndividualSkill(skill.path);
+  } else {
+    await session.processIndividualSkill(skill.path);
+    await session.processSkillRoot(tempDir.path);
+  }
+  expect(session.results, hasLength(1));
+  expect(session.anyFailed, isFalse);
+  expect(session.results.single.validationErrors.single.isIgnored, isTrue);
+}
+
+Future<void> _checkOverlappingBaseline(Directory tempDir, {required bool rootFirst}) async {
+  final Directory skill = await createDummySkill(
+    tempDir,
+    name: 'sample-skill',
+    skillContent: '${buildFrontmatter(name: 'sample-skill')}Body \n',
+  );
+  final Map<String, RuleConfigPatch> rules = {
+    TrailingWhitespaceRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+  };
+  final ValidationSession session = createTestSession(
+    generateBaseline: true,
+    resolvedRuleConfigs: rules,
+  );
+  if (rootFirst) {
+    await session.processSkillRoot(tempDir.path);
+    await session.processIndividualSkill(skill.path);
+  } else {
+    await session.processIndividualSkill(skill.path);
+    await session.processSkillRoot(tempDir.path);
+  }
+  final String ignorePath = p.join(rootFirst ? tempDir.path : skill.path, defaultIgnoreFileName);
+  final String unusedPath = p.join(rootFirst ? skill.path : tempDir.path, defaultIgnoreFileName);
+  expect(File(unusedPath).existsSync(), isFalse);
+  final IgnoresLoad loaded = await SkillsIgnoresStorage().load(ignorePath);
+  expect(loaded.problems, isEmpty);
+  expect(loaded.ignores.skills['sample-skill'], hasLength(1));
+  final ValidationSession nextSession = createTestSession(
+    resolvedRuleConfigs: rules,
+    ignoreFileOverride: ignorePath,
+  );
+  await nextSession.processIndividualSkill(skill.path);
+  expect(nextSession.anyFailed, isFalse);
+}
+
+void _defineOverlappingTargetTests() {
+  group('overlapping targets', () {
+    late Directory tempDir;
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('overlapping_targets_test.');
+    });
+    tearDown(() async {
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+    for (final rootFirst in [false, true]) {
+      test(
+        'continues past a valid duplicate with fastFail (rootFirst=$rootFirst)',
+        () => _checkValidDuplicate(tempDir, rootFirst: rootFirst),
+      );
+      test(
+        'keeps the first target write boundary (rootFirst=$rootFirst)',
+        () => _checkFirstWriteBoundary(tempDir, rootFirst: rootFirst),
+      );
+      for (final fastFail in [false, true]) {
+        test(
+          'processes overlapping targets once (rootFirst=$rootFirst, fastFail=$fastFail)',
+          () => _checkRepeatedTargets(tempDir, rootFirst: rootFirst, fastFail: fastFail),
+        );
+      }
+
+      test(
+        'uses first target default ignores (rootFirst=$rootFirst)',
+        () => _checkDefaultIgnores(tempDir, rootFirst: rootFirst),
+      );
+
+      test(
+        'writes one baseline for overlapping targets (rootFirst=$rootFirst)',
+        () => _checkOverlappingBaseline(tempDir, rootFirst: rootFirst),
+      );
+    }
+
+    test(
+      'checks distinct, nested, hidden and missing individual targets alongside a root',
+      () async {
+        final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+        final Directory direct = await createDummySkill(
+          root,
+          name: 'sample-skill',
+          skillContent: '${buildFrontmatter(name: 'sample-skill')}Body\n',
+        );
+        final Directory nested = await createDummySkill(
+          direct,
+          name: 'sample-skill',
+          skillContent: '${buildFrontmatter(name: 'sample-skill')}Body\n',
+        );
+        final Directory standalone = await createDummySkill(
+          tempDir,
+          name: 'sample-skill',
+          skillContent: '${buildFrontmatter(name: 'sample-skill')}Body\n',
+        );
+        final Directory hidden = await createDummySkill(
+          root,
+          name: '.hidden',
+          skillContent: '${buildFrontmatter(name: 'hidden')}Body\n',
+        );
+        final rule = _CountingRule();
+        final ValidationSession session = createTestSession(customRules: [rule]);
+        await session.processSkillRoot(root.path);
+        for (final skill in [direct, nested, standalone, hidden]) {
+          await session.processIndividualSkill(skill.path);
+        }
+        expect(rule.calls, 4);
+        expect(session.results, hasLength(4));
+        await session.processIndividualSkill(p.join(root.path, 'missing'));
+        expect(session.results, hasLength(5));
+        expect(session.results.last.validationErrors.single.ruleId, Validator.pathDoesNotExist);
+      },
+    );
+  });
+}
+
+Future<void> _checkValidDuplicate(Directory root, {required bool rootFirst}) async {
+  final Directory skill = await createDummySkill(
+    root,
+    name: 'a-valid',
+    skillContent: '${buildFrontmatter(name: 'a-valid')}Body\n',
+  );
+  final ValidationSession session = createTestSession(fastFail: true);
+  final bool first = rootFirst
+      ? await session.processSkillRoot(root.path)
+      : await session.processIndividualSkill(skill.path);
+  expect(first, isTrue);
+  expect(await session.processIndividualSkill(skill.path), isTrue);
+  await createDummySkill(
+    root,
+    name: 'b-valid',
+    skillContent: '${buildFrontmatter(name: 'b-valid')}Body\n',
+  );
+  expect(await session.processSkillRoot(root.path), isTrue);
+  expect(session.results.map((result) => p.basename(result.context!.directory.path)), [
+    'a-valid',
+    'b-valid',
+  ]);
+  expect(session.anyFailed, isFalse);
+}
+
+Future<void> _checkFirstWriteBoundary(Directory tempDir, {required bool rootFirst}) async {
+  await File(p.join(tempDir.path, 'pubspec.yaml')).writeAsString('name: test_pkg\n');
+  final Directory root = await Directory(p.join(tempDir.path, 'skills')).create();
+  final Directory skill = await createDummySkill(
+    root,
+    name: 'dart-test-pkg-setup',
+    skillContent: '${buildFrontmatter(name: 'dart-test-pkg-setup')}Body\n',
+  );
+  // A configuration inside the skill confines its rename to that directory.
+  final Configuration config = ConfigParser.parse(
+    const Configuration(individualSkillConfigs: [LintTargetConfig(path: '.')]).toYamlString(),
+    configSource: ConfigSource.directory(skill.path),
+  );
+  final Map<String, RuleConfigPatch> rules = {
+    PublishedSkillNameRule.ruleName: const RuleConfigPatch(severity: AnalysisSeverity.error),
+  };
+  final ValidationSession session = createTestSession(
+    config: config,
+    resolvedRuleConfigs: rules,
+    fix: true,
+    fixApply: true,
+  );
+  if (rootFirst) {
+    await session.processSkillRoot(root.path);
+  } else {
+    await session.processIndividualSkill(
+      skill.path,
+      declaredBy: config.individualSkillConfigs.single,
+    );
+  }
+  final renamed = Directory(p.join(root.path, 'test-pkg-setup'));
+  expect(renamed.existsSync(), rootFirst);
+  expect(skill.existsSync(), !rootFirst);
+  final effectiveSkill = rootFirst ? renamed : skill;
+  final skillFile = File(p.join(effectiveSkill.path, 'SKILL.md'));
+  final String content = await skillFile.readAsString();
+
+  await session.processIndividualSkill(
+    skill.path,
+    declaredBy: config.individualSkillConfigs.single,
+  );
+  await session.processSkillRoot(root.path);
+
+  expect(session.results, hasLength(1));
+  expect(renamed.existsSync(), rootFirst);
+  expect(skill.existsSync(), !rootFirst);
+  expect(await skillFile.readAsString(), content);
+  expect(session.anyFailed, !rootFirst);
+  final ValidationSession nextSession = createTestSession(resolvedRuleConfigs: rules);
+  await nextSession.processIndividualSkill(effectiveSkill.path);
+  expect(nextSession.results.single.isValid, rootFirst);
 }
