@@ -19,6 +19,6 @@ on:
 
 jobs:
   upload:
-    uses: dart-lang/ecosystem/.github/workflows/post_summaries.yaml@988af078ba1c4e16215bab12c5a0bddc082ea634 # main
+    uses: dart-lang/ecosystem/.github/workflows/post_summaries.yaml@3de3743778673b40531ac7be4bf478a6ed709820 # main
     permissions:
       pull-requests: write # Required for writing the pull request comment
